@@ -2181,6 +2181,63 @@ export type Database = {
           },
         ]
       }
+      gest_registrazioni_storiche: {
+        Row: {
+          avere: number
+          causale: string
+          causale_descrizione: string | null
+          chiave: string
+          dare: number
+          data: string
+          data_documento: string | null
+          descrizione: string | null
+          id: string
+          importata_da: string | null
+          importata_il: string
+          iva: Json
+          numero_documento: string | null
+          protocollo: string | null
+          righe: Json
+          testo: string
+        }
+        Insert: {
+          avere: number
+          causale: string
+          causale_descrizione?: string | null
+          chiave: string
+          dare: number
+          data: string
+          data_documento?: string | null
+          descrizione?: string | null
+          id?: string
+          importata_da?: string | null
+          importata_il?: string
+          iva?: Json
+          numero_documento?: string | null
+          protocollo?: string | null
+          righe: Json
+          testo?: string
+        }
+        Update: {
+          avere?: number
+          causale?: string
+          causale_descrizione?: string | null
+          chiave?: string
+          dare?: number
+          data?: string
+          data_documento?: string | null
+          descrizione?: string | null
+          id?: string
+          importata_da?: string | null
+          importata_il?: string
+          iva?: Json
+          numero_documento?: string | null
+          protocollo?: string | null
+          righe?: Json
+          testo?: string
+        }
+        Relationships: []
+      }
       gest_scadenze: {
         Row: {
           anagrafica_id: string | null
@@ -3975,6 +4032,16 @@ export type Database = {
           ragione_sociale: string | null
           scadenza_id: string | null
           verso: string | null
+        }
+        Relationships: []
+      }
+      gest_registrazioni_storiche_anni: {
+        Row: {
+          anno: number | null
+          avere: number | null
+          dare: number | null
+          registrazioni: number | null
+          sbilanciate: number | null
         }
         Relationships: []
       }

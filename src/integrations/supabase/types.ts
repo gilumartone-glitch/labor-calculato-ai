@@ -2185,48 +2185,63 @@ export type Database = {
         Row: {
           anagrafica_id: string | null
           annullata_il: string | null
+          chiave_esterna: string | null
           contabilita_key: string | null
           contabilita_movimento_id: string | null
           created_at: string
           data_scadenza: string
-          documento_id: string
+          documento_id: string | null
           id: string
           importo: number
+          intestatario: string | null
           modalita: string | null
           note: string | null
           numero_rata: number
+          origine: string
+          riferimento: string | null
+          riferimento_data: string | null
           updated_at: string
           verso: string
         }
         Insert: {
           anagrafica_id?: string | null
           annullata_il?: string | null
+          chiave_esterna?: string | null
           contabilita_key?: string | null
           contabilita_movimento_id?: string | null
           created_at?: string
           data_scadenza: string
-          documento_id: string
+          documento_id?: string | null
           id?: string
           importo: number
+          intestatario?: string | null
           modalita?: string | null
           note?: string | null
           numero_rata?: number
+          origine?: string
+          riferimento?: string | null
+          riferimento_data?: string | null
           updated_at?: string
           verso: string
         }
         Update: {
           anagrafica_id?: string | null
           annullata_il?: string | null
+          chiave_esterna?: string | null
           contabilita_key?: string | null
           contabilita_movimento_id?: string | null
           created_at?: string
           data_scadenza?: string
-          documento_id?: string
+          documento_id?: string | null
           id?: string
           importo?: number
+          intestatario?: string | null
           modalita?: string | null
           note?: string | null
           numero_rata?: number
+          origine?: string
+          riferimento?: string | null
+          riferimento_data?: string | null
           updated_at?: string
           verso?: string
         }
@@ -3979,6 +3994,7 @@ export type Database = {
           modalita: string | null
           note: string | null
           numero_rata: number | null
+          origine: string | null
           pagato: number | null
           ragione_sociale: string | null
           residuo: number | null
@@ -4080,6 +4096,10 @@ export type Database = {
       }
       gest_annulla_documento: {
         Args: { _documento_id: string; _motivo?: string }
+        Returns: undefined
+      }
+      gest_annulla_rata_mexal: {
+        Args: { _scadenza_id: string }
         Returns: undefined
       }
       gest_carica_pezza: {
@@ -4204,6 +4224,7 @@ export type Database = {
         Args: { _documento_id: string }
         Returns: undefined
       }
+      gest_importa_rate_mexal: { Args: { _rate: Json }; Returns: number }
       gest_movimenta_documento: {
         Args: { _documento_id: string }
         Returns: undefined

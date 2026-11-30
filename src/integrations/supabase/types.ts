@@ -1774,6 +1774,86 @@ export type Database = {
           },
         ]
       }
+      gest_fatture_storiche: {
+        Row: {
+          anagrafica_id: string | null
+          causale: string | null
+          chiave: string
+          controparte: string
+          controparte_cf: string | null
+          controparte_piva: string | null
+          data: string
+          dati: Json
+          direzione: string
+          divisa: string
+          id: string
+          imponibile: number
+          importata_da: string | null
+          importata_il: string
+          imposta: number
+          nome_file: string | null
+          nota_credito: boolean
+          numero: string
+          tipo_documento: string
+          totale: number
+          xml: string | null
+        }
+        Insert: {
+          anagrafica_id?: string | null
+          causale?: string | null
+          chiave: string
+          controparte: string
+          controparte_cf?: string | null
+          controparte_piva?: string | null
+          data: string
+          dati: Json
+          direzione: string
+          divisa?: string
+          id?: string
+          imponibile: number
+          importata_da?: string | null
+          importata_il?: string
+          imposta: number
+          nome_file?: string | null
+          nota_credito?: boolean
+          numero: string
+          tipo_documento: string
+          totale: number
+          xml?: string | null
+        }
+        Update: {
+          anagrafica_id?: string | null
+          causale?: string | null
+          chiave?: string
+          controparte?: string
+          controparte_cf?: string | null
+          controparte_piva?: string | null
+          data?: string
+          dati?: Json
+          direzione?: string
+          divisa?: string
+          id?: string
+          imponibile?: number
+          importata_da?: string | null
+          importata_il?: string
+          imposta?: number
+          nome_file?: string | null
+          nota_credito?: boolean
+          numero?: string
+          tipo_documento?: string
+          totale?: number
+          xml?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gest_fatture_storiche_anagrafica_id_fkey"
+            columns: ["anagrafica_id"]
+            isOneToOne: false
+            referencedRelation: "gest_anagrafiche"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       gest_impostazioni: {
         Row: {
           chiave: string

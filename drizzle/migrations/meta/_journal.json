@@ -400,6 +400,13 @@
       "when": 1795550056416,
       "tag": "0056_gestionale_schede_tecniche",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796037412021,
+      "tag": "0057_gestionale_fatture_storiche",
+      "breakpoints": true
     }
   ]
 }

@@ -15,7 +15,7 @@ export const FORMATO_COPIA = "tecnofra-gestionale-copia";
 
 /** Le tabelle, nell'ordine in cui vanno ricaricate (prima quelle da cui le altre dipendono). */
 /** `facoltativa`: tabella aggiunta dopo; se nel database non c'è ancora (o in una copia vecchia manca) non è un errore. */
-export const TABELLE_COPIA: { nome: string; ordine: string[]; facoltativa?: boolean }[] = [
+export const TABELLE_COPIA: { nome: string; ordine: string[]; facoltativa?: boolean; /** righe per lettura: meno per le tabelle con righe pesanti */ pagina?: number }[] = [
   { nome: "gest_impostazioni", ordine: ["chiave"] },
   { nome: "gest_aliquote_iva", ordine: ["id"] },
   { nome: "gest_condizioni_pagamento", ordine: ["id"] },
@@ -36,6 +36,8 @@ export const TABELLE_COPIA: { nome: string; ordine: string[]; facoltativa?: bool
   { nome: "gest_email_inviate", ordine: ["id"], facoltativa: true },
   // le caselle email sì, le loro password no: gest_caselle_email_segreti resta fuori dalla copia e si reinserisce a mano
   { nome: "gest_caselle_email", ordine: ["id"], facoltativa: true },
+  // ogni riga porta il file XML della fattura: si legge a piccoli gruppi
+  { nome: "gest_fatture_storiche", ordine: ["id"], facoltativa: true, pagina: 100 },
 ];
 
 export type Riga = Record<string, unknown>;
@@ -75,9 +77,8 @@ export async function componiCopia(tabelle: Record<string, Riga[]>, creataIl = n
 /** La tabella non esiste (ancora) nel database. */
 const tabellaAssente = (e: { code?: string; message?: string }) => e.code === "42P01" || e.code === "PGRST205" || /does not exist|could not find the table/i.test(e.message ?? "");
 
-async function leggiTabella(nome: string, ordine: string[], facoltativa = false): Promise<Riga[] | null> {
+async function leggiTabella(nome: string, ordine: string[], facoltativa = false, PAGINA = 1000): Promise<Riga[] | null> {
   const righe: Riga[] = [];
-  const PAGINA = 1000;
   for (let da = 0; ; da += PAGINA) {
     let q = db.from(nome).select("*");
     for (const colonna of ordine) q = q.order(colonna);
@@ -96,7 +97,7 @@ export async function creaCopia(avanzamento?: (tabella: string, fatte: number, t
   for (let i = 0; i < TABELLE_COPIA.length; i++) {
     const t = TABELLE_COPIA[i];
     avanzamento?.(t.nome, i, TABELLE_COPIA.length);
-    const righe = await leggiTabella(t.nome, t.ordine, t.facoltativa);
+    const righe = await leggiTabella(t.nome, t.ordine, t.facoltativa, t.pagina);
     if (righe) tabelle[t.nome] = righe;
   }
   avanzamento?.("", TABELLE_COPIA.length, TABELLE_COPIA.length);
@@ -183,5 +184,5 @@ export const ETICHETTA_TABELLA: Record<string, string> = {
   gest_numeratori: "Numeratori", gest_documenti: "Documenti", gest_documenti_righe: "Righe dei documenti",
   gest_documenti_righe_pezze: "Pezze nelle righe", gest_movimenti: "Movimenti di magazzino", gest_scadenze: "Scadenze",
   gest_pagamenti: "Incassi e pagamenti", gest_prima_nota: "Prima nota", gest_storico: "Storico delle modifiche",
-  gest_email_inviate: "Email inviate", gest_caselle_email: "Caselle email",
+  gest_email_inviate: "Email inviate", gest_caselle_email: "Caselle email", gest_fatture_storiche: "Archivio fatture",
 };

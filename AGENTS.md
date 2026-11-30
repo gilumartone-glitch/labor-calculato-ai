@@ -62,3 +62,9 @@
 ### Gestionale — disegno e lavorazioni sui documenti
 - I pezzi di Progettazione arrivano sulle righe dei documenti come `gest_documenti_righe.schede_tecniche` (fotografia: misure, forma, lati lavorati, lavorazioni; mai prezzi). Si crea solo in `da-progettazione.ts`; un trigger la porta alle righe derivate (preventivo → conferma d'ordine → DDT → fattura).
 - Regola fissa: il disegno compare in tutti i documenti tranne fattura e nota di credito (`conDisegno`), dove restano solo le lavorazioni nel dettaglio della riga. Il disegno del PDF (`scheda-pdf.ts`) deve restare allineato a `TechnicalDrawing` di Progettazione.
+
+### Gestionale — archivio delle fatture degli anni precedenti
+- Le fatture importate da Mexal / Agenzia delle Entrate stanno in `gest_fatture_storiche`, separate dai documenti del Gestionale: non prendono numeri dai numeratori, non muovono il magazzino, non creano scadenze. Non si modificano e non si cancellano.
+- Si importano dai file XML delle fatture elettroniche (anche `.p7m`, anche in zip) da Contabilità › Archivio fatture; la logica è in `src/lib/gestionale/archivio-fatture.ts`. La stessa fattura (chi l'ha emessa, tipo, data, numero) non entra due volte.
+- Emessa o ricevuta si decide confrontando il file con la partita IVA di Impostazioni › Dati azienda. Il contenuto degli allegati non viene conservato.
+- Mai mettere nel repository file di fatture veri o esportazioni di Mexal: il repository è pubblico.

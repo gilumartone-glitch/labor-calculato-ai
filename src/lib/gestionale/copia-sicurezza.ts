@@ -38,6 +38,7 @@ export const TABELLE_COPIA: { nome: string; ordine: string[]; facoltativa?: bool
   { nome: "gest_caselle_email", ordine: ["id"], facoltativa: true },
   // ogni riga porta il file XML della fattura: si legge a piccoli gruppi
   { nome: "gest_fatture_storiche", ordine: ["id"], facoltativa: true, pagina: 100 },
+  { nome: "gest_registrazioni_storiche", ordine: ["id"], facoltativa: true, pagina: 500 },
 ];
 
 export type Riga = Record<string, unknown>;
@@ -184,5 +185,5 @@ export const ETICHETTA_TABELLA: Record<string, string> = {
   gest_numeratori: "Numeratori", gest_documenti: "Documenti", gest_documenti_righe: "Righe dei documenti",
   gest_documenti_righe_pezze: "Pezze nelle righe", gest_movimenti: "Movimenti di magazzino", gest_scadenze: "Scadenze",
   gest_pagamenti: "Incassi e pagamenti", gest_prima_nota: "Prima nota", gest_storico: "Storico delle modifiche",
-  gest_email_inviate: "Email inviate", gest_caselle_email: "Caselle email", gest_fatture_storiche: "Archivio fatture",
+  gest_email_inviate: "Email inviate", gest_caselle_email: "Caselle email", gest_fatture_storiche: "Archivio fatture", gest_registrazioni_storiche: "Prima nota di Mexal",
 };

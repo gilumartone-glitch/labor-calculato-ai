@@ -11,6 +11,7 @@ import { eur } from "@/lib/format";
 import { leggiAzienda } from "@/lib/gestionale/azienda";
 import type { Anagrafica } from "@/lib/gestionale/documenti";
 import { PartiteMexal } from "./PartiteMexal";
+import { PrimaNotaMexal } from "./PrimaNotaMexal";
 import {
   conteggiArchivio, elencoArchivio, importaFatture, leggiFatturaStorica, leggiFile, MODALITA_PAGAMENTO_FE, riepilogoLettura, spacchetta, TIPO_DOCUMENTO_FE,
   type FiltroArchivio, type Lettura, type VoceArchivio,
@@ -162,6 +163,7 @@ export const ArchivioFattureTab = ({ anagrafiche, puoScrivere }: { anagrafiche: 
       </div>
 
       <PartiteMexal anagrafiche={anagrafiche} puoScrivere={puoScrivere} />
+      <PrimaNotaMexal puoScrivere={puoScrivere} />
 
       {/* Cosa c'è nei file scelti, prima di salvare */}
       <Dialog open={lettura !== null} onOpenChange={(o) => { if (!o && !lavoro) setLettura(null); }}>

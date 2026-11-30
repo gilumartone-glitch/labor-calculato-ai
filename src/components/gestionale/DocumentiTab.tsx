@@ -1,6 +1,6 @@
 import { askText } from "@/lib/ask-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Plus, Loader2, Trash2, Check, Ban, ArrowRight, ChevronDown, ChevronsUpDown, Save, ArrowUp, ArrowDown, UserPlus, FileCode2, Printer, Search, Mail, PencilRuler } from "lucide-react";
+import { ArrowLeft, Plus, Loader2, Trash2, Check, Ban, ArrowRight, ChevronDown, ChevronsUpDown, Save, ArrowUp, ArrowDown, UserPlus, FileCode2, Printer, Search, Mail, PencilRuler, Hammer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -29,6 +29,7 @@ import { FatturaElettronicaDialog } from "./FatturaElettronica";
 import { PercorsoDocumenti } from "./PercorsoDocumenti";
 import { InviaEmailDialog, type EmailDaInviare } from "./InviaEmailDialog";
 import { SchedeTecnicheRiga } from "./SchedeTecnicheRiga";
+import { contenutoScheda, creaPdfSchedaLavorazione, nomeFileSchedaLavorazione } from "@/lib/gestionale/scheda-lavorazione-pdf";
 import { schedaProgettazione } from "@/lib/gestionale/da-progettazione";
 import { useNavigate } from "react-router-dom";
 import { conDisegno, leggiSchede } from "@/lib/gestionale/scheda-tecnica";
@@ -350,6 +351,20 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
       navigate(`/preventivi?draft=${documento.design_draft_id}`);
     } catch (e) { errore(e); } finally { setOccupato(false); }
   };
+  /** La scheda per la produzione: stesso documento, senza prezzi, con i disegni grandi e le caselle da spuntare. */
+  const stampaLavorazione = async () => {
+    const dati = datiStampa();
+    const conto = contenutoScheda(dati.righe);
+    if (conto.pezzi + conto.altre === 0) { toast({ title: "Niente da lavorare", description: "Questo documento non ha righe.", variant: "destructive" }); return; }
+    setOccupato(true);
+    try {
+      creaPdfSchedaLavorazione(await leggiAzienda(), dati).save(nomeFileSchedaLavorazione(dati));
+      toast({
+        title: "Scheda di lavorazione scaricata",
+        description: conto.pezzi === 0 ? "Questo documento non ha disegni (non nasce da Progettazione): la scheda elenca solo le voci." : `${conto.pezzi} ${conto.pezzi === 1 ? "pezzo" : "pezzi"} con disegno, ${conto.altre} altre voci. Senza prezzi.`,
+      });
+    } catch (e) { errore(e); } finally { setOccupato(false); }
+  };
   const stampa = async () => {
     setOccupato(true);
     try {
@@ -527,6 +542,11 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
             </Button>
           )}
           <Button size="sm" variant="outline" data-stampa disabled={occupato} onClick={stampa}><Printer className="w-4 h-4 mr-1" /> Stampa PDF</Button>
+          {(documento.tipo === "ordine" || documento.tipo === "preventivo") && (
+            <Button size="sm" variant="outline" disabled={occupato} onClick={stampaLavorazione} title="Per la produzione: disegni, lavorazioni e materiali, senza prezzi">
+              <Hammer className="w-4 h-4 mr-1" /> Scheda di lavorazione
+            </Button>
+          )}
           {!passivo && <Button size="sm" variant="outline" data-email disabled={occupato} onClick={preparaEmail}><Mail className="w-4 h-4 mr-1" /> Invia per email</Button>}
           {eFattura && documento.stato !== "annullato" && (
             <Button size="sm" variant="outline" onClick={() => setFatturaElettronica(true)}><FileCode2 className="w-4 h-4 mr-1" /> Fattura elettronica</Button>

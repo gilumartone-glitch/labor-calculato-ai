@@ -119,7 +119,7 @@ const LARG_DISEGNO = 76; const ALT_DISEGNO = 56; const STACCO = 5;
  * (Sopra, Sotto, Sinistra, Destra, Altre), ognuna con il colore che ha nel disegno.
  * Con `scrivi` falso misura soltanto. Restituisce l'altezza occupata.
  */
-function testoScheda(doc: jsPDF, s: SchedaTecnica, x: number, y: number, larghezza: number, scrivi: boolean): number {
+export function testoScheda(doc: jsPDF, s: SchedaTecnica, x: number, y: number, larghezza: number, scrivi: boolean): number {
   let yt = y;
   const spezza = (testo: string, larg: number) => doc.splitTextToSize(t(testo, 400) || " ", larg) as string[];
   const riga = (testo: string, passo: number) => { if (scrivi) doc.text(testo, x, yt); yt += passo; };

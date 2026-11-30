@@ -1,3 +1,4 @@
+import type { ScadenzarioMexal } from "./mexal-export";
 import { supabase } from "@/integrations/supabase/client";
 import type { TipoDocumento } from "./documenti";
 
@@ -94,7 +95,9 @@ export type StatoScadenza = "aperta" | "parziale" | "scaduta" | "saldata";
 
 export type Scadenza = {
   id: string;
-  documento_id: string;
+  /** null per le rate arrivate da Mexal, che non nascono da un documento del Gestionale */
+  documento_id: string | null;
+  origine?: "documento" | "mexal";
   anagrafica_id: string | null;
   verso: Verso;
   numero_rata: number;
@@ -194,4 +197,34 @@ export function riepilogoScadenze(scadenze: Scadenza[]) {
     daIncassare: arrotonda2(t.daIncassare), incassiScaduti: arrotonda2(t.incassiScaduti),
     daPagare: arrotonda2(t.daPagare), pagamentiScaduti: arrotonda2(t.pagamentiScaduti),
   };
+}
+
+// ---- Rate aperte portate da Mexal ----------------------------------------
+
+/** Trasforma le rate lette dalla stampa di Mexal nelle righe da importare, ognuna con una chiave che ne impedisce il doppione. */
+export function rateDaImportare(scadenzario: ScadenzarioMexal) {
+  const viste = new Map<string, number>();
+  return scadenzario.rate.map((r) => {
+    const documento = `${r.tipo_documento}${r.serie ?? ""}/${r.numero}`;
+    const base = ["mexal", scadenzario.verso, r.conto, documento, r.data_documento ?? "", r.scadenza, r.importo.toFixed(2)].join("|");
+    const k = (viste.get(base) ?? 0) + 1;
+    viste.set(base, k);
+    return {
+      chiave: `${base}|${k}`, verso: scadenzario.verso, conto: r.conto, nome: r.nome, scadenza: r.scadenza, importo: r.importo,
+      riferimento: `${r.tipo_documento} ${r.numero}${r.serie && r.serie !== "1" ? `/${r.serie}` : ""}`.trim(), riferimento_data: r.data_documento ?? "", modalita: r.pagamento,
+    };
+  });
+}
+
+/** Porta nello scadenzario le rate aperte di Mexal. Restituisce quante sono entrate: quelle già presenti non si ripetono. */
+export async function importaRateMexal(scadenzario: ScadenzarioMexal): Promise<{ importate: number; giaPresenti: number }> {
+  const rate = rateDaImportare(scadenzario);
+  let importate = 0;
+  for (let i = 0; i < rate.length; i += 200) importate += Number(esito(await db.rpc("gest_importa_rate_mexal", { _rate: rate.slice(i, i + 200) })));
+  return { importate, giaPresenti: rate.length - importate };
+}
+
+/** Annulla una rata di Mexal importata per errore (resta in archivio). Non si può se ha incassi o pagamenti. */
+export async function annullaRataMexal(scadenzaId: string): Promise<void> {
+  esito(await db.rpc("gest_annulla_rata_mexal", { _scadenza_id: scadenzaId }));
 }

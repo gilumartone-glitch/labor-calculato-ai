@@ -29,6 +29,7 @@ const STATO_VARIANT: Record<StatoScadenza, "default" | "outline" | "destructive"
 };
 
 const documentoDi = (s: Scadenza): string => {
+  if (s.origine === "mexal") return `${TIPO_LABEL[s.documento_tipo]} ${(s.riferimento_esterno ?? "").replace(/^\S+\s/, "n. ")}${s.documento_data ? ` del ${s.documento_data.slice(0, 10).split("-").reverse().join("/")}` : ""} · da Mexal`;
   const n = s.documento_numero != null ? ` n. ${s.documento_numero}${s.documento_serie ? `/${s.documento_serie}` : ""}/${s.documento_anno}` : "";
   const rif = s.verso === "pagamento" && s.riferimento_esterno ? ` (${s.riferimento_esterno})` : "";
   return `${TIPO_LABEL[s.documento_tipo]}${n}${rif}`;

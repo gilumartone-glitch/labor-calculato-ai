@@ -34,6 +34,7 @@ import { DatiAziendaDialog } from "@/components/gestionale/FatturaElettronica";
 import { CopiaSicurezzaDialog } from "@/components/gestionale/CopiaSicurezza";
 import { ImpostazioniEmail } from "@/components/gestionale/ImpostazioniEmail";
 import { ArchivioFattureTab } from "@/components/gestionale/ArchivioFattureTab";
+import { ImportaArticoliMexal } from "@/components/gestionale/ImportaArticoliMexal";
 import { ImpostazioniAvvio, ImpostazioniIva, ImpostazioniServizi } from "@/components/gestionale/ImpostazioniGenerali";
 import { CondizioniDialog } from "@/components/gestionale/ScadenzarioTab";
 import { giorniDallUltimaCopia } from "@/lib/gestionale/copia-sicurezza";
@@ -631,7 +632,8 @@ const Gestionale = () => {
             {/* ---------------- Articoli e varianti ---------------- */}
             <TabsContent value="articoli" className="space-y-4">
               {puoScrivere && (
-                <div className="flex justify-end">
+                <div className="flex justify-end gap-2">
+                  <ImportaArticoliMexal articoli={articoli} varianti={varianti} onFatto={() => void caricaAnagrafiche()} />
                   <Button size="sm" data-nuovo onClick={() => setArticoloDialog(true)}><Plus className="w-4 h-4 mr-1" /> Nuovo articolo</Button>
                 </div>
               )}

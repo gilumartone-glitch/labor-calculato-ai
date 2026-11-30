@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import { dataMexal, leggiFoglioXml, leggiPrimaNotaMexal, leggiScadenzarioMexal, movimentiDelConto, ratePerAnno } from "./mexal-export";
+
+// Fogli finti, con la stessa disposizione delle colonne delle stampe di Mexal. Nomi e importi inventati.
+const c = (v: string | number, indice?: number) => `<Cell${indice ? ` ss:Index="${indice}"` : ""}><Data ss:Type="${typeof v === "number" ? "Number" : "String"}">${v}</Data></Cell>`;
+const riga = (...celle: string[]) => `<Row>${celle.join("")}</Row>`;
+const foglio = (...righe: string[]) => `<?xml version="1.0"?><Workbook><Worksheet><Table>${righe.join("")}</Table></Worksheet></Workbook>`;
+
+const scadenzario = (chi: string) => foglio(
+  riga(c(`Scadenzario ${chi === "Cliente" ? "Clienti" : "Fornitori"}`)),
+  riga(c("Azienda:"), c("IMP PROVA SRL"), c("Data di Stampa:"), c("30/11/2026")),
+  riga(c("Data pag"), c("Stato"), c("Tipo"), c("Documento"), c("Data doc. Data"), c("Prot. IVA"), c(chi), c("Importo scadenza")),
+  riga(c("Data Scadenza"), c("31/12/2023")),
+  riga(c("BONIFICO", 5), c("BA"), c(1, 9), c("31/12/23"), c("31/12/23"), c("1"), c("501.00472"), c("TEATRO &amp; SCENA SRL"), c("3080.50")),
+  riga(c("Data Scadenza"), c("30/06/2026")),
+  riga(c("RIBA", 5), c("FE"), c(1), c("/"), c(335), c("30/06/26"), c("30/06/26"), c("V01/000335"), c("501.00218"), c("ASSOCIAZIONE CULTURALE MOLTO LUN"), c("249.61")),
+  riga(c("GA", 4)),
+  riga(c("BONIFICO", 5), c("NE"), c(1), c("/"), c(12), c("30/06/26"), c("30/06/26"), c("V01/000012"), c("501.00218"), c("ASSOCIAZIONE"), c("-49.61")),
+  riga(c("Totale", 14), c("3280.50")),
+  riga(c("Fine Stampa")),
+);
+
+describe("stampe di Mexal", () => {
+  it("legge le celle rispettando i salti di colonna", () => {
+    expect(leggiFoglioXml(foglio(riga(c("a"), c("b", 5), c("c")), riga("<Cell/>"), riga('<Cell ss:MergeAcross="2"><Data>x</Data></Cell>', c("y"))))).toEqual([{ 1: "a", 5: "b", 6: "c" }, { 1: "x", 4: "y" }]);
+  });
+  it("converte le date", () => {
+    expect(dataMexal("30/06/25")).toBe("2025-06-30");
+    expect(dataMexal("01/01/2026")).toBe("2026-01-01");
+    expect(dataMexal("")).toBeNull();
+  });
+  it("legge lo scadenzario clienti: rate, note di credito, nomi a capo, totale che quadra", () => {
+    const s = leggiScadenzarioMexal(scadenzario("Cliente"));
+    expect(s.verso).toBe("incasso");
+    expect(s.data_stampa).toBe("2026-11-30");
+    expect(s.rate).toHaveLength(3);
+    expect(s.rate[0]).toMatchObject({ scadenza: "2023-12-31", tipo_documento: "BA", numero: "1", conto: "501.00472", nome: "TEATRO & SCENA SRL", importo: 3080.5 });
+    expect(s.rate[1]).toMatchObject({ scadenza: "2026-06-30", pagamento: "RIBA", serie: "1", numero: "335", data_documento: "2026-06-30", protocollo: "V01/000335", nome: "ASSOCIAZIONE CULTURALE MOLTO LUNGA" });
+    expect(s.rate[2].importo).toBe(-49.61);
+    expect(s.totale).toBe(3280.5);
+    expect(s.quadra).toBe(true);
+    expect(ratePerAnno(s.rate)).toEqual([{ anno: 2023, numero: 1, importo: 3080.5 }, { anno: 2026, numero: 2, importo: 200 }]);
+  });
+  it("riconosce lo scadenzario fornitori e rifiuta altri file", () => {
+    expect(leggiScadenzarioMexal(scadenzario("Fornitore")).verso).toBe("pagamento");
+    expect(() => leggiScadenzarioMexal(foglio(riga(c("Altro"))))).toThrow(/scadenzario/);
+  });
+
+  const primaNota = foglio(
+    riga(c("Azienda:"), c("IMP PROVA SRL"), c("Data di stampa:", 14), c("30/11/2026")),
+    riga(c("Prima Nota Completa", 6), c("Pagina:", 14), c(1)),
+    riga(c("Documento", 3), c("Data documento", 6), c("Descrizione"), c("Protocollo")),
+    riga(c("Codice", 9), c("Descrizione"), c("Dare"), c("Avere")),
+    riga(c("Aliq.", 13), c("Imponibile"), c("Imposta")),
+    riga(c("Registrazione del"), c("02/01/2026")),
+    riga(c("FR", 3), c("FATT. RICEVUTA"), c(964), c("29/12/2025"), c("A01/000002", 8)),
+    riga(c("601.00356", 9), c("CORRIERE SPA"), c("116.29", 12)),
+    riga(c("702.00051", 9), c("MERCI C/ACQUISTI"), c("95.32")),
+    riga(c("22", 13), c("95.32"), c("20.97")),
+    riga(c("212.00001", 9), c("IVA SU ACQUISTI"), c("20.97")),
+    riga(c("PG", 3), c("PAGAMENTO")),
+    riga(c("601.00356", 9), c("CORRIERE SPA"), c("116.29")),
+    riga(c("202.00001", 9), c("BANCA"), c("116.29", 12)),
+    riga(c("Totali del Giorno"), c("02/01/2026"), c("232.58", 11), c("232.58")),
+    riga(c("Registrazione del"), c("03/01/2026")),
+    riga(c("GR", 3), c("GIROCONTO"), c("storno", 7), c("Competenza 2025", 9)),
+    riga(c("301.00001", 9), c("CASSA"), c("10.00")),
+    riga(c("202.00001", 9), c("BANCA"), c("9.00", 12)),
+    riga(c("Totali del Giorno"), c("03/01/2026"), c("10.00", 11), c("9.00")),
+    riga(c("Totali  Periodo"), c("242.58", 11), c("241.58")),
+    riga(c("Fine Stampa")),
+  );
+  it("legge la prima nota: registrazioni, righe, IVA, totali e sbilanci", () => {
+    const p = leggiPrimaNotaMexal(primaNota);
+    expect(p.registrazioni).toHaveLength(3);
+    expect(p.registrazioni[0]).toMatchObject({ data: "2026-01-02", causale: "FR", numero_documento: "964", data_documento: "2025-12-29", protocollo: "A01/000002", dare: 116.29, avere: 116.29 });
+    expect(p.registrazioni[0].righe).toHaveLength(3);
+    expect(p.registrazioni[0].iva).toEqual([{ aliquota: "22", imponibile: 95.32, imposta: 20.97 }]);
+    expect(p.registrazioni[2].descrizione).toBe("storno Competenza 2025");
+    expect([p.dal, p.al, p.dare, p.avere]).toEqual(["2026-01-02", "2026-01-03", 242.58, 241.58]);
+    expect(p.totali_stampa).toEqual({ dare: 242.58, avere: 241.58 });
+    expect(p.sbilanciate.map((x) => x.causale)).toEqual(["GR"]);
+    expect(movimentiDelConto(p, "601.00356")).toEqual([
+      { data: "2026-01-02", causale: "FR", documento: "964", dare: 0, avere: 116.29 },
+      { data: "2026-01-02", causale: "PG", documento: null, dare: 116.29, avere: 0 },
+    ]);
+  });
+  it("rifiuta un file che non è la prima nota", () => {
+    expect(() => leggiPrimaNotaMexal(scadenzario("Cliente"))).toThrow(/prima nota/);
+  });
+});

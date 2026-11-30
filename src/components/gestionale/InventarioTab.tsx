@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { toast } from "@/hooks/use-toast";
 import { eur } from "@/lib/format";
 import { CATEGORIA_LABEL, type Articolo, type Variante } from "@/lib/gestionale/types";
+import { ConfrontoInventarioMexal } from "./ConfrontoInventarioMexal";
 import { inventarioAllaData, inventarioCsv, riepilogoInventario, tuttiIMovimenti, type MovimentoInventario } from "@/lib/gestionale/inventario";
 
 const errore = (e: unknown) => toast({ title: "Errore", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
@@ -77,6 +78,7 @@ const InventarioTab = ({ articoli, varianti }: { articoli: Articolo[]; varianti:
           </div>
         </div>
         <Button size="sm" variant="outline" disabled={righe.length === 0} onClick={esporta}><Download className="w-4 h-4 mr-1" /> Esporta inventario</Button>
+        <ConfrontoInventarioMexal giorno={giorno || iso(new Date())} giacenze={inventarioAllaData(movimenti, varianti, articoli, giorno || iso(new Date()), true).map((r) => ({ codice: r.codice, descrizione: [r.articolo, r.variante].filter(Boolean).join(" "), um: r.um, giacenza: r.giacenza }))} />
       </div>
 
       {visibili.length === 0 ? (

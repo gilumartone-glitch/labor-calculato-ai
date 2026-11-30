@@ -189,3 +189,75 @@ export function leggiPrimaNotaMexal(xml: string): PrimaNotaMexal {
 export function movimentiDelConto(prima: PrimaNotaMexal, conto: string): { data: string; causale: string; documento: string | null; dare: number; avere: number }[] {
   return prima.registrazioni.flatMap((x) => x.righe.filter((r) => r.conto === conto).map((r) => ({ data: x.data, causale: x.causale, documento: x.numero_documento, dare: r.dare, avere: r.avere })));
 }
+
+// ---- Inventario -----------------------------------------------------------
+
+export type RigaInventarioMexal = { codice: string; descrizione: string; um: string; esistenza: number; prezzo: number | null; valore: number | null };
+export type InventarioMexal = { data_stampa: string | null; righe: RigaInventarioMexal[]; valore: number; valore_stampa: number | null; quadra: boolean };
+
+export function leggiInventarioMexal(xml: string): InventarioMexal {
+  const righe = leggiFoglioXml(xml);
+  if (!righe.some((r) => Object.values(r).some((v) => v.startsWith("INVENTARIO ARTICOLI"))) || !righe.some((r) => r[8] === "Esistenza")) {
+    throw new Error("Non è una stampa dell'inventario di Mexal (modulo INVARTM).");
+  }
+  const articoli: RigaInventarioMexal[] = [];
+  let valoreStampa: number | null = null;
+  let dentro = false;
+  for (const r of righe) {
+    if (r[8] === "Esistenza") { dentro = true; continue; }
+    if (!dentro) continue;
+    if (Object.values(r).includes("Totali")) { valoreStampa = soldi(r[11]); continue; }
+    if (r[1] && r[4] && soldi(r[8]) !== null) {
+      articoli.push({ codice: r[1], descrizione: r[2] ?? "", um: r[4], esistenza: soldi(r[8])!, prezzo: soldi(r[9]), valore: soldi(r[11]) });
+    }
+  }
+  const valore = arrotonda(articoli.reduce((s, a) => s + (a.valore ?? 0), 0));
+  const azienda = righe.find((r) => r[1] === "Azienda:");
+  return {
+    data_stampa: azienda ? dataMexal(Object.values(azienda).find((v) => /^\d{2}\/\d{2}\/\d{4}$/.test(v))) : null,
+    righe: articoli, valore, valore_stampa: valoreStampa, quadra: valoreStampa !== null && Math.abs(valoreStampa - valore) < 0.005,
+  };
+}
+
+export type ConfrontoInventario = {
+  codice: string;
+  descrizione: string;
+  um_mexal: string | null;
+  um_gestionale: string | null;
+  mexal: number | null;
+  gestionale: number | null;
+  /** uguale: stessa giacenza; diversa: giacenze diverse; solo_mexal / solo_gestionale: l'articolo manca dall'altra parte */
+  esito: "uguale" | "diversa" | "solo_mexal" | "solo_gestionale";
+};
+
+const chiaveCodice = (c: string) => c.trim().toUpperCase().replace(/\s+/g, "");
+
+/** Mette a fianco le giacenze di Mexal e quelle del Gestionale, codice per codice. Le differenze prima. */
+export function confrontaInventario(
+  mexal: RigaInventarioMexal[],
+  gestionale: { codice: string; descrizione: string; um: string; giacenza: number }[],
+): ConfrontoInventario[] {
+  const nostri = new Map<string, { codice: string; descrizione: string; um: string; giacenza: number }>();
+  for (const g of gestionale) {
+    const k = chiaveCodice(g.codice);
+    const gia = nostri.get(k);
+    nostri.set(k, gia ? { ...gia, giacenza: gia.giacenza + g.giacenza } : { ...g });
+  }
+  const esito: ConfrontoInventario[] = [];
+  const visti = new Set<string>();
+  for (const m of mexal) {
+    const k = chiaveCodice(m.codice);
+    visti.add(k);
+    const g = nostri.get(k);
+    esito.push({
+      codice: m.codice, descrizione: m.descrizione, um_mexal: m.um, um_gestionale: g?.um ?? null, mexal: m.esistenza, gestionale: g ? g.giacenza : null,
+      esito: !g ? (m.esistenza === 0 ? "uguale" : "solo_mexal") : Math.abs(g.giacenza - m.esistenza) < 0.0005 ? "uguale" : "diversa",
+    });
+  }
+  for (const [k, g] of nostri) {
+    if (visti.has(k) || g.giacenza === 0) continue;
+    esito.push({ codice: g.codice, descrizione: g.descrizione, um_mexal: null, um_gestionale: g.um, mexal: null, gestionale: g.giacenza, esito: "solo_gestionale" });
+  }
+  const ordine = { diversa: 0, solo_mexal: 1, solo_gestionale: 2, uguale: 3 } as const;
+  return esito.sort((a, b) => ordine[a.esito] - ordine[b.esito] || a.codice.localeCompare(b.codice, "it", { numeric: true }));
+}

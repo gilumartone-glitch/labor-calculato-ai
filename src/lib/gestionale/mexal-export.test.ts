@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dataMexal, leggiFoglioXml, leggiPrimaNotaMexal, leggiScadenzarioMexal, movimentiDelConto, ratePerAnno } from "./mexal-export";
+import { confrontaInventario, dataMexal, leggiFoglioXml, leggiInventarioMexal, leggiPrimaNotaMexal, leggiScadenzarioMexal, movimentiDelConto, ratePerAnno } from "./mexal-export";
 
 // Fogli finti, con la stessa disposizione delle colonne delle stampe di Mexal. Nomi e importi inventati.
 const c = (v: string | number, indice?: number) => `<Cell${indice ? ` ss:Index="${indice}"` : ""}><Data ss:Type="${typeof v === "number" ? "Number" : "String"}">${v}</Data></Cell>`;
@@ -87,5 +87,30 @@ describe("stampe di Mexal", () => {
   });
   it("rifiuta un file che non è la prima nota", () => {
     expect(() => leggiPrimaNotaMexal(scadenzario("Cliente"))).toThrow(/prima nota/);
+  });
+
+  const inventario = foglio(
+    riga(c("INVENTARIO ARTICOLI", 2)),
+    riga(c("Azienda:"), c("IMP"), c("PROVA SRL"), c("Data di Stampa:", 10), c("30/11/2026")),
+    riga(c("Codice e Descrizione"), c("Cod. secondario", 3), c("UM"), c("Inventario"), c("Carico"), c("Scarico"), c("Esistenza"), c("Prezzo"), c("Valore", 11)),
+    riga(c("00025"), c("VELLUTO"), c("MT", 4), c("5"), c("5"), c("5"), c("5"), c("11.63"), c("58.15", 11)),
+    riga(c("00036"), c("BUIO F.R."), c("MT", 4), c("0"), c("33"), c("15"), c("18"), c("12.32"), c("221.76", 11)),
+    riga(c("ab 1"), c("OCCHIELLO"), c("PZ", 4), c("0"), c("0"), c("0"), c("0"), c("0.06"), c("0.00", 11)),
+    riga(c("Totali", 3), c("5", 5), c("38"), c("20"), c("23"), c("279.91", 11)),
+  );
+  it("legge l'inventario e lo confronta con le giacenze del Gestionale", () => {
+    const inv = leggiInventarioMexal(inventario);
+    expect(inv.righe).toHaveLength(3);
+    expect(inv.righe[1]).toEqual({ codice: "00036", descrizione: "BUIO F.R.", um: "MT", esistenza: 18, prezzo: 12.32, valore: 221.76 });
+    expect([inv.data_stampa, inv.valore, inv.quadra]).toEqual(["2026-11-30", 279.91, true]);
+    const conf = confrontaInventario(inv.righe, [
+      { codice: "00025", descrizione: "Velluto", um: "m", giacenza: 5 },
+      { codice: "00036", descrizione: "Buio", um: "m", giacenza: 10 }, { codice: "00036", descrizione: "Buio", um: "m", giacenza: 6 },
+      { codice: "NUOVO", descrizione: "Solo nostro", um: "pz", giacenza: 2 }, { codice: "VUOTO", descrizione: "A zero", um: "pz", giacenza: 0 },
+    ]);
+    expect(conf.map((x) => [x.codice, x.esito, x.mexal, x.gestionale])).toEqual([
+      ["00036", "diversa", 18, 16], ["NUOVO", "solo_gestionale", null, 2], ["00025", "uguale", 5, 5], ["ab 1", "uguale", 0, null],
+    ]);
+    expect(() => leggiInventarioMexal(scadenzario("Cliente"))).toThrow(/inventario/);
   });
 });

@@ -12,7 +12,7 @@ import { eur } from "@/lib/format";
 import { TIPO_LABEL } from "@/lib/gestionale/documenti";
 import {
   archiviaCondizione, collegaScadenza, elencoPagamenti, elencoScadenze, giorniDaRate, rateDaGiorni, registraPagamento,
-  riallineaBanca, riepilogoScadenze, salvaCondizione, spostaScadenza, stornaPagamento,
+  annullaRataMexal, riallineaBanca, riepilogoScadenze, salvaCondizione, spostaScadenza, stornaPagamento,
   type CondizionePagamento, type Pagamento, type Scadenza, type StatoScadenza, type Verso,
 } from "@/lib/gestionale/scadenzario";
 import { CONTI, etichettaConto } from "@/lib/gestionale/prima-nota";
@@ -129,6 +129,18 @@ const PagamentoDialog = ({ scadenza, puoScrivere, onClose, onChanged }: {
     } catch (e) { errore(e); } finally { setOccupato(false); }
   };
 
+  // Le rate arrivate da Mexal per errore si annullano: restano in archivio ma escono dallo scadenzario.
+  const [chiedeAnnullo, setChiedeAnnullo] = useState(false);
+  const annullaMexal = async () => {
+    setOccupato(true);
+    try {
+      await annullaRataMexal(scadenza.id);
+      toast({ title: "Rata annullata", description: "Resta in archivio, non compare più nello scadenzario." });
+      onChanged();
+      onClose();
+    } catch (e) { errore(e); } finally { setOccupato(false); }
+  };
+
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
@@ -226,7 +238,14 @@ const PagamentoDialog = ({ scadenza, puoScrivere, onClose, onChanged }: {
             </div>
           )}
         </div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Chiudi</Button></DialogFooter>
+        <DialogFooter>
+          {puoScrivere && scadenza.origine === "mexal" && (
+            chiedeAnnullo
+              ? <span className="mr-auto flex items-center gap-2 text-sm">Annullare questa rata di Mexal? <Button size="sm" variant="destructive" disabled={occupato} onClick={annullaMexal}>Sì, annulla la rata</Button><Button size="sm" variant="ghost" onClick={() => setChiedeAnnullo(false)}>No</Button></span>
+              : <Button className="mr-auto" variant="ghost" disabled={occupato} onClick={() => setChiedeAnnullo(true)} title="Per una rata importata da Mexal per errore, o già chiusa in Mexal. Non si può se ha incassi o pagamenti.">Annulla rata di Mexal</Button>
+          )}
+          <Button variant="outline" onClick={onClose}>Chiudi</Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

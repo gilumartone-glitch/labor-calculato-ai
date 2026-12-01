@@ -382,6 +382,9 @@ const Gestionale = () => {
   const [giacenze, setGiacenze] = useState<Record<string, { giacenza: number; impegnato: number; disponibile: number }>>({});
 
   const [articoloDialog, setArticoloDialog] = useState(false);
+  const [cercaArticoli, setCercaArticoli] = useState("");
+  const [articoliScelti, setArticoliScelti] = useState<Set<string>>(new Set());
+  const [archiviaScelti, setArchiviaScelti] = useState<"no" | "chiedi" | string>("no");
   const [varianteDi, setVarianteDi] = useState<Articolo | null>(null);
 
   const [varianteSel, setVarianteSel] = useState<string>("");
@@ -473,6 +476,33 @@ const Gestionale = () => {
       caricaAnagrafiche();
     } catch (e) { errore(e); }
   };
+
+  /** Archivia in blocco gli articoli spuntati, con le loro varianti. Restano nello storico. */
+  const archiviaArticoliScelti = async () => {
+    const scelti = articoli.filter((a) => articoliScelti.has(a.id));
+    let fatti = 0;
+    const falliti: string[] = [];
+    for (const a of scelti) {
+      setArchiviaScelti(`${fatti} di ${scelti.length}`);
+      try {
+        for (const v of varianti.filter((x) => x.articolo_id === a.id)) await archiviaVariante(v.id);
+        await archiviaArticolo(a.id);
+        fatti += 1;
+      } catch (e) { falliti.push(`${a.codice}: ${messaggio(e)}`); }
+    }
+    setArchiviaScelti("no");
+    setArticoliScelti(new Set());
+    toast({ title: `${fatti} articoli archiviati`, description: falliti.length > 0 ? `${falliti.length} non archiviati: ${falliti.slice(0, 3).join(" · ")}` : "Restano nello storico, non compaiono più negli elenchi.", variant: falliti.length > 0 ? "destructive" : undefined });
+    caricaAnagrafiche();
+  };
+  const articoliMostrati = useMemo(() => {
+    const parole = cercaArticoli.toLowerCase().split(/\s+/).filter(Boolean);
+    if (parole.length === 0) return articoli;
+    return articoli.filter((a) => {
+      const testo = [a.codice, a.nome, CATEGORIA_LABEL[a.categoria], ...varianti.filter((v) => v.articolo_id === a.id).flatMap((v) => [v.codice, v.colore ?? ""])].join(" ").toLowerCase();
+      return parole.every((p) => testo.includes(p));
+    });
+  }, [articoli, varianti, cercaArticoli]);
 
   const storna = async (m: Movimento) => {
     if (!confirm(`Stornare il movimento n. ${m.id} (${m.tipo} ${fmtQta(m.quantita)})? Verrà registrato un movimento uguale e contrario.`)) return;
@@ -632,7 +662,15 @@ const Gestionale = () => {
             {/* ---------------- Articoli e varianti ---------------- */}
             <TabsContent value="articoli" className="space-y-4">
               {puoScrivere && (
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <Input data-cerca className="max-w-xs mr-auto" placeholder="Cerca per codice, nome o colore" value={cercaArticoli} onChange={(e) => setCercaArticoli(e.target.value)} />
+                  <span className="text-sm text-muted-foreground">{articoliMostrati.length} di {articoli.length} articoli</span>
+                  {articoliMostrati.length > 0 && <Button size="sm" variant="ghost" onClick={() => setArticoliScelti(articoliMostrati.every((a) => articoliScelti.has(a.id)) ? new Set() : new Set(articoliMostrati.map((a) => a.id)))}>{articoliMostrati.every((a) => articoliScelti.has(a.id)) ? "Togli le spunte" : "Spunta tutti quelli mostrati"}</Button>}
+                  {articoliScelti.size > 0 && (archiviaScelti === "no"
+                    ? <Button size="sm" variant="outline" onClick={() => setArchiviaScelti("chiedi")}><Archive className="w-4 h-4 mr-1" /> Archivia {articoliScelti.size} spuntati</Button>
+                    : archiviaScelti === "chiedi"
+                      ? <span className="flex items-center gap-1 text-sm">Archiviare {articoliScelti.size} articoli con le loro varianti? <Button size="sm" variant="destructive" onClick={archiviaArticoliScelti}>Sì, archivia</Button><Button size="sm" variant="ghost" onClick={() => setArchiviaScelti("no")}>No</Button></span>
+                      : <span className="text-sm text-muted-foreground">Archivio… {archiviaScelti}</span>)}
                   <ImportaArticoliMexal articoli={articoli} varianti={varianti} onFatto={() => void caricaAnagrafiche()} />
                   <Button size="sm" data-nuovo onClick={() => setArticoloDialog(true)}><Plus className="w-4 h-4 mr-1" /> Nuovo articolo</Button>
                 </div>
@@ -642,12 +680,14 @@ const Gestionale = () => {
                   Nessun articolo. Crea il primo, poi aggiungi le varianti (colore, altezza, peso, ignifugo).
                 </div>
               )}
-              {articoli.map((a) => {
+              {articoliMostrati.length > 300 && <p className="text-sm text-muted-foreground">Mostro i primi 300 articoli: usa la ricerca per trovare gli altri. «Spunta tutti quelli mostrati» vale per tutti i {articoliMostrati.length} trovati.</p>}
+              {articoliMostrati.slice(0, 300).map((a) => {
                 const vs = varianti.filter((v) => v.articolo_id === a.id);
                 return (
                   <section key={a.id} className="border-2 border-ink/20 bg-paper rounded-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-ink/10">
                       <div className="flex items-center gap-2 min-w-0">
+                        {puoScrivere && <input type="checkbox" aria-label={`Spunta ${a.nome}`} checked={articoliScelti.has(a.id)} onChange={(e) => setArticoliScelti((p) => { const n = new Set(p); if (e.target.checked) n.add(a.id); else n.delete(a.id); return n; })} />}
                         <span className="font-mono text-xs text-muted-foreground">{a.codice}</span>
                         <h2 className="font-display text-lg font-semibold truncate">{a.nome}</h2>
                         <Badge variant="outline">{CATEGORIA_LABEL[a.categoria]}</Badge>

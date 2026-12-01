@@ -119,11 +119,11 @@ describe("stampe di Mexal", () => {
     const reg = (righe: { conto: string; descrizione: string; dare: number; avere: number }[], causale = "PG") => ({ id: "r1", data: "2025-03-10", causale, causale_descrizione: "PAGAMENTO", numero_documento: "964", descrizione: null, righe });
     // pagamento a un fornitore dalla banca
     expect(movimentiDaRegistrazione(reg([{ conto: "601.00356", descrizione: "CORRIERE SPA", dare: 116.29, avere: 0 }, { conto: "202.00001", descrizione: "BANCA", dare: 0, avere: 116.29 }]))).toMatchObject([
-      { id: "mexal-r1-1", data: "2025-03-10", verso: "uscita", importo: 116.29, conto: "banca (Mexal)", ragione_sociale: "CORRIERE SPA", documento_rif: "n. 964", origine: "mexal", descrizione: "PAGAMENTO" },
+      { id: "mexal-r1-1", data: "2025-03-10", verso: "uscita", importo: 116.29, conto: "banca", ragione_sociale: "CORRIERE SPA", documento_rif: "n. 964", origine: "mexal", descrizione: "PAGAMENTO" },
     ]);
     // incasso in contanti e su BNL
     expect(movimentiDaRegistrazione(reg([{ conto: "201.00001", descrizione: "CASSA", dare: 50, avere: 0 }, { conto: "203.00002", descrizione: "BANCA NAZIONALE DEL LAVORO", dare: 70, avere: 0 }, { conto: "501.00218", descrizione: "TEATRO SRL", dare: 0, avere: 120 }])).map((m) => [m.verso, m.conto, m.importo, m.ragione_sociale])).toEqual([
-      ["entrata", "contanti", 50, "TEATRO SRL"], ["entrata", "bnl", 70, "TEATRO SRL"],
+      ["entrata", "contanti", 50, "TEATRO SRL"], ["entrata", "banca", 70, "TEATRO SRL"],
     ]);
     // una fattura non muove cassa né banca; l'apertura di bilancio non è un movimento
     expect(movimentiDaRegistrazione(reg([{ conto: "501.00218", descrizione: "TEATRO SRL", dare: 122, avere: 0 }, { conto: "801.00001", descrizione: "RICAVI", dare: 0, avere: 100 }, { conto: "212.00002", descrizione: "IVA", dare: 0, avere: 22 }], "FE"))).toEqual([]);

@@ -71,11 +71,9 @@ type RegistrazioneSalvata = {
 const mastro = (conto: string) => Number(conto.split(".")[0]);
 /** In Mexal cassa e banche stanno nei mastri 201, 202 e 203. */
 const eLiquidita = (conto: string) => [201, 202, 203].includes(mastro(conto));
-function contoDaMexal(conto: string, descrizione: string): string {
-  if (mastro(conto) === 201) return "contanti";
-  if (/LAVORO|BNL/i.test(descrizione)) return "bnl";
-  if (/EMILIANO|CREDEM/i.test(descrizione)) return "credem";
-  return `${descrizione.trim().toLowerCase() || "banca"} (Mexal)`;
+/** Il passato di Mexal sta tutto su una «Banca» generica (più i contanti): la divisione per banca parte con il nuovo Gestionale. */
+function contoDaMexal(conto: string): string {
+  return mastro(conto) === 201 ? "contanti" : "banca";
 }
 
 /**
@@ -93,7 +91,7 @@ export function movimentiDaRegistrazione(r: RegistrazioneSalvata): RigaPrimaNota
     const importo = x.dare || x.avere;
     if (!importo) return [];
     return [{
-      id: `mexal-${r.id}-${i}`, data: r.data, verso: (x.dare ? "entrata" : "uscita") as VersoMovimento, importo, conto: contoDaMexal(x.conto, x.descrizione),
+      id: `mexal-${r.id}-${i}`, data: r.data, verso: (x.dare ? "entrata" : "uscita") as VersoMovimento, importo, conto: contoDaMexal(x.conto),
       ragione_sociale: chi, documento_tipo: null, documento_numero: null, documento_rif: r.numero_documento ? `n. ${r.numero_documento}` : null,
       descrizione: [r.causale_descrizione ?? r.causale, r.descrizione].filter(Boolean).join(" · "), origine: "mexal" as const, e_storno: false,
       creato_il: r.importata_il ?? r.data, documento_id: null, scadenza_id: null, manuale_id: null, pagamento_id: null,

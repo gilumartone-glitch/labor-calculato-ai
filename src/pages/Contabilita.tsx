@@ -1139,6 +1139,54 @@ function ContabilitaYear({ year, onYearChange }: { year: number; onYearChange: (
     persistState(next);
     return next;
   });
+  // Un movimento con data di un altro anno (es. 15/01/27 inserito nel 2026)
+  // va nella contabilità di quell'anno: altrimenti comparirebbe nel mese
+  // omonimo dell'anno aperto. Lo aggiunge prima all'anno giusto, poi lo toglie qui.
+  const relocatingRef = useRef(false);
+  useEffect(() => {
+    if (!remoteLoadedRef.current || relocatingRef.current) return;
+    const strays = state.movements.filter((m) => {
+      if (m.id.startsWith("__")) return false;
+      const y = Number((m.date || "").slice(0, 4));
+      return y !== year && AVAILABLE_YEARS.includes(y);
+    });
+    if (strays.length === 0) return;
+    relocatingRef.current = true;
+    void (async () => {
+      try {
+        const moved = new Set<string>();
+        const byYear = new Map<number, CashMovement[]>();
+        for (const m of strays) {
+          const y = Number(m.date.slice(0, 4));
+          byYear.set(y, [...(byYear.get(y) ?? []), m]);
+        }
+        for (const [y, list] of byYear) {
+          const key = remoteKeyFor(y);
+          const { data, error } = await remoteLoad(key, isOwnerRef.current);
+          if (error) continue;
+          if (!data?.data || typeof data.data !== "object") continue;
+          const target = data.data as AccountingState;
+          const targetMovements = Array.isArray(target.movements) ? target.movements : [];
+          const dead = new Set(target.deletedIds?.movements ?? []);
+          const existing = new Set(targetMovements.map((m) => m.id));
+          const now = Date.now();
+          const add = list.filter((m) => !existing.has(m.id) && !dead.has(m.id)).map((m) => ({ ...m, _u: now } as CashMovement));
+          if (add.length > 0) {
+            const { error: saveError } = await remoteSave(key, { ...target, movements: [...targetMovements, ...add] }, null, isOwnerRef.current);
+            if (saveError) continue;
+          }
+          list.forEach((m) => moved.add(m.id));
+        }
+        if (moved.size > 0) {
+          update((prev) => ({ movements: prev.movements.filter((m) => !moved.has(m.id)) }));
+          toast.success(`${moved.size} ${moved.size === 1 ? "movimento spostato" : "movimenti spostati"} nell'anno della sua data`);
+        }
+      } finally {
+        relocatingRef.current = false;
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.movements, year]);
   const addMovement = () => setWizardOpen(true);
   const createMovement = (m: Omit<CashMovement, "id">) => {
     update({ movements: [...state.movements, normalizeMovement({ ...m, id: uid() })] });

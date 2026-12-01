@@ -41,6 +41,7 @@ const documentoDi = (s: Scadenza): string => {
 const PagamentoDialog = ({ scadenza, puoScrivere, onClose, onChanged }: {
   scadenza: Scadenza | null; puoScrivere: boolean; onClose: () => void; onChanged: () => void;
 }) => {
+  const [chiedeAnnullo, setChiedeAnnullo] = useState(false);
   const [pagamenti, setPagamenti] = useState<Pagamento[]>([]);
   const [residuo, setResiduo] = useState(0);
   const [importo, setImporto] = useState("");
@@ -130,7 +131,6 @@ const PagamentoDialog = ({ scadenza, puoScrivere, onClose, onChanged }: {
   };
 
   // Le rate arrivate da Mexal per errore si annullano: restano in archivio ma escono dallo scadenzario.
-  const [chiedeAnnullo, setChiedeAnnullo] = useState(false);
   const annullaMexal = async () => {
     setOccupato(true);
     try {

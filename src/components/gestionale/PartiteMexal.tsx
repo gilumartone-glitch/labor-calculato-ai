@@ -42,7 +42,7 @@ export const PartiteMexal = ({ anagrafiche, puoScrivere, onImportate }: { anagra
       <h3 className="font-semibold">Partite aperte da Mexal</h3>
       <p className="text-sm text-muted-foreground">
         Le rate ancora da incassare e da pagare al momento del passaggio. In Mexal: Contabilità › Stampe › Stampa scadenzario (clienti, poi fornitori), «solo rate da pagare», stampa su Excel.
-        Carica qui il file: vedi prima cosa contiene, poi decidi se portarlo nello scadenzario. Entrano senza voce in Contabilità e la stessa rata non entra due volte.
+        Carica qui il file: vedi prima cosa contiene, poi decidi se portarlo nello scadenzario. Entrano nello Scadenzario insieme alle altre, segnate «da Mexal», senza voce in Contabilità; la stessa rata non entra due volte.
       </p>
       {puoScrivere && (
         <>

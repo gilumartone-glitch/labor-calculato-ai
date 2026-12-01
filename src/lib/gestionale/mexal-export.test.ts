@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { movimentiDaRegistrazione } from "./prima-nota";
 import { confrontaInventario, dataMexal, leggiFoglioXml, leggiInventarioMexal, leggiPrimaNotaMexal, leggiScadenzarioMexal, movimentiDelConto, ratePerAnno } from "./mexal-export";
 
 // Fogli finti, con la stessa disposizione delle colonne delle stampe di Mexal. Nomi e importi inventati.
@@ -112,5 +113,20 @@ describe("stampe di Mexal", () => {
       ["00036", "diversa", 18, 16], ["NUOVO", "solo_gestionale", null, 2], ["00025", "uguale", 5, 5], ["ab 1", "uguale", 0, null],
     ]);
     expect(() => leggiInventarioMexal(scadenzario("Cliente"))).toThrow(/inventario/);
+  });
+
+  it("dalla partita doppia di Mexal ricava entrate e uscite di cassa e banca", () => {
+    const reg = (righe: { conto: string; descrizione: string; dare: number; avere: number }[], causale = "PG") => ({ id: "r1", data: "2025-03-10", causale, causale_descrizione: "PAGAMENTO", numero_documento: "964", descrizione: null, righe });
+    // pagamento a un fornitore dalla banca
+    expect(movimentiDaRegistrazione(reg([{ conto: "601.00356", descrizione: "CORRIERE SPA", dare: 116.29, avere: 0 }, { conto: "202.00001", descrizione: "BANCA", dare: 0, avere: 116.29 }]))).toMatchObject([
+      { id: "mexal-r1-1", data: "2025-03-10", verso: "uscita", importo: 116.29, conto: "banca (Mexal)", ragione_sociale: "CORRIERE SPA", documento_rif: "n. 964", origine: "mexal", descrizione: "PAGAMENTO" },
+    ]);
+    // incasso in contanti e su BNL
+    expect(movimentiDaRegistrazione(reg([{ conto: "201.00001", descrizione: "CASSA", dare: 50, avere: 0 }, { conto: "203.00002", descrizione: "BANCA NAZIONALE DEL LAVORO", dare: 70, avere: 0 }, { conto: "501.00218", descrizione: "TEATRO SRL", dare: 0, avere: 120 }])).map((m) => [m.verso, m.conto, m.importo, m.ragione_sociale])).toEqual([
+      ["entrata", "contanti", 50, "TEATRO SRL"], ["entrata", "bnl", 70, "TEATRO SRL"],
+    ]);
+    // una fattura non muove cassa né banca; l'apertura di bilancio non è un movimento
+    expect(movimentiDaRegistrazione(reg([{ conto: "501.00218", descrizione: "TEATRO SRL", dare: 122, avere: 0 }, { conto: "801.00001", descrizione: "RICAVI", dare: 0, avere: 100 }, { conto: "212.00002", descrizione: "IVA", dare: 0, avere: 22 }], "FE"))).toEqual([]);
+    expect(movimentiDaRegistrazione(reg([{ conto: "202.00001", descrizione: "BANCA", dare: 1000, avere: 0 }, { conto: "010.00002", descrizione: "BILANCIO DI APERTURA", dare: 0, avere: 1000 }], "AP"))).toEqual([]);
   });
 });

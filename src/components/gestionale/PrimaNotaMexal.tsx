@@ -1,33 +1,25 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, FileUp, Loader2, Search, TriangleAlert } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { FileUp, Loader2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/hooks/use-toast";
 import { eur } from "@/lib/format";
 import { leggiPrimaNotaMexal, type PrimaNotaMexal as Lettura } from "@/lib/gestionale/mexal-export";
-import { anniPrimaNotaStorica, CAUSALI_MEXAL, elencoPrimaNotaStorica, importaPrimaNotaStorica, type AnnoStorico, type FiltroStorico, type RegistrazioneStorica } from "@/lib/gestionale/prima-nota-storica";
+import { anniPrimaNotaStorica, CAUSALI_MEXAL, importaPrimaNotaStorica, type AnnoStorico } from "@/lib/gestionale/prima-nota-storica";
 
 const errore = (e: unknown) => toast({ title: "Errore", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
 const dataIt = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
-const TUTTI = "tutti";
 
 /** La prima nota degli anni passati com'era in Mexal: si importa dalla stampa «Prima Nota Completa» e si consulta. */
 export const PrimaNotaMexal = ({ puoScrivere }: { puoScrivere: boolean }) => {
   const [anni, setAnni] = useState<AnnoStorico[] | null | undefined>(undefined);
-  const [filtro, setFiltro] = useState<FiltroStorico>({ anno: null, causale: "", cerca: "" });
-  const [elenco, setElenco] = useState<{ voci: RegistrazioneStorica[]; totale: number }>({ voci: [], totale: 0 });
-  const [aperta, setAperta] = useState<string | null>(null);
   const [letture, setLetture] = useState<{ nome: string; lettura: Lettura }[] | null>(null);
   const [lavoro, setLavoro] = useState<string | null>(null);
   const scegli = useRef<HTMLInputElement>(null);
 
   const caricaAnni = useCallback(() => anniPrimaNotaStorica().then(setAnni).catch(errore), []);
   useEffect(() => { void caricaAnni(); }, [caricaAnni]);
-  const carica = useCallback(() => elencoPrimaNotaStorica(filtro).then(setElenco).catch(errore), [filtro]);
-  useEffect(() => { const t = setTimeout(() => void carica(), 250); return () => clearTimeout(t); }, [carica]);
 
   const leggi = async (file: FileList | null) => {
     if (!file || file.length === 0) return;
@@ -45,7 +37,7 @@ export const PrimaNotaMexal = ({ puoScrivere }: { puoScrivere: boolean }) => {
       }
       toast({ title: `${importate} registrazioni importate`, description: gia > 0 ? `${gia} c'erano già e non sono state toccate.` : undefined });
       setLetture(null);
-      await Promise.all([caricaAnni(), carica()]);
+      await caricaAnni();
     } catch (e) { errore(e); } finally { setLavoro(null); }
   };
 
@@ -55,8 +47,8 @@ export const PrimaNotaMexal = ({ puoScrivere }: { puoScrivere: boolean }) => {
         <div className="max-w-3xl">
           <h3 className="font-semibold">Prima nota di Mexal</h3>
           <p className="text-sm text-muted-foreground">
-            Tutte le registrazioni degli anni passati (fatture, incassi, pagamenti) com'erano in Mexal, da consultare. In Mexal: Contabilità › Stampe › Stampa primanota › «Prima Nota Completa», un anno per volta, stampa su Excel.
-            Non entrano nella prima nota né nella Contabilità del Gestionale.
+            Tutte le registrazioni degli anni passati (fatture, incassi, pagamenti) com'erano in Mexal, In Mexal: Contabilità › Stampe › Stampa primanota › «Prima Nota Completa», un anno per volta, stampa su Excel.
+            Una volta importati, incassi e pagamenti di cassa e banca compaiono in Contabilità › Prima nota insieme a quelli nuovi, divisi per anno e mese.
           </p>
         </div>
         {puoScrivere && (
@@ -75,52 +67,6 @@ export const PrimaNotaMexal = ({ puoScrivere }: { puoScrivere: boolean }) => {
               <TableRow key={a.anno}><TableCell className="font-semibold">{a.anno}</TableCell><TableCell className="text-right tabular-nums">{a.registrazioni}</TableCell><TableCell className="text-right tabular-nums">{eur(a.dare)}</TableCell><TableCell className="text-right tabular-nums">{eur(a.avere)}</TableCell><TableCell className={`text-right tabular-nums ${a.sbilanciate ? "text-destructive font-semibold" : ""}`}>{a.sbilanciate}</TableCell></TableRow>
             ))}</TableBody>
           </Table>
-          <div className="flex flex-wrap items-end gap-2">
-            <Select value={filtro.anno ? String(filtro.anno) : TUTTI} onValueChange={(v) => setFiltro({ ...filtro, anno: v === TUTTI ? null : Number(v) })}>
-              <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value={TUTTI}>Tutti gli anni</SelectItem>{anni.map((a) => <SelectItem key={a.anno} value={String(a.anno)}>{a.anno}</SelectItem>)}</SelectContent>
-            </Select>
-            <Select value={filtro.causale || TUTTI} onValueChange={(v) => setFiltro({ ...filtro, causale: v === TUTTI ? "" : v })}>
-              <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value={TUTTI}>Tutte le causali</SelectItem>{Object.entries(CAUSALI_MEXAL).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
-            </Select>
-            <div className="relative grow max-w-md">
-              <Search className="w-4 h-4 absolute left-2 top-2.5 text-muted-foreground" />
-              <Input className="pl-8" placeholder="Cerca per nome, conto, numero documento o protocollo" value={filtro.cerca} onChange={(e) => setFiltro({ ...filtro, cerca: e.target.value })} />
-            </div>
-            <span className="text-sm text-muted-foreground">{elenco.totale} registrazioni{elenco.totale > elenco.voci.length ? `, mostro le ${elenco.voci.length} più recenti` : ""}</span>
-          </div>
-          <div className="border border-ink/20 rounded-sm overflow-x-auto">
-            <Table>
-              <TableHeader><TableRow><TableHead /><TableHead>Data</TableHead><TableHead>Causale</TableHead><TableHead>Documento</TableHead><TableHead>Conti</TableHead><TableHead className="text-right">Importo</TableHead></TableRow></TableHeader>
-              <TableBody>
-                {elenco.voci.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-6">Nessuna registrazione con questi filtri.</TableCell></TableRow>}
-                {elenco.voci.map((v) => (
-                  <Fragment key={v.id}>
-                    <TableRow className="cursor-pointer" onClick={() => setAperta(aperta === v.id ? null : v.id)}>
-                      <TableCell className="w-6">{aperta === v.id ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}</TableCell>
-                      <TableCell className="tabular-nums whitespace-nowrap">{dataIt(v.data)}</TableCell>
-                      <TableCell>{CAUSALI_MEXAL[v.causale] ?? v.causale_descrizione ?? v.causale}</TableCell>
-                      <TableCell>{[v.numero_documento ? `n. ${v.numero_documento}` : "", v.data_documento ? `del ${dataIt(v.data_documento)}` : "", v.protocollo ?? ""].filter(Boolean).join(" ")}</TableCell>
-                      <TableCell className="max-w-md truncate">{[...new Set(v.righe.map((r) => r.descrizione))].slice(0, 3).join(" · ")}</TableCell>
-                      <TableCell className={`text-right tabular-nums ${v.dare !== v.avere ? "text-destructive font-semibold" : ""}`}>{eur(Math.max(v.dare, v.avere))}{v.dare !== v.avere && " ⚠"}</TableCell>
-                    </TableRow>
-                    {aperta === v.id && (
-                      <TableRow><TableCell /><TableCell colSpan={5} className="bg-muted/30">
-                        {v.descrizione && <p className="mb-1">{v.descrizione}</p>}
-                        <table className="text-sm w-full max-w-2xl">
-                          <thead><tr className="text-muted-foreground"><th className="text-left font-normal">Conto</th><th className="text-left font-normal">Descrizione</th><th className="text-right font-normal">Dare</th><th className="text-right font-normal">Avere</th></tr></thead>
-                          <tbody>{v.righe.map((r, i) => <tr key={i}><td className="font-mono pr-3">{r.conto}</td><td>{r.descrizione}</td><td className="text-right tabular-nums">{r.dare ? eur(r.dare) : ""}</td><td className="text-right tabular-nums">{r.avere ? eur(r.avere) : ""}</td></tr>)}</tbody>
-                        </table>
-                        {v.iva.length > 0 && <p className="mt-1 text-muted-foreground">IVA: {v.iva.map((i) => `${i.aliquota}${/^\d+$/.test(i.aliquota) ? "%" : ""} su ${eur(i.imponibile)} = ${eur(i.imposta)}`).join(" · ")}</p>}
-                        {v.dare !== v.avere && <p className="mt-1 text-destructive">Registrazione sbilanciata in Mexal: dare {eur(v.dare)}, avere {eur(v.avere)}.</p>}
-                      </TableCell></TableRow>
-                    )}
-                  </Fragment>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
         </>
       )}
 

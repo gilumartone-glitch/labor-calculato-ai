@@ -180,6 +180,19 @@ const PrimaNotaTab = ({ puoScrivere, onApriDocumento }: { puoScrivere: boolean; 
         </div>
       )}
 
+      {/* Anni e mesi: passato, presente e futuro nella stessa prima nota */}
+      <div className="flex flex-wrap items-center gap-1">
+        <select className="h-9 rounded-md border border-input bg-background px-2 text-sm font-semibold" aria-label="Anno" value={dal.slice(0, 4)} onChange={(e) => { setDal(`${e.target.value}-01-01`); setAl(`${e.target.value}-12-31`); }}>
+          {Array.from({ length: new Date().getFullYear() - 2024 + 2 }, (_, i) => 2024 + i).reverse().map((a) => <option key={a} value={a}>{a}</option>)}
+        </select>
+        <Button size="sm" variant={dal.endsWith("-01-01") && al === `${dal.slice(0, 4)}-12-31` ? "default" : "outline"} onClick={() => { setDal(`${dal.slice(0, 4)}-01-01`); setAl(`${dal.slice(0, 4)}-12-31`); }}>Tutto l'anno</Button>
+        {["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"].map((m, i) => {
+          const y = Number(dal.slice(0, 4));
+          const primo = iso(new Date(y, i, 1)), ultimo = iso(new Date(y, i + 1, 0));
+          return <Button key={m} size="sm" variant={dal === primo && al === ultimo ? "default" : "outline"} onClick={() => { setDal(primo); setAl(ultimo); }}>{m}</Button>;
+        })}
+      </div>
+
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap items-end gap-2">
           <div><Label>Dal</Label><Input type="date" className="w-40" value={dal} onChange={(e) => setDal(e.target.value)} /></div>
@@ -240,6 +253,7 @@ const PrimaNotaTab = ({ puoScrivere, onApriDocumento }: { puoScrivere: boolean; 
                     <TableCell className="font-medium">{r.ragione_sociale || "—"}</TableCell>
                     <TableCell className="text-xs">
                       {r.e_storno && <Badge variant="outline" className="mr-1">Storno</Badge>}
+                      {r.origine === "mexal" && <Badge variant="outline" className="mr-1" title="Movimento degli anni passati, dalla prima nota di Mexal">Mexal</Badge>}
                       {r.descrizione || (r.origine === "banca" ? "Movimento bancario" : "")}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{r.verso === "entrata" ? eur(r.importo) : ""}</TableCell>

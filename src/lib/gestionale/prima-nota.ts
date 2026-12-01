@@ -35,7 +35,8 @@ export type RigaPrimaNota = {
   documento_numero: string | null;
   documento_rif: string | null;
   descrizione: string;
-  origine: "manuale" | "banca";
+  /** mexal: movimento degli anni passati, letto dalla prima nota di Mexal (non si storna da qui) */
+  origine: "manuale" | "banca" | "mexal";
   e_storno: boolean;
   creato_il: string;
   documento_id: string | null;
@@ -55,7 +56,63 @@ export async function elencoPrimaNota(dal: string, al: string): Promise<RigaPrim
     tutte.push(...pagina);
     if (pagina.length < PAGINA) break;
   }
-  return tutte.map((r) => ({ ...r, importo: Number(r.importo) }));
+  const nostre = tutte.map((r) => ({ ...r, importo: Number(r.importo) }));
+  const storiche = await movimentiStorici(dal, al);
+  if (storiche.length === 0) return nostre;
+  return [...storiche, ...nostre].sort((x, y) => x.data.localeCompare(y.data) || x.creato_il.localeCompare(y.creato_il));
+}
+
+// ---- Movimenti degli anni passati, dalla prima nota di Mexal ---------------
+
+type RegistrazioneSalvata = {
+  id: string; data: string; causale: string; causale_descrizione: string | null; numero_documento: string | null; descrizione: string | null;
+  importata_il?: string; righe: { conto: string; descrizione: string; dare: number; avere: number }[];
+};
+const mastro = (conto: string) => Number(conto.split(".")[0]);
+/** In Mexal cassa e banche stanno nei mastri 201, 202 e 203. */
+const eLiquidita = (conto: string) => [201, 202, 203].includes(mastro(conto));
+function contoDaMexal(conto: string, descrizione: string): string {
+  if (mastro(conto) === 201) return "contanti";
+  if (/LAVORO|BNL/i.test(descrizione)) return "bnl";
+  if (/EMILIANO|CREDEM/i.test(descrizione)) return "credem";
+  return `${descrizione.trim().toLowerCase() || "banca"} (Mexal)`;
+}
+
+/**
+ * Da una registrazione di Mexal (partita doppia) tira fuori i movimenti di cassa e banca:
+ * dare sul conto = entrata, avere = uscita. Fatture e altre scritture senza cassa o banca non danno righe;
+ * aperture e chiusure di bilancio nemmeno.
+ */
+export function movimentiDaRegistrazione(r: RegistrazioneSalvata): RigaPrimaNota[] {
+  if (r.righe.some((x) => mastro(x.conto) === 10)) return [];
+  const altri = r.righe.filter((x) => !eLiquidita(x.conto));
+  const controparti = [...new Set((altri.some((x) => [501, 601].includes(mastro(x.conto))) ? altri.filter((x) => [501, 601].includes(mastro(x.conto))) : altri).map((x) => x.descrizione))];
+  const chi = controparti.slice(0, 2).join(", ") + (controparti.length > 2 ? ` e altri ${controparti.length - 2}` : "");
+  return r.righe.flatMap((x, i) => {
+    if (!eLiquidita(x.conto)) return [];
+    const importo = x.dare || x.avere;
+    if (!importo) return [];
+    return [{
+      id: `mexal-${r.id}-${i}`, data: r.data, verso: (x.dare ? "entrata" : "uscita") as VersoMovimento, importo, conto: contoDaMexal(x.conto, x.descrizione),
+      ragione_sociale: chi, documento_tipo: null, documento_numero: null, documento_rif: r.numero_documento ? `n. ${r.numero_documento}` : null,
+      descrizione: [r.causale_descrizione ?? r.causale, r.descrizione].filter(Boolean).join(" · "), origine: "mexal" as const, e_storno: false,
+      creato_il: r.importata_il ?? r.data, documento_id: null, scadenza_id: null, manuale_id: null, pagamento_id: null,
+    }];
+  });
+}
+
+async function movimentiStorici(dal: string, al: string): Promise<RigaPrimaNota[]> {
+  const righe: RigaPrimaNota[] = [];
+  const PAGINA = 1000;
+  for (let da = 0; ; da += PAGINA) {
+    const res = await db.from("gest_registrazioni_storiche").select("id, data, causale, causale_descrizione, numero_documento, descrizione, importata_il, righe")
+      .gte("data", dal).lte("data", al).order("data").order("id").range(da, da + PAGINA - 1);
+    // la tabella può non esserci ancora: la prima nota funziona lo stesso
+    if (res.error) { if (res.error.code === "42P01" || res.error.code === "PGRST205" || /does not exist|schema cache/i.test(res.error.message ?? "")) return []; throw new Error(res.error.message); }
+    for (const r of res.data as RegistrazioneSalvata[]) righe.push(...movimentiDaRegistrazione(r));
+    if (res.data.length < PAGINA) break;
+  }
+  return righe;
 }
 
 export async function registraMovimento(m: {

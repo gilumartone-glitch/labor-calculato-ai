@@ -61,3 +61,64 @@ export async function elencoPrimaNotaStorica(f: FiltroStorico, limite = 300): Pr
 export const CAUSALI_MEXAL: Record<string, string> = {
   FE: "Fattura emessa", FR: "Fattura ricevuta", NE: "Nota di credito emessa", NR: "Nota di credito ricevuta", PG: "Incasso / pagamento", AP: "Apertura", AB: "Chiusura", BA: "Saldo d'apertura",
 };
+
+// ---- Fatture degli anni passati, ricavate dalla prima nota di Mexal --------
+
+export type TipoFatturaStorica = "fattura" | "nota_credito" | "fattura_fornitore";
+/** Causali di Mexal che corrispondono a ciascun elenco di Documenti. */
+export const CAUSALI_DEL_TIPO: Record<TipoFatturaStorica, string[]> = { fattura: ["FE"], nota_credito: ["NE"], fattura_fornitore: ["FR", "NR"] };
+
+export type FatturaDaMexal = {
+  id: string;
+  data: string;
+  numero: string;
+  protocollo: string | null;
+  controparte: string;
+  conto: string | null;
+  imponibile: number;
+  imposta: number;
+  totale: number;
+  /** true per le note di credito (anche quelle ricevute, che stanno tra le fatture fornitori) */
+  nota_credito: boolean;
+  registrazione: RegistrazioneStorica;
+};
+
+const centesimi = (n: number) => Math.round(n * 100) / 100;
+
+/** Testata di una fattura a partire dalla sua registrazione: controparte dal conto cliente (501) o fornitore (601), importi dal castelletto IVA. */
+export function fatturaDaRegistrazione(r: RegistrazioneStorica): FatturaDaMexal {
+  const riga = r.righe.find((x) => /^(501|601)\./.test(x.conto));
+  const imponibile = centesimi(r.iva.reduce((s, i) => s + i.imponibile, 0));
+  const imposta = centesimi(r.iva.reduce((s, i) => s + i.imposta, 0));
+  const totaleConto = riga ? Math.max(riga.dare, riga.avere) : 0;
+  return {
+    id: r.id, data: r.data_documento ?? r.data, numero: r.numero_documento ?? "", protocollo: r.protocollo, controparte: riga?.descrizione ?? "", conto: riga?.conto ?? null,
+    imponibile: r.iva.length > 0 ? imponibile : totaleConto, imposta, totale: totaleConto || centesimi(imponibile + imposta),
+    nota_credito: r.causale === "NE" || r.causale === "NR", registrazione: r,
+  };
+}
+
+/** Tutte le fatture di Mexal di un elenco (emesse, note di credito, fornitori). Vuoto se la prima nota non è stata importata. */
+export async function fattureDaMexal(tipo: TipoFatturaStorica): Promise<FatturaDaMexal[]> {
+  const tutte: FatturaDaMexal[] = [];
+  const PAGINA = 1000;
+  for (let da = 0; ; da += PAGINA) {
+    const res = await db.from("gest_registrazioni_storiche")
+      .select("id, data, causale, causale_descrizione, numero_documento, data_documento, descrizione, protocollo, dare, avere, righe, iva")
+      .in("causale", CAUSALI_DEL_TIPO[tipo]).order("data", { ascending: false }).order("id").range(da, da + PAGINA - 1);
+    if (manca(res.error)) return [];
+    const pagina = esito<RegistrazioneStorica[]>(res);
+    tutte.push(...pagina.map((r) => fatturaDaRegistrazione({ ...r, dare: Number(r.dare), avere: Number(r.avere) })));
+    if (pagina.length < PAGINA) break;
+  }
+  return tutte;
+}
+
+export type Periodo = { anno: number | null; mese: number | null };
+/** true se la data (aaaa-mm-gg) cade nell'anno e nel mese scelti. */
+export const nelPeriodo = (data: string | null | undefined, p: Periodo): boolean => {
+  if (!p.anno) return true;
+  if (!data || Number(data.slice(0, 4)) !== p.anno) return false;
+  return p.mese === null || Number(data.slice(5, 7)) === p.mese + 1;
+};
+

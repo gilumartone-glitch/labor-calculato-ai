@@ -1,4 +1,6 @@
 import { askText } from "@/lib/ask-text";
+import { FatturaMexalDialog, RigaFatturaMexal, SceltaPeriodo } from "./FattureMexal";
+import { fattureDaMexal, nelPeriodo, type FatturaDaMexal, type Periodo } from "@/lib/gestionale/prima-nota-storica";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Plus, Loader2, Trash2, Check, Ban, ArrowRight, ChevronDown, ChevronsUpDown, Save, ArrowUp, ArrowDown, UserPlus, FileCode2, Printer, Search, Mail, PencilRuler, Hammer } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -963,6 +965,17 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
   const [famiglia, setFamiglia] = useState<Map<string, NodoPercorso>>(new Map());
   const [ricerca, setRicerca] = useState("");
   const [stato, setStato] = useState<Documento["stato"] | "tutti">("tutti");
+  // Fatture degli anni passati (dalla prima nota di Mexal) nello stesso elenco, e scelta di anno e mese
+  const [periodo, setPeriodo] = useState<Periodo>({ anno: null, mese: null });
+  const [diMexal, setDiMexal] = useState<FatturaDaMexal[]>([]);
+  const [fatturaMexal, setFatturaMexal] = useState<FatturaDaMexal | null>(null);
+  useEffect(() => {
+    setDiMexal([]);
+    if (tipo !== "fattura" && tipo !== "nota_credito" && tipo !== "fattura_fornitore") return;
+    let vivo = true;
+    fattureDaMexal(tipo).then((f) => { if (vivo) setDiMexal(f); }).catch(errore);
+    return () => { vivo = false; };
+  }, [tipo]);
 
   const carica = useCallback(async (t: TipoDocumento) => {
     setLoading(true);
@@ -990,6 +1003,18 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
     () => filtraDocumenti(documenti, ricerca, stato, (d) => (d.anagrafica_id ? anagraficaById.get(d.anagrafica_id)?.ragione_sociale : null)),
     [documenti, ricerca, stato, anagraficaById],
   );
+  const visibiliNelPeriodo = useMemo(() => visibili.filter((d) => nelPeriodo(d.data, periodo)), [visibili, periodo]);
+  const mexalVisibili = useMemo(() => {
+    if (stato === "bozza" || stato === "annullato") return [];
+    const parole = ricerca.toLowerCase().split(/\s+/).filter(Boolean);
+    return diMexal.filter((f) => nelPeriodo(f.data, periodo) && parole.every((p) => `${f.numero} ${f.controparte} ${f.protocollo ?? ""}`.toLowerCase().includes(p)));
+  }, [diMexal, periodo, ricerca, stato]);
+  const anniElenco = useMemo(() => {
+    const anni = new Set<number>([new Date().getFullYear()]);
+    for (const d of documenti) if (d.data) anni.add(Number(d.data.slice(0, 4)));
+    for (const f of diMexal) anni.add(Number(f.data.slice(0, 4)));
+    return [...anni].sort((a, b) => b - a);
+  }, [documenti, diMexal]);
 
   const nuovo = async () => {
     setCreando(true);
@@ -1034,12 +1059,14 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
         {(["tutti", "bozza", "confermato", "annullato"] as const).map((s) => (
           <Button key={s} size="sm" variant={stato === s ? "default" : "outline"} onClick={() => setStato(s)}>{s === "tutti" ? "Tutti" : s === "bozza" ? "Bozze" : s === "confermato" ? "Confermati" : "Annullati"}</Button>
         ))}
-        {(ricerca || stato !== "tutti") && <span className="text-xs text-muted-foreground">{visibili.length} di {documenti.length}</span>}
+        {(ricerca || stato !== "tutti" || periodo.anno) && <span className="text-xs text-muted-foreground">{visibiliNelPeriodo.length + mexalVisibili.length} di {documenti.length + diMexal.length}</span>}
       </div>
+      <SceltaPeriodo periodo={periodo} onChange={setPeriodo} anni={anniElenco} />
+      <FatturaMexalDialog fattura={fatturaMexal} onClose={() => setFatturaMexal(null)} />
 
       {loading ? (
         <div className="grid place-items-center py-16"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
-      ) : documenti.length === 0 ? (
+      ) : documenti.length + diMexal.length === 0 ? (
         <div className="text-center border-2 border-ink/20 bg-paper p-10 rounded-sm text-sm text-muted-foreground">
           Nessun documento di tipo «{TIPO_LABEL[tipo]}».
         </div>
@@ -1058,10 +1085,10 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
               </TableRow>
             </TableHeader>
             <TableBody>
-              {visibili.length === 0 && (
+              {visibiliNelPeriodo.length + mexalVisibili.length === 0 && (
                 <TableRow><TableCell colSpan={7} className="text-center text-sm text-muted-foreground py-8">Nessun documento corrisponde alla ricerca.</TableCell></TableRow>
               )}
-              {visibili.map((d) => (
+              {visibiliNelPeriodo.map((d) => (
                 <TableRow key={d.id} data-elenco tabIndex={0} className={`cursor-pointer focus:outline-none focus:bg-muted focus:shadow-[inset_3px_0_0_0_hsl(var(--foreground))] ${d.stato === "annullato" ? "opacity-60" : ""}`} onClick={() => setAperto(d.id)}>
                   <TableCell className="font-mono text-xs">{d.numero != null ? `${d.numero}${d.serie ? `/${d.serie}` : ""}/${d.anno}` : "—"}</TableCell>
                   <TableCell className="whitespace-nowrap">{fmtData(d.data)}</TableCell>
@@ -1075,6 +1102,10 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
                   <TableCell className="text-right tabular-nums">{eur(d.totale)}</TableCell>
                 </TableRow>
               ))}
+              {mexalVisibili.slice(0, 500).map((f) => <RigaFatturaMexal key={f.id} fattura={f} onApri={setFatturaMexal} />)}
+              {mexalVisibili.length > 500 && (
+                <TableRow><TableCell colSpan={7} className="text-center text-xs text-muted-foreground py-3">Mostro le prime 500 fatture di Mexal su {mexalVisibili.length}: scegli un anno o un mese, oppure cerca.</TableCell></TableRow>
+              )}
             </TableBody>
           </Table>
         </div>

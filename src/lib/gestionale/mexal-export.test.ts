@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { movimentiDaRegistrazione } from "./prima-nota";
+import { fatturaDaRegistrazione, nelPeriodo } from "./prima-nota-storica";
 import { confrontaInventario, dataMexal, leggiFoglioXml, leggiInventarioMexal, leggiPrimaNotaMexal, leggiScadenzarioMexal, movimentiDelConto, ratePerAnno } from "./mexal-export";
 
 // Fogli finti, con la stessa disposizione delle colonne delle stampe di Mexal. Nomi e importi inventati.
@@ -128,5 +129,17 @@ describe("stampe di Mexal", () => {
     // una fattura non muove cassa né banca; l'apertura di bilancio non è un movimento
     expect(movimentiDaRegistrazione(reg([{ conto: "501.00218", descrizione: "TEATRO SRL", dare: 122, avere: 0 }, { conto: "801.00001", descrizione: "RICAVI", dare: 0, avere: 100 }, { conto: "212.00002", descrizione: "IVA", dare: 0, avere: 22 }], "FE"))).toEqual([]);
     expect(movimentiDaRegistrazione(reg([{ conto: "202.00001", descrizione: "BANCA", dare: 1000, avere: 0 }, { conto: "010.00002", descrizione: "BILANCIO DI APERTURA", dare: 0, avere: 1000 }], "AP"))).toEqual([]);
+  });
+
+  it("dalla registrazione di Mexal ricava la testata della fattura", () => {
+    const base = { id: "x", data: "2026-01-02", causale_descrizione: "", descrizione: null, dare: 116.29, avere: 116.29 };
+    const ricevuta = fatturaDaRegistrazione({ ...base, causale: "FR", numero_documento: "964", data_documento: "2025-12-29", protocollo: "A01/000002",
+      righe: [{ conto: "601.00356", descrizione: "CORRIERE SPA", dare: 0, avere: 116.29 }, { conto: "702.00051", descrizione: "MERCI", dare: 95.32, avere: 0 }, { conto: "212.00001", descrizione: "IVA", dare: 20.97, avere: 0 }],
+      iva: [{ aliquota: "22", imponibile: 95.32, imposta: 20.97 }] });
+    expect(ricevuta).toMatchObject({ data: "2025-12-29", numero: "964", controparte: "CORRIERE SPA", conto: "601.00356", imponibile: 95.32, imposta: 20.97, totale: 116.29, nota_credito: false });
+    const nota = fatturaDaRegistrazione({ ...base, causale: "NE", numero_documento: "12", data_documento: null, protocollo: null,
+      righe: [{ conto: "501.00218", descrizione: "TEATRO SRL", dare: 0, avere: 61 }], iva: [{ aliquota: "22", imponibile: 50, imposta: 11 }] });
+    expect(nota).toMatchObject({ data: "2026-01-02", controparte: "TEATRO SRL", totale: 61, nota_credito: true });
+    expect([nelPeriodo("2025-12-29", { anno: null, mese: null }), nelPeriodo("2025-12-29", { anno: 2025, mese: null }), nelPeriodo("2025-12-29", { anno: 2025, mese: 11 }), nelPeriodo("2025-12-29", { anno: 2025, mese: 0 }), nelPeriodo("2025-12-29", { anno: 2026, mese: null })]).toEqual([true, true, true, false, false]);
   });
 });

@@ -138,8 +138,8 @@ describe("stampe di Mexal", () => {
       iva: [{ aliquota: "22", imponibile: 95.32, imposta: 20.97 }] });
     expect(ricevuta).toMatchObject({ data: "2025-12-29", numero: "964", controparte: "CORRIERE SPA", conto: "601.00356", imponibile: 95.32, imposta: 20.97, totale: 116.29, nota_credito: false });
     const nota = fatturaDaRegistrazione({ ...base, causale: "NE", numero_documento: "12", data_documento: null, protocollo: null,
-      righe: [{ conto: "501.00218", descrizione: "TEATRO SRL", dare: 0, avere: 61 }], iva: [{ aliquota: "22", imponibile: 50, imposta: 11 }] });
-    expect(nota).toMatchObject({ data: "2026-01-02", controparte: "TEATRO SRL", totale: 61, nota_credito: true });
+      righe: [{ conto: "501.00218", descrizione: "TEATRO SRL", dare: 0, avere: 61 }], iva: [{ aliquota: "22", imponibile: -50, imposta: -11 }] });
+    expect(nota).toMatchObject({ data: "2026-01-02", controparte: "TEATRO SRL", imponibile: 50, imposta: 11, totale: 61, nota_credito: true });
     expect([nelPeriodo("2025-12-29", { anno: null, mese: null }), nelPeriodo("2025-12-29", { anno: 2025, mese: null }), nelPeriodo("2025-12-29", { anno: 2025, mese: 11 }), nelPeriodo("2025-12-29", { anno: 2025, mese: 0 }), nelPeriodo("2025-12-29", { anno: 2026, mese: null })]).toEqual([true, true, true, false, false]);
   });
 });

@@ -88,8 +88,10 @@ const centesimi = (n: number) => Math.round(n * 100) / 100;
 /** Testata di una fattura a partire dalla sua registrazione: controparte dal conto cliente (501) o fornitore (601), importi dal castelletto IVA. */
 export function fatturaDaRegistrazione(r: RegistrazioneStorica): FatturaDaMexal {
   const riga = r.righe.find((x) => /^(501|601)\./.test(x.conto));
-  const imponibile = centesimi(r.iva.reduce((s, i) => s + i.imponibile, 0));
-  const imposta = centesimi(r.iva.reduce((s, i) => s + i.imposta, 0));
+  // nelle note di credito Mexal scrive imponibile e imposta col segno meno: qui si mostrano positivi, come il totale
+  const segno = r.causale === "NE" || r.causale === "NR" ? -1 : 1;
+  const imponibile = centesimi(segno * r.iva.reduce((s, i) => s + i.imponibile, 0));
+  const imposta = centesimi(segno * r.iva.reduce((s, i) => s + i.imposta, 0));
   const totaleConto = riga ? Math.max(riga.dare, riga.avere) : 0;
   return {
     id: r.id, data: r.data_documento ?? r.data, numero: r.numero_documento ?? "", protocollo: r.protocollo, controparte: riga?.descrizione ?? "", conto: riga?.conto ?? null,

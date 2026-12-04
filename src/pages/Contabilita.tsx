@@ -2111,7 +2111,7 @@ const looksLikeExcelSerialDate = (raw: string) => {
 };
 
 const parseImportDate = (raw: string, monthIndex: number): string => {
-  const year = new Date().getFullYear();
+  const year = ACTIVE_YEAR;
   const fallbackDate = `${year}-${String(monthIndex + 1).padStart(2, "0")}-15`;
   const s = String(raw || "").trim();
   const mm = String(monthIndex + 1).padStart(2, "0");
@@ -2452,7 +2452,7 @@ const MonthSection = ({ row: r, movements, salaries, setMovements, salaryPayDate
   const addInlineMovement = (type: MovementType, status: MovementStatus) => {
     const today = new Date();
     const day = String(Math.min(today.getDate(), 28)).padStart(2, "0");
-    const date = `${today.getFullYear()}-${String(monthIndex + 1).padStart(2, "0")}-${day}`;
+    const date = `${ACTIVE_YEAR}-${String(monthIndex + 1).padStart(2, "0")}-${day}`;
     const newMov = normalizeMovement({
       id: uid(),
       date,
@@ -2601,7 +2601,7 @@ const MonthSection = ({ row: r, movements, salaries, setMovements, salaryPayDate
               {m.status === "cassa" ? "Pagato" : "Pagare"}
             </label>
           )}
-          <QuickDateInput ariaLabel="Data" className="h-8 w-full px-1 text-sm text-center tracking-tight" monthIndex={monthIndex} value={m.date} onCommit={(v) => updateMovement(m.id, { date: v })} />
+          <QuickDateInput ariaLabel="Data" className="h-8 w-full px-1 text-sm text-center tracking-tight" monthIndex={monthIndex} year={ACTIVE_YEAR} value={m.date} onCommit={(v) => updateMovement(m.id, { date: v })} />
           <div className="relative flex h-8 w-full items-stretch min-w-0">
             <button type="button" disabled={isVirtual} className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-input bg-background px-1.5 text-left text-sm font-medium hover:bg-dept-soft/30 disabled:cursor-default disabled:opacity-90" onClick={() => setEditingId(isEditing ? null : m.id)} title={isVirtual ? "Voce automatica da Stipendi" : undefined}><span className="truncate">{isVirtual ? "🔒 " : ""}{m.description}</span>{opts?.inlinePaid && (<span className={`ml-auto shrink-0 font-mono text-sm ${m.invoiceNumber ? "text-foreground" : "text-muted-foreground"}`}>{m.invoiceNumber ? `Fatt. ${m.invoiceNumber}` : "Fatt. —"}</span>)}</button>
             {!isVirtual && m.description.trim().length >= 3 && !contacts.some((c) => movementMatchesContact(m.description, c.name)) && (

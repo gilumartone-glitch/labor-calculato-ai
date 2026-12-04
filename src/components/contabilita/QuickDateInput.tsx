@@ -6,10 +6,11 @@ const formatDate = (iso: string) => {
   return match ? `${match[3]}/${match[2]}/${match[1].slice(2)}` : "";
 };
 
-export const QuickDateInput = ({ value, onCommit, monthIndex, className, ariaLabel }: {
+export const QuickDateInput = ({ value, onCommit, monthIndex, year: defaultYear, className, ariaLabel }: {
   value: string;
   onCommit: (value: string) => void;
   monthIndex: number;
+  year?: number;
   className?: string;
   ariaLabel?: string;
 }) => {
@@ -21,7 +22,7 @@ export const QuickDateInput = ({ value, onCommit, monthIndex, className, ariaLab
 
   const commit = () => {
     const parts = draft.trim().split("/");
-    let year = parts.length === 3 ? Number(parts[2]) : new Date().getFullYear();
+    let year = parts.length === 3 ? Number(parts[2]) : (defaultYear ?? new Date().getFullYear());
     if (parts.length === 3 && parts[2].length === 2) year += 2000;
     const month = parts.length >= 2 ? Number(parts[1]) : monthIndex + 1;
     const day = Number(parts[0]);

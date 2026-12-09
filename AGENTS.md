@@ -74,3 +74,6 @@
 - Le rate aperte entrano in `gest_scadenze` con `origine = 'mexal'` e `documento_id` nullo, solo tramite `gest_importa_rate_mexal`; non creano la voce in Contabilità (si collega a mano). Una rata importata per errore si annulla con `gest_annulla_rata_mexal`, non si cancella.
 - Chi legge `gest_scadenze` non deve dare per scontato il documento: viste e funzioni usano LEFT JOIN su `gest_documenti`.
 - Niente pagine «storico» separate: quello che arriva da Mexal si vede insieme al resto. I movimenti di cassa e banca (mastri 201, 202, 203) della prima nota di Mexal compaiono in Contabilità › Prima nota con origine `mexal` (`movimentiDaRegistrazione` in `prima-nota.ts`); le rate aperte stanno nello Scadenzario. Le importazioni si fanno da Impostazioni › Importa da Mexal.
+
+### Gestionale — autofatture per acquisti dall'estero
+- Dalla fattura confermata di un fornitore estero (nazione diversa da IT) si crea l'autofattura TD17/TD18/TD19: dati in `gest_autofatture` (solo inserimento, numero progressivo per anno dato da `gest_crea_autofattura`, una per fattura), file XML rigenerato da `creaAutofatturaXml` in `fattura-pa.ts` e validato sullo schema ufficiale. Nel file il cedente è il fornitore estero, il cessionario e trasmittente è l'azienda.

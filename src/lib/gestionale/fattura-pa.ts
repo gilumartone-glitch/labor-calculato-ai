@@ -426,3 +426,112 @@ export function creaFatturaXml(azienda: DatiAzienda, d: DatiFattura): string {
     + blocco("FatturaElettronicaBody", generali + blocco("DatiBeniServizi", linee + riepiloghi) + pagamento)
     + "</p:FatturaElettronica>\n";
 }
+
+// ---- Autofatture per gli acquisti dall'estero (TD17, TD18, TD19) -----------
+
+export type TipoAutofattura = "TD17" | "TD18" | "TD19";
+export const TIPI_AUTOFATTURA: Record<TipoAutofattura, string> = {
+  TD17: "TD17 — servizi comprati dall'estero",
+  TD18: "TD18 — merci comprate da un fornitore dell'Unione Europea",
+  TD19: "TD19 — merci già in Italia comprate da un fornitore estero",
+};
+export type RigaAutofattura = { descrizione: string; imponibile: number; aliquota: number; natura: string | null };
+export type DatiAutofattura = {
+  tipo: TipoAutofattura;
+  /** progressivo dell'autofattura nell'anno */
+  numero: number;
+  anno: number;
+  data: string;
+  fornitore: { ragione_sociale: string; nazione: string; partita_iva: string | null; indirizzo: string | null; citta: string | null };
+  /** la fattura del fornitore a cui l'autofattura si riferisce */
+  riferimento: { numero: string; data: string };
+  righe: RigaAutofattura[];
+};
+
+export const numeroAutofattura = (d: Pick<DatiAutofattura, "numero">) => `${d.numero}/AF`;
+export const nomeFileAutofattura = (azienda: Pick<DatiAzienda, "partita_iva">, d: Pick<DatiAutofattura, "numero" | "anno">) =>
+  `IT${soloCifre(azienda.partita_iva)}_A${String(d.anno).slice(2)}${String(d.numero).padStart(2, "0")}.xml`.slice(0, 40);
+
+export function totaliAutofattura(d: Pick<DatiAutofattura, "righe">) {
+  const gruppi = new Map<string, { aliquota: number; natura: string | null; imponibile: number }>();
+  for (const r of d.righe) {
+    const k = `${r.aliquota}|${r.aliquota === 0 ? r.natura ?? "" : ""}`;
+    const g = gruppi.get(k) ?? { aliquota: r.aliquota, natura: r.aliquota === 0 ? r.natura : null, imponibile: 0 };
+    g.imponibile = arrotonda2(g.imponibile + r.imponibile);
+    gruppi.set(k, g);
+  }
+  const riepilogo = [...gruppi.values()].map((g) => ({ ...g, imposta: arrotonda2((g.imponibile * g.aliquota) / 100) }));
+  const imponibile = arrotonda2(riepilogo.reduce((s, g) => s + g.imponibile, 0));
+  const imposta = arrotonda2(riepilogo.reduce((s, g) => s + g.imposta, 0));
+  return { riepilogo, imponibile, imposta, totale: arrotonda2(imponibile + imposta) };
+}
+
+export function controllaAutofattura(azienda: DatiAzienda, d: DatiAutofattura): Controllo {
+  const errori: string[] = [];
+  const avvisi: string[] = [];
+  const nazione = (d.fornitore.nazione ?? "").trim().toUpperCase();
+  if (!soloCifre(azienda.partita_iva)) errori.push("Manca la partita IVA in Impostazioni › Dati azienda.");
+  if (!/^[A-Z]{2}$/.test(nazione)) errori.push("Sulla scheda del fornitore manca la nazione (sigla di due lettere, es. GB, DE).");
+  else if (nazione === "IT") errori.push("Il fornitore è italiano: l'autofattura per acquisti dall'estero non serve.");
+  if (!d.fornitore.ragione_sociale.trim()) errori.push("Manca il nome del fornitore.");
+  if (!d.riferimento.numero.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(d.riferimento.data)) errori.push("Mancano numero e data della fattura del fornitore.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.data)) errori.push("Manca la data dell'autofattura.");
+  if (d.righe.length === 0 || d.righe.every((r) => r.imponibile === 0)) errori.push("Non c'è nessun importo.");
+  for (const r of d.righe) if (r.aliquota === 0 && !(r.natura ?? "").trim()) errori.push(`«${r.descrizione}»: con IVA a zero serve la natura (es. N3.4).`);
+  if (d.tipo === "TD18" && /^[A-Z]{2}$/.test(nazione) && !PAESI_UE.has(nazione)) avvisi.push("TD18 vale solo per fornitori dell'Unione Europea: per il Regno Unito e gli altri paesi extra-UE si usa TD17 (servizi) o TD19 (merci già in Italia).");
+  if (d.tipo !== "TD18" && !d.fornitore.partita_iva?.trim()) avvisi.push("Il fornitore non ha un identificativo fiscale: nel file viene indicato il codice convenzionale OO99999999999.");
+  return { errori, avvisi };
+}
+
+const PAESI_UE = new Set(["AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "EL", "GR", "ES", "FI", "FR", "HR", "HU", "IE", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK"]);
+
+/** Il file XML dell'autofattura: chi vende è il fornitore estero, chi compra (e trasmette) è l'azienda. */
+export function creaAutofatturaXml(azienda: DatiAzienda, d: DatiAutofattura): string {
+  const { errori } = controllaAutofattura(azienda, d);
+  if (errori.length > 0) throw new Error(`L'autofattura non si può creare:\n${errori.join("\n")}`);
+  const pivaAzienda = soloCifre(azienda.partita_iva);
+  const nazione = d.fornitore.nazione.trim().toUpperCase();
+  const idFornitore = (d.fornitore.partita_iva ?? "").replace(/\s+/g, "").toUpperCase().replace(new RegExp(`^${nazione}`), "") || "OO99999999999";
+  const t = totaliAutofattura(d);
+
+  const trasmissione = blocco("DatiTrasmissione",
+    blocco("IdTrasmittente", tag("IdPaese", "IT") + tag("IdCodice", pivaAzienda))
+    + tag("ProgressivoInvio", `A${String(d.anno).slice(2)}${String(d.numero).padStart(2, "0")}`.slice(0, 10))
+    + tag("FormatoTrasmissione", "FPR12")
+    + tag("CodiceDestinatario", "0000000"));
+  const cedente = blocco("CedentePrestatore",
+    blocco("DatiAnagrafici",
+      blocco("IdFiscaleIVA", tag("IdPaese", nazione) + tag("IdCodice", testoLatino(idFornitore, 28)))
+      + blocco("Anagrafica", tag("Denominazione", testoLatino(d.fornitore.ragione_sociale, 80)))
+      + tag("RegimeFiscale", "RF18"))
+    + blocco("Sede",
+      tag("Indirizzo", testoLatino(d.fornitore.indirizzo, 60) || "-") + tag("CAP", "00000")
+      + tag("Comune", testoLatino(d.fornitore.citta, 60) || "-") + tag("Nazione", nazione)));
+  const cessionario = blocco("CessionarioCommittente",
+    blocco("DatiAnagrafici",
+      blocco("IdFiscaleIVA", tag("IdPaese", "IT") + tag("IdCodice", pivaAzienda))
+      + tag("CodiceFiscale", soloCifre(azienda.codice_fiscale))
+      + blocco("Anagrafica", tag("Denominazione", testoLatino(azienda.denominazione, 80))))
+    + blocco("Sede",
+      tag("Indirizzo", testoLatino(azienda.indirizzo, 60)) + tag("CAP", azienda.cap.trim())
+      + tag("Comune", testoLatino(azienda.comune, 60)) + tag("Provincia", azienda.provincia.trim().toUpperCase()) + tag("Nazione", "IT")));
+  const generali = blocco("DatiGenerali",
+    blocco("DatiGeneraliDocumento",
+      tag("TipoDocumento", d.tipo) + tag("Divisa", "EUR") + tag("Data", d.data) + tag("Numero", numeroAutofattura(d))
+      + tag("ImportoTotaleDocumento", imp2(t.totale)))
+    + blocco("DatiFattureCollegate", tag("IdDocumento", testoLatino(d.riferimento.numero, 20)) + tag("Data", d.riferimento.data)));
+  const linee = d.righe.map((r, i) => blocco("DettaglioLinee",
+    tag("NumeroLinea", String(i + 1)) + tag("Descrizione", testoLatino(r.descrizione, 1000) || "-")
+    + tag("PrezzoUnitario", decimali(r.imponibile)) + tag("PrezzoTotale", imp2(r.imponibile))
+    + tag("AliquotaIVA", imp2(r.aliquota)) + tag("Natura", r.aliquota === 0 ? (r.natura ?? "").trim() : ""))).join("");
+  const riepiloghi = t.riepilogo.map((g) => blocco("DatiRiepilogo",
+    tag("AliquotaIVA", imp2(g.aliquota)) + tag("Natura", g.aliquota === 0 ? (g.natura ?? "").trim() : "")
+    + tag("ImponibileImporto", imp2(g.imponibile)) + tag("Imposta", imp2(g.imposta)) + tag("EsigibilitaIVA", "I"))).join("");
+
+  return '<?xml version="1.0" encoding="UTF-8"?>\n'
+    + '<p:FatturaElettronica versione="FPR12" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" '
+    + 'xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+    + blocco("FatturaElettronicaHeader", trasmissione + cedente + cessionario)
+    + blocco("FatturaElettronicaBody", generali + blocco("DatiBeniServizi", linee + riepiloghi))
+    + "</p:FatturaElettronica>\n";
+}

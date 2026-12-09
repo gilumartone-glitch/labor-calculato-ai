@@ -1,4 +1,5 @@
 import { askText } from "@/lib/ask-text";
+import { AutofatturaDialog } from "./AutofatturaDialog";
 import { FatturaMexalDialog, RigaFatturaMexal, SceltaPeriodo } from "./FattureMexal";
 import { fattureDaMexal, nelPeriodo, type FatturaDaMexal, type Periodo } from "@/lib/gestionale/prima-nota-storica";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -219,6 +220,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   const [occupato, setOccupato] = useState(false);
   const [nuovaAnagrafica, setNuovaAnagrafica] = useState(false);
   const [fatturaElettronica, setFatturaElettronica] = useState(false);
+  const [autofattura, setAutofattura] = useState(false);
   const [email, setEmail] = useState<EmailDaInviare | null>(null);
   /** Riga su cui portare il cursore dopo un'aggiunta o una cancellazione da tastiera. */
   const rigaDaFocalizzare = useRef<number | null>(null);
@@ -306,6 +308,10 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   }
 
   const passivo = isPassivo(documento.tipo);
+  // Fornitore estero: la sua fattura non passa dallo SDI, serve l'autofattura
+  const schedaFornitore = anagrafiche.find((a) => a.id === (testata?.anagrafica_id ?? documento.anagrafica_id)) ?? null;
+  const nazioneFornitore = (documento.intestatario?.nazione ?? schedaFornitore?.nazione ?? "").trim().toUpperCase();
+  const fornitoreEstero = nazioneFornitore !== "" && nazioneFornitore !== "IT" && nazioneFornitore !== "ITALIA";
   const conMagazzino = muoveMagazzino(documento.tipo, testata.accompagnatoria);
   const nasceDaDdt = percorso[percorso.length - 1]?.tipo === "ddt";
   const setAccompagnatoria = (v: boolean) => {
@@ -552,6 +558,11 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
           {!passivo && <Button size="sm" variant="outline" data-email disabled={occupato} onClick={preparaEmail}><Mail className="w-4 h-4 mr-1" /> Invia per email</Button>}
           {eFattura && documento.stato !== "annullato" && (
             <Button size="sm" variant="outline" onClick={() => setFatturaElettronica(true)}><FileCode2 className="w-4 h-4 mr-1" /> Fattura elettronica</Button>
+          )}
+          {documento.tipo === "fattura_fornitore" && documento.stato === "confermato" && fornitoreEstero && (
+            <Button size="sm" variant="outline" onClick={() => setAutofattura(true)} title="Acquisto dall'estero: crea l'autofattura elettronica (TD17, TD18, TD19) da inviare allo SDI">
+              <FileCode2 className="w-4 h-4 mr-1" /> Autofattura
+            </Button>
           )}
           {puoScrivere && documento.stato === "confermato" && TRASFORMAZIONI[documento.tipo].length > 0 && (
             <DropdownMenu>
@@ -927,6 +938,19 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
         onSaved={(a) => { onAnagraficheChanged(); setTestata((p) => (p ? { ...p, anagrafica_id: a.id, pagamento: p.pagamento ?? a.pagamento } : p)); setModificato(true); }}
       />
       <InviaEmailDialog email={email} onClose={() => setEmail(null)} creaPdf={pdfPerEmail} />
+      <AutofatturaDialog
+        onClose={() => setAutofattura(false)}
+        fattura={autofattura ? {
+          documentoId: documento.id,
+          fornitore: {
+            ragione_sociale: documento.intestatario?.ragione_sociale ?? schedaFornitore?.ragione_sociale ?? "", nazione: nazioneFornitore,
+            partita_iva: documento.intestatario?.partita_iva ?? schedaFornitore?.partita_iva ?? null,
+            indirizzo: documento.intestatario?.indirizzo ?? schedaFornitore?.indirizzo ?? null, citta: documento.intestatario?.citta ?? schedaFornitore?.citta ?? null,
+          },
+          numero: documento.riferimento_esterno ?? "", data: documento.data_esterna ?? documento.data ?? "",
+          righe: righe.filter((r) => r.tipo_riga !== "nota").map((r) => ({ descrizione: r.descrizione, imponibile: Math.round(importoRiga(r) * 100) / 100 })),
+        } : null}
+      />
       <FatturaElettronicaDialog
         onClose={() => setFatturaElettronica(false)}
         fattura={fatturaElettronica && eFattura ? {

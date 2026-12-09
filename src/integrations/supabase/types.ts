@@ -1260,6 +1260,66 @@ export type Database = {
         }
         Relationships: []
       }
+      gest_autofatture: {
+        Row: {
+          anno: number
+          creata_da: string | null
+          creata_il: string
+          data: string
+          documento_id: string | null
+          fornitore: NonNullable<Json>
+          id: string
+          imponibile: number
+          imposta: number
+          numero: number
+          riferimento: NonNullable<Json>
+          righe: NonNullable<Json>
+          tipo: string
+          totale: number
+        }
+        ComputedFields: never
+        Insert: {
+          anno: number
+          creata_da?: string | null
+          creata_il?: string
+          data: string
+          documento_id?: string | null
+          fornitore: NonNullable<Json>
+          id?: string
+          imponibile: number
+          imposta: number
+          numero: number
+          riferimento: NonNullable<Json>
+          righe: NonNullable<Json>
+          tipo: string
+          totale: number
+        }
+        Update: {
+          anno?: number
+          creata_da?: string | null
+          creata_il?: string
+          data?: string
+          documento_id?: string | null
+          fornitore?: NonNullable<Json>
+          id?: string
+          imponibile?: number
+          imposta?: number
+          numero?: number
+          riferimento?: NonNullable<Json>
+          righe?: NonNullable<Json>
+          tipo?: string
+          totale?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gest_autofatture_documento_id_fkey"
+            columns: ["documento_id"]
+            isOneToOne: false
+            referencedRelation: "gest_documenti"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       gest_bagni: {
         Row: {
           archiviato_il: string | null
@@ -4381,6 +4441,41 @@ export type Database = {
       gest_cont_togli_competenza: {
         Args: { _scadenza_id: string }
         Returns: undefined
+      }
+      gest_crea_autofattura: {
+        Args: {
+          _data: string
+          _documento_id: string
+          _fornitore: Json
+          _imponibile: number
+          _imposta: number
+          _riferimento: Json
+          _righe: Json
+          _tipo: string
+          _totale: number
+        }
+        Returns: {
+          anno: number
+          creata_da: string | null
+          creata_il: string
+          data: string
+          documento_id: string | null
+          fornitore: NonNullable<Json>
+          id: string
+          imponibile: number
+          imposta: number
+          numero: number
+          riferimento: NonNullable<Json>
+          righe: NonNullable<Json>
+          tipo: string
+          totale: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "gest_autofatture"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       gest_deriva_documento: {
         Args: { _origine_id: string; _tipo: string }

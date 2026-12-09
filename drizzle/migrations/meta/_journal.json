@@ -421,6 +421,13 @@
       "when": 1796042911977,
       "tag": "0059_gestionale_prima_nota_storica",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796840870173,
+      "tag": "0060_gestionale_autofatture",
+      "breakpoints": true
     }
   ]
 }

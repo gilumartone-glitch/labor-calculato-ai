@@ -1,6 +1,7 @@
 // Invio delle fatture elettroniche allo SDI tramite l'intermediario (Aruba).
 // Tutto passa dalla funzione sul server "gestionale-sdi": nome utente e password non arrivano mai al browser.
 import { supabase } from "@/integrations/supabase/client";
+import { importaFatture, leggiFile, mappaAnagrafiche, spacchetta } from "./archivio-fatture";
 
 // deno-lint-ignore no-explicit-any
 const db = supabase as any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -108,4 +109,46 @@ export async function scaricaRicevuteSdi(partita_iva: string, dal: string, avanz
     falliti += r.falliti?.length ?? 0;
   }
   return { ambiente, trovate: nomi.length, giaInArchivio: presenti.size, file, falliti, rimaste: mancanti.length - daScaricare.length };
+}
+
+/* ---------- Scarico automatico: le fatture "in arrivo" lasciate dal server ---------- */
+export type ControlloSdi = { eseguito_il: string; ambiente: AmbienteSdi; trovate: number; nuove: number; errore: string | null };
+/** L'ultimo controllo automatico fatto dal server (null se non ce ne sono o la tabella non c'è ancora). */
+export async function ultimoControlloSdi(): Promise<ControlloSdi | null> {
+  const { data, error } = await db.from("gest_sdi_controlli").select("eseguito_il, ambiente, trovate, nuove, errore").order("eseguito_il", { ascending: false }).limit(1);
+  return error ? null : ((data?.[0] as ControlloSdi | undefined) ?? null);
+}
+/** Il controllo automatico è acceso? Con un valore lo accende o lo spegne (solo amministratore). null = non ancora attivo sul server. */
+export async function automaticoSdi(attivo?: boolean): Promise<boolean | null> {
+  const { data, error } = await db.rpc("gest_sdi_automatico_stato", { _attivo: attivo ?? null });
+  if (error) { if (attivo !== undefined) throw new Error(error.message); return null; }
+  return data === true;
+}
+export type EsitoArrivo = { lette: number; importate: number; giaPresenti: number; nonLeggibili: number };
+/** Mette in archivio le fatture che il server ha scaricato da solo. Si chiama all'apertura del Gestionale: se non c'è niente in arrivo non fa nulla. */
+export async function archiviaInArrivo(
+  azienda: { partita_iva: string; codice_fiscale?: string | null },
+  anagrafiche: { id: string; partita_iva?: string | null; codice_fiscale?: string | null }[],
+): Promise<EsitoArrivo | null> {
+  const { data, error } = await db.from("gest_sdi_ricevute").select("id, nome_file, contenuto").is("archiviata_il", null).order("scaricata_il").limit(40);
+  if (error || !data || data.length === 0 || !azienda.partita_iva.trim()) return null;
+  const esito: EsitoArrivo = { lette: data.length, importate: 0, giaPresenti: 0, nonLeggibili: 0 };
+  const buoni: string[] = []; const rotti: string[] = []; const fatture = [];
+  for (const r of data as { id: string; nome_file: string; contenuto: string }[]) {
+    try {
+      const file = await spacchetta([{ nome: r.nome_file, byte: daBase64(r.contenuto) }]);
+      const letto = leggiFile(file, azienda);
+      if (letto.fatture.length === 0) { rotti.push(r.id); continue; }
+      fatture.push(...letto.fatture); buoni.push(r.id);
+    } catch { rotti.push(r.id); }
+  }
+  if (fatture.length > 0) {
+    const r = await importaFatture(fatture, mappaAnagrafiche(anagrafiche));
+    esito.importate = r.importate; esito.giaPresenti = r.giaPresenti;
+  }
+  esito.nonLeggibili = rotti.length;
+  // si segnano solo dopo che l'archivio le ha salvate: se qualcosa va storto restano in arrivo e si riprova
+  if (buoni.length > 0) await db.rpc("gest_sdi_segna_archiviate", { _ids: buoni, _esito: "in archivio" });
+  if (rotti.length > 0) await db.rpc("gest_sdi_segna_archiviate", { _ids: rotti, _esito: "file non leggibile come fattura" });
+  return esito;
 }

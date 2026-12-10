@@ -18,7 +18,7 @@ const TABELLE_BASE = [
   "gest_movimenti", "gest_scadenze", "gest_pagamenti", "gest_prima_nota", "gest_storico",
 ];
 /** Tabelle aggiunte dopo: si ripristinano solo se la copia le contiene. */
-const TABELLE_FACOLTATIVE = ["gest_email_inviate", "gest_caselle_email", "gest_fatture_storiche", "gest_registrazioni_storiche", "gest_autofatture", "gest_sdi_invii"];
+const TABELLE_FACOLTATIVE = ["gest_email_inviate", "gest_caselle_email", "gest_fatture_storiche", "gest_registrazioni_storiche", "gest_autofatture", "gest_sdi_invii", "gest_sdi_ricevute", "gest_sdi_controlli"];
 
 const canonico = (v) => {
   if (v === null || typeof v !== "object") return JSON.stringify(v) ?? "null";

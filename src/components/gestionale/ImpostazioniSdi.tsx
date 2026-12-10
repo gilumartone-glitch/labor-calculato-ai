@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
 import { usePermissions } from "@/hooks/usePermissions";
-import { provaSdi, salvaCredenzialiSdi, scegliAmbienteSdi, statoSdi, type AmbienteSdi, type StatoSdi, type UtenzaSdi } from "@/lib/gestionale/sdi";
+import { automaticoSdi, ultimoControlloSdi, type ControlloSdi, provaSdi, salvaCredenzialiSdi, scegliAmbienteSdi, statoSdi, type AmbienteSdi, type StatoSdi, type UtenzaSdi } from "@/lib/gestionale/sdi";
 
 const errore = (e: unknown) => toast({ title: "Errore", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
 const NOME: Record<AmbienteSdi, string> = { prova: "di prova (DEMO)", produzione: "vero" };
@@ -21,7 +21,14 @@ export const ImpostazioniSdi = () => {
   const [occupato, setOccupato] = useState(false);
   const [versoVero, setVersoVero] = useState(false);
 
-  const carica = useCallback(async () => { if (isAdmin) { setStato(await statoSdi()); setUtenza(null); } }, [isAdmin]);
+  const [automatico, setAutomatico] = useState<boolean | null>(null);
+  const [controllo, setControllo] = useState<ControlloSdi | null>(null);
+  const carica = useCallback(async () => {
+    if (!isAdmin) return;
+    const [s, a, c] = await Promise.all([statoSdi(), automaticoSdi(), ultimoControlloSdi()]);
+    setStato(s); setAutomatico(a); setControllo(c); setUtenza(null);
+  }, [isAdmin]);
+  const cambiaAutomatico = (acceso: boolean) => fai(async () => { setAutomatico(await automaticoSdi(acceso)); });
   useEffect(() => { void carica(); }, [carica]);
 
   const fai = async (azione: () => Promise<void>) => { setOccupato(true); try { await azione(); } catch (e) { errore(e); } finally { setOccupato(false); } };
@@ -84,6 +91,23 @@ export const ImpostazioniSdi = () => {
                 </p>
               )}
               <p className="text-xs text-muted-foreground">Aruba accetta un solo accesso al minuto: se la prova fallisce, aspetta un minuto prima di riprovare.</p>
+            </div>
+            <div className="border-2 border-ink/20 rounded-sm p-3 space-y-2 text-sm">
+              <p className="font-semibold">Fatture dei fornitori: scarico automatico</p>
+              {automatico === null ? <p className="text-muted-foreground">Non ancora attivo sul server.</p> : (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline" className={automatico ? "border-emerald-700 text-emerald-800" : "border-amber-600 text-amber-800"}>{automatico ? "Acceso: ogni ora dalle 7 alle 20" : "Spento"}</Badge>
+                    <Button size="sm" variant="outline" disabled={occupato} onClick={() => cambiaAutomatico(!automatico)}>{automatico ? "Spegni" : "Accendi"}</Button>
+                  </div>
+                  <p className={controllo?.errore ? "text-destructive" : "text-muted-foreground"}>
+                    {controllo
+                      ? `Ultimo controllo: ${new Date(controllo.eseguito_il).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} — ${controllo.errore ? `non riuscito: ${controllo.errore}` : `${controllo.trovate} negli ultimi 15 giorni, ${controllo.nuove} nuove`}${controllo.ambiente === "prova" ? " (ambiente di prova)" : ""}.`
+                      : "Nessun controllo eseguito finora: parte da solo all'ora successiva, una volta inserite le credenziali."}
+                  </p>
+                  <p className="text-xs text-muted-foreground">Il server scarica al massimo 8 fatture nuove all'ora; entrano in archivio alla prima apertura del Gestionale. Il pulsante «Scarica dallo SDI» resta per farlo subito.</p>
+                </>
+              )}
             </div>
           </>
         )}

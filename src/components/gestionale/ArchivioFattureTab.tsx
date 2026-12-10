@@ -15,7 +15,7 @@ import type { Anagrafica } from "@/lib/gestionale/documenti";
 import { PartiteMexal } from "./PartiteMexal";
 import { PrimaNotaMexal } from "./PrimaNotaMexal";
 import {
-  conteggiArchivio, elencoArchivio, importaFatture, leggiFatturaStorica, leggiFile, MODALITA_PAGAMENTO_FE, riepilogoLettura, spacchetta, TIPO_DOCUMENTO_FE,
+  conteggiArchivio, elencoArchivio, importaFatture, mappaAnagrafiche, leggiFatturaStorica, leggiFile, MODALITA_PAGAMENTO_FE, riepilogoLettura, spacchetta, TIPO_DOCUMENTO_FE,
   type FiltroArchivio, type Lettura, type VoceArchivio,
 } from "@/lib/gestionale/archivio-fatture";
 
@@ -80,13 +80,7 @@ export const ArchivioFattureTab = ({ anagrafiche, puoScrivere }: { anagrafiche: 
 
   const importa = async () => {
     if (!lettura) return;
-    const mappa = new Map<string, string>();
-    for (const a of anagrafiche) {
-      const piva = (a.partita_iva ?? "").replace(/^IT/i, "").replace(/\D/g, "");
-      if (piva) mappa.set(piva, a.id);
-      if (a.partita_iva) mappa.set(a.partita_iva.trim().toUpperCase(), a.id);
-      if (a.codice_fiscale) mappa.set(a.codice_fiscale.trim().toUpperCase(), a.id);
-    }
+    const mappa = mappaAnagrafiche(anagrafiche);
     setLavoro("Salvo le fatture…");
     try {
       const esito = await importaFatture(lettura.fatture, mappa, (fatte, totale) => setLavoro(`Salvo le fatture… ${fatte} di ${totale}`));

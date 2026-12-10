@@ -1,6 +1,7 @@
 // Gestionale — invio delle fatture elettroniche allo SDI tramite Aruba (Fatturazione Elettronica).
 // Nome utente e password di Aruba stanno cifrati in gest_segreti: non vengono mai restituiti al browser né scritti nei log.
 // Azioni: stato, credenziali e ambiente (amministratore), prova, invia, aggiorna, ricevute_elenco, ricevute_file.
+// Più il controllo automatico delle ricevute, chiamato ogni ora dal database con una parola d'ordine.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -52,7 +53,7 @@ async function segreto(admin: Db, chiave: string): Promise<string | null> {
   if (error || !data) return null;
   return (await decifra(data.valore_cifrato)) || null;
 }
-const salvaSegreto = async (admin: Db, chiave: string, valore: string, chi: string) =>
+const salvaSegreto = async (admin: Db, chiave: string, valore: string, chi: string | null) =>
   admin.from("gest_segreti").upsert({ chiave, valore_cifrato: await cifra(valore), aggiornato_il: new Date().toISOString(), aggiornato_da: chi }, { onConflict: "chiave" });
 async function ambienteAttivo(admin: Db): Promise<Ambiente> {
   return (await segreto(admin, CHIAVE_AMBIENTE)) === "produzione" ? "produzione" : "prova";
@@ -78,7 +79,7 @@ async function richiesta(url: string, init: RequestInit): Promise<{ status: numb
 
 type Sessione = { access: string; refresh: string; scade: number; rinnovabile: number; utente: string };
 /** Il gettone di accesso di Aruba dura 30 minuti e l'accesso è limitato a una richiesta al minuto: si conserva (cifrato) e si rinnova. */
-async function accesso(admin: Db, ambiente: Ambiente, chi: string, forza = false): Promise<Sessione> {
+async function accesso(admin: Db, ambiente: Ambiente, chi: string | null, forza = false): Promise<Sessione> {
   const utente = await segreto(admin, kUtente(ambiente));
   const password = await segreto(admin, kPassword(ambiente));
   if (!utente || !password) throw new Errore(`Mancano nome utente e password di Aruba per l'ambiente di ${ambiente}: si inseriscono in Impostazioni › Servizi.`, 400);
@@ -102,7 +103,7 @@ async function accesso(admin: Db, ambiente: Ambiente, chi: string, forza = false
 }
 
 /** Chiama i servizi di Aruba con il gettone; se è stato revocato, rifà l'accesso una volta. */
-async function aruba(admin: Db, ambiente: Ambiente, chi: string, percorso: string, init: RequestInit = {}): Promise<{ status: number; dati: any; testo: string; utente: string }> {
+async function aruba(admin: Db, ambiente: Ambiente, chi: string | null, percorso: string, init: RequestInit = {}): Promise<{ status: number; dati: any; testo: string; utente: string }> {
   for (let giro = 0; ; giro++) {
     const s = await accesso(admin, ambiente, chi, giro > 0);
     const r = await richiesta(`${WS[ambiente]}${percorso}`, { ...init, headers: { Accept: "application/json", ...(init.headers ?? {}), Authorization: `Bearer ${s.access}` } });
@@ -129,12 +130,80 @@ export function statoDaAruba(stato: unknown): "inviata" | "consegnata" | "mancat
 }
 const b64Testo = (testo: string) => b64(new TextEncoder().encode(testo));
 
+type Voce = { nome: string; mittente: string; numero: string; data: string | null };
+/** Una pagina dell'elenco delle fatture ricevute da una certa data. */
+async function elencoRicevute(admin: Db, ambiente: Ambiente, chi: string | null, fiscale: string, dal: string, pagina: number): Promise<{ voci: Voce[]; dati: any }> {
+  const s = await accesso(admin, ambiente, chi);
+  const filtri = new URLSearchParams({ username: s.utente, page: String(pagina), size: "100", startDate: `${dal}T00:00:00.000Z`, endDate: new Date(Date.now() + 86_400_000).toISOString(), countryReceiver: "IT", vatcodeReceiver: fiscale });
+  const r = await aruba(admin, ambiente, chi, `/services/invoice/in/findByUsername?${filtri}`);
+  if (r.status !== 200 || !r.dati) throw new Errore(pulito(r.dati?.errorDescription) || `Aruba non restituisce l'elenco (errore ${r.status}).`);
+  const voci = (Array.isArray(r.dati.content) ? r.dati.content : []).map((v: any) => ({
+    nome: String(v.filename ?? ""), mittente: String(v.sender?.description ?? ""), numero: String(v.invoices?.[0]?.number ?? ""), data: v.invoices?.[0]?.invoiceDate ?? null,
+  })).filter((v: Voce) => /^[\w.-]{5,120}$/.test(v.nome));
+  return { voci, dati: r.dati };
+}
+const fileRicevuta = async (admin: Db, ambiente: Ambiente, chi: string | null, nome: string): Promise<string | null> => {
+  const x = await aruba(admin, ambiente, chi, `/services/invoice/in/getByFilename?${new URLSearchParams({ filename: nome, includeFile: "true", includePdf: "false" })}`);
+  return x.status === 200 && typeof x.dati?.file === "string" && x.dati.file.length > 0 ? x.dati.file : null;
+};
+
+/** Il controllo automatico: scarica da Aruba al massimo 8 fatture nuove degli ultimi 15 giorni e le mette "in arrivo". Scrive sempre una riga nel registro dei controlli. */
+async function controlloAutomatico(admin: Db): Promise<{ ambiente: Ambiente; trovate: number; nuove: number; errore: string | null }> {
+  const ambiente = await ambienteAttivo(admin);
+  let trovate = 0, nuove = 0, errore: string | null = null;
+  try {
+    if (!(await segreto(admin, kUtente(ambiente))) || !(await segreto(admin, kPassword(ambiente)))) return { ambiente, trovate, nuove, errore: null }; // non ancora configurato: niente rumore nel registro
+    const { data: az } = await admin.from("gest_impostazioni").select("valore").eq("chiave", "azienda").maybeSingle();
+    const fiscale = String(az?.valore?.partita_iva ?? "").replace(/\s+/g, "").toUpperCase().replace(/^IT/, "");
+    if (!/^\d{11}$/.test(fiscale)) throw new Errore("Partita IVA dell'azienda mancante in Impostazioni › Dati azienda.");
+    const dal = new Date(Date.now() - 15 * 86_400_000).toISOString().slice(0, 10);
+    const voci: Voce[] = [];
+    for (let pagina = 1; pagina <= 3; pagina++) {
+      const e = await elencoRicevute(admin, ambiente, null, fiscale, dal, pagina);
+      voci.push(...e.voci);
+      if (e.dati.last !== false || e.voci.length === 0) break;
+    }
+    const nomi = [...new Set(voci.map((v) => v.nome))]; trovate = nomi.length;
+    const presenti = new Set<string>();
+    for (let i = 0; i < nomi.length; i += 100) {
+      const gruppo = nomi.slice(i, i + 100);
+      const [a, b] = await Promise.all([
+        admin.from("gest_sdi_ricevute").select("nome_file").eq("ambiente", ambiente).in("nome_file", gruppo),
+        admin.from("gest_fatture_storiche").select("nome_file").in("nome_file", gruppo),
+      ]);
+      if (a.error) throw new Errore("La tabella delle fatture in arrivo non c'è ancora.");
+      for (const x of [...(a.data ?? []), ...(b.data ?? [])]) presenti.add(x.nome_file);
+    }
+    for (const nome of nomi.filter((n) => !presenti.has(n)).slice(0, 8)) {
+      const contenuto = await fileRicevuta(admin, ambiente, null, nome);
+      if (!contenuto) continue;
+      const v = voci.find((x) => x.nome === nome)!;
+      const { error } = await admin.from("gest_sdi_ricevute").insert({ ambiente, nome_file: nome, mittente: v.mittente || null, numero: v.numero || null, data: v.data, contenuto });
+      if (!error) nuove++;
+    }
+  } catch (e) {
+    errore = e instanceof Errore ? e.message : "Errore imprevisto.";
+    if (!(e instanceof Errore)) console.error("controllo automatico SDI", e instanceof Error ? e.message : String(e));
+  }
+  await admin.from("gest_sdi_controlli").insert({ ambiente, trovate, nuove, errore });
+  return { ambiente, trovate, nuove, errore };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
     const authHeader = req.headers.get("Authorization") ?? "";
     if (!authHeader) return json({ error: "Accesso mancante." }, 401);
+    const parola = req.headers.get("x-gest-sdi-parola");
+    if (parola !== null) {
+      // chiamata del pianificatore del database: vale solo con la parola d'ordine giusta e fa solo il controllo automatico
+      const servizio: Db = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      const { data: c } = await servizio.from("gest_sdi_automatico").select("parola, attivo").maybeSingle();
+      if (!c?.parola || parola.length < 32 || parola !== c.parola) return json({ error: "Accesso non valido." }, 401);
+      if (!c.attivo) return json({ spento: true });
+      return json(await controlloAutomatico(servizio));
+    }
     const utente = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: authHeader } } });
     const { data: chi, error: erroreChi } = await utente.auth.getUser();
     if (erroreChi || !chi?.user) return json({ error: "Accesso non valido." }, 401);
@@ -256,21 +325,15 @@ Deno.serve(async (req) => {
         const dal = String(corpo.dal ?? "");
         if (!/^\d{4}-\d{2}-\d{2}$/.test(dal)) return json({ error: "Data non valida." }, 400);
         const pagina = Math.max(1, Math.min(500, Number(corpo.pagina) || 1));
-        const s = await accesso(admin, ambiente, io);
-        const filtri = new URLSearchParams({ username: s.utente, page: String(pagina), size: "100", startDate: `${dal}T00:00:00.000Z`, endDate: new Date(Date.now() + 86_400_000).toISOString(), countryReceiver: "IT", vatcodeReceiver: fiscale });
-        const r = await aruba(admin, ambiente, io, `/services/invoice/in/findByUsername?${filtri}`);
-        if (r.status !== 200 || !r.dati) return json({ error: pulito(r.dati?.errorDescription) || `Aruba non restituisce l'elenco (errore ${r.status}).` }, 502);
-        const voci = (Array.isArray(r.dati.content) ? r.dati.content : []).map((v: any) => ({
-          nome: String(v.filename ?? ""), mittente: String(v.sender?.description ?? ""), numero: String(v.invoices?.[0]?.number ?? ""), data: v.invoices?.[0]?.invoiceDate ?? null,
-        })).filter((v: { nome: string }) => /^[\w.-]{5,120}$/.test(v.nome));
+        const e = await elencoRicevute(admin, ambiente, io, fiscale, dal, pagina);
+        const voci = e.voci; const r = { dati: e.dati };
         return json({ ambiente, pagina, ultima: r.dati.last !== false, totale: Number(r.dati.totalElements) || voci.length, voci });
       }
       const nomi = (Array.isArray(corpo.nomi) ? corpo.nomi : []).map(String).filter((n) => /^[\w.-]{5,120}$/.test(n)).slice(0, 8);
       const file: { nome: string; base64: string }[] = []; const falliti: string[] = [];
       for (const nome of nomi) {
-        const x = await aruba(admin, ambiente, io, `/services/invoice/in/getByFilename?${new URLSearchParams({ filename: nome, includeFile: "true", includePdf: "false" })}`);
-        if (x.status === 200 && typeof x.dati?.file === "string" && x.dati.file.length > 0) file.push({ nome, base64: x.dati.file });
-        else falliti.push(nome);
+        const base64 = await fileRicevuta(admin, ambiente, io, nome);
+        if (base64) file.push({ nome, base64 }); else falliti.push(nome);
       }
       return json({ ambiente, file, falliti });
     }

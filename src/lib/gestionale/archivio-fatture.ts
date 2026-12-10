@@ -292,6 +292,18 @@ const tabellaAssente = (e: { code?: string; message?: string }) => e.code === "4
  * Salva le fatture nell'archivio, a piccoli gruppi. Quelle già presenti non vengono toccate.
  * `anagrafiche`: partita IVA o codice fiscale → scheda, per collegare la fattura al cliente o fornitore.
  */
+/** Dalle schede clienti e fornitori alla mappa partita IVA / codice fiscale → scheda, per collegare le fatture importate. */
+export function mappaAnagrafiche(anagrafiche: { id: string; partita_iva?: string | null; codice_fiscale?: string | null }[]): Map<string, string> {
+  const mappa = new Map<string, string>();
+  for (const a of anagrafiche) {
+    const piva = (a.partita_iva ?? "").replace(/^IT/i, "").replace(/\D/g, "");
+    if (piva) mappa.set(piva, a.id);
+    if (a.partita_iva) mappa.set(a.partita_iva.trim().toUpperCase(), a.id);
+    if (a.codice_fiscale) mappa.set(a.codice_fiscale.trim().toUpperCase(), a.id);
+  }
+  return mappa;
+}
+
 export async function importaFatture(fatture: FatturaStorica[], anagrafiche: Map<string, string>, avanzamento?: (fatte: number, totale: number) => void): Promise<{ importate: number; giaPresenti: number }> {
   let importate = 0;
   const GRUPPO = 25;

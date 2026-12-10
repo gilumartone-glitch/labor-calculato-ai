@@ -37,6 +37,8 @@ import { ArchivioFattureTab } from "@/components/gestionale/ArchivioFattureTab";
 import { ImportaArticoliMexal } from "@/components/gestionale/ImportaArticoliMexal";
 import { ImpostazioniAvvio, ImpostazioniIva, ImpostazioniServizi } from "@/components/gestionale/ImpostazioniGenerali";
 import { ImpostazioniSdi } from "@/components/gestionale/ImpostazioniSdi";
+import { archiviaInArrivo } from "@/lib/gestionale/sdi";
+import { leggiAzienda } from "@/lib/gestionale/azienda";
 import { CondizioniDialog } from "@/components/gestionale/ScadenzarioTab";
 import { giorniDallUltimaCopia } from "@/lib/gestionale/copia-sicurezza";
 import { elencoCondizioni, type CondizionePagamento } from "@/lib/gestionale/scadenzario";
@@ -371,6 +373,17 @@ const Gestionale = () => {
   // dalla prima nota si salta al documento: la scheda Documenti si riapre su quello
   const apriDocumento = useCallback((id: string) => { setDocumentoIniziale(id); setTab("documenti"); }, []);
   const [anagrafiche, setAnagrafiche] = useState<Anagrafica[]>([]);
+  // le fatture dei fornitori che il server ha scaricato da solo dallo SDI: all'apertura si mettono in archivio, una volta
+  const arrivoFatto = useRef(false);
+  useEffect(() => {
+    if (arrivoFatto.current || !puoScrivere || anagrafiche.length === 0) return;
+    arrivoFatto.current = true;
+    leggiAzienda().then((a) => archiviaInArrivo(a, anagrafiche)).then((e) => {
+      if (!e) return;
+      if (e.importate > 0) toast({ title: `${e.importate} ${e.importate === 1 ? "fattura arrivata" : "fatture arrivate"} dallo SDI`, description: "Sono in archivio: Impostazioni › Importa da Mexal." });
+      if (e.nonLeggibili > 0) toast({ title: `${e.nonLeggibili} file arrivati dallo SDI non leggibili`, description: "Restano registrati: avvisa chi segue il programma.", variant: "destructive" });
+    }).catch(() => { arrivoFatto.current = false; });
+  }, [anagrafiche, puoScrivere]);
   const [aliquote, setAliquote] = useState<AliquotaIva[]>([]);
   const [condizioni, setCondizioni] = useState<CondizionePagamento[]>([]);
   const caricaCondizioni = useCallback(async () => {

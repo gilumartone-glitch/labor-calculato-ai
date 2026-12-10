@@ -1,7 +1,9 @@
+import { scaricaRicevuteSdi } from "@/lib/gestionale/sdi";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileUp, Loader2, Search, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -29,6 +31,7 @@ export const ArchivioFattureTab = ({ anagrafiche, puoScrivere }: { anagrafiche: 
   const [conteggi, setConteggi] = useState<Awaited<ReturnType<typeof conteggiArchivio>>>([]);
   const [lettura, setLettura] = useState<Lettura | null>(null);
   const [lavoro, setLavoro] = useState<string | null>(null);
+  const [dalSdi, setDalSdi] = useState(() => { const d = new Date(Date.now() - 30 * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
   const [dettaglio, setDettaglio] = useState<Awaited<ReturnType<typeof leggiFatturaStorica>> | null>(null);
   const scegli = useRef<HTMLInputElement>(null);
 
@@ -56,6 +59,19 @@ export const ArchivioFattureTab = ({ anagrafiche, puoScrivere }: { anagrafiche: 
       if (file.length === 0) throw new Error("Nei file scelti non ci sono fatture: servono file .xml, .p7m oppure gli zip che li contengono.");
       setLettura(leggiFile(file, azienda));
     } catch (e) { errore(e); } finally { setLavoro(null); if (scegli.current) scegli.current.value = ""; }
+  };
+
+  /** Scarica dallo SDI (tramite l'intermediario) le fatture dei fornitori arrivate dalla data scelta e le mostra prima di salvare. */
+  const scaricaDaSdi = async () => {
+    setLavoro("Scarico dallo SDI…");
+    try {
+      const azienda = await leggiAzienda();
+      if (!azienda.partita_iva.trim()) throw new Error("Compila prima la partita IVA in Impostazioni › Dati azienda.");
+      const r = await scaricaRicevuteSdi(azienda.partita_iva, dalSdi, (n) => setLavoro(`Scarico dallo SDI… ${n} fatture`));
+      if (r.file.length === 0) { toast({ title: "Nessuna fattura ricevuta", description: `Dal ${dalSdi.split("-").reverse().join("/")} non risulta arrivato niente${r.ambiente === "prova" ? " (ambiente di prova)" : ""}.` }); return; }
+      if (r.falliti > 0) toast({ title: `${r.falliti} fatture non scaricate`, description: "Riprova più tardi: le altre sono qui sotto.", variant: "destructive" });
+      setLettura(leggiFile(r.file, azienda));
+    } catch (e) { errore(e); } finally { setLavoro(null); }
   };
 
   const importa = async () => {
@@ -101,6 +117,10 @@ export const ArchivioFattureTab = ({ anagrafiche, puoScrivere }: { anagrafiche: 
           <>
             <input ref={scegli} type="file" multiple accept=".zip,.xml,.p7m" className="hidden" onChange={(e) => leggi(e.target.files)} />
             <Button data-nuovo disabled={lavoro !== null} onClick={() => scegli.current?.click()}>{lavoro ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <FileUp className="w-4 h-4 mr-1" />} {lavoro ?? "Importa file delle fatture"}</Button>
+            <span className="inline-flex items-end gap-2">
+              <span><Label>Ricevute dallo SDI dal</Label><Input type="date" className="w-40" value={dalSdi} onChange={(e) => setDalSdi(e.target.value)} /></span>
+              <Button variant="outline" disabled={lavoro !== null || !dalSdi} onClick={scaricaDaSdi}><Download className="w-4 h-4 mr-1" /> Scarica dallo SDI</Button>
+            </span>
           </>
         )}
       </div>

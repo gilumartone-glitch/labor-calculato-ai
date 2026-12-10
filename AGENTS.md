@@ -83,3 +83,4 @@
 - Due ambienti con chiavi separate in `gest_segreti` (`openapi_sdi_token_prova`, `openapi_sdi_token`); quello attivo è in `openapi_sdi_ambiente` e parte sempre da «prova». Chiavi, ambiente e registrazione dell'azienda sono riservati all'amministratore.
 - Ogni invio, anche fallito, resta in `gest_sdi_invii` (la scrive solo la funzione, non si cancella). In produzione lo stesso documento non si rinvia finché non risulta scartato o in errore.
 - Stati: NS → scartata; RC → consegnata; MC e AT → mancata consegna (fattura comunque emessa).
+- Ricezione: l'azione `ricevute` di `gestionale-sdi` elenca le fatture arrivate (una pagina alla volta) e ne restituisce i file XML; il browser le legge con `leggiFile` e le salva nell'archivio `gest_fatture_storiche`, dove la stessa fattura non entra due volte. Non creano da sole documenti, scadenze o movimenti.

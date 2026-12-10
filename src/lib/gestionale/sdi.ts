@@ -73,3 +73,19 @@ export async function inviaSdi(rif: Riferimento, nome_file: string, xml: string)
 export async function aggiornaInvioSdi(invio_id: string): Promise<InvioSdi> {
   return (await chiama<{ invio: InvioSdi }>({ azione: "aggiorna", invio_id })).invio;
 }
+
+export type RicevuteSdi = { ambiente: AmbienteSdi; file: { nome: string; byte: Uint8Array }[]; falliti: number };
+/** Scarica dall'intermediario le fatture dei fornitori arrivate dallo SDI a partire da una data (tutte le pagine, con un tetto di sicurezza). */
+export async function scaricaRicevuteSdi(partita_iva: string, dal: string, avanzamento?: (scaricate: number) => void): Promise<RicevuteSdi> {
+  const visti = new Set<string>(); const file: RicevuteSdi["file"] = []; let falliti = 0; let ambiente: AmbienteSdi = "prova";
+  for (let pagina = 1; pagina <= 40; pagina++) {
+    const r = await chiama<{ ambiente: AmbienteSdi; trovate: number; file: { uuid: string; nome: string; xml: string }[]; falliti: string[] }>({ azione: "ricevute", partita_iva, dal, pagina });
+    ambiente = r.ambiente; falliti += r.falliti?.length ?? 0;
+    const nuovi = (r.file ?? []).filter((f) => !visti.has(f.uuid));
+    for (const f of nuovi) { visti.add(f.uuid); file.push({ nome: /\.xml$/i.test(f.nome) ? f.nome : `${f.nome}.xml`, byte: new TextEncoder().encode(f.xml) }); }
+    avanzamento?.(file.length);
+    // fine dell'elenco: pagina vuota, oppure l'intermediario ripete la stessa pagina
+    if (!r.trovate || (nuovi.length === 0 && (r.falliti?.length ?? 0) === 0)) break;
+  }
+  return { ambiente, file, falliti };
+}

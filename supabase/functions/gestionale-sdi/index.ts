@@ -1,6 +1,6 @@
 // Gestionale — invio delle fatture elettroniche allo SDI tramite Openapi (sdi.openapi.it).
 // La chiave di Openapi sta cifrata in gest_segreti: non viene mai restituita al browser né scritta nei log.
-// Azioni: stato, chiave (amministratore), registra_azienda (amministratore), invia, aggiorna.
+// Azioni: stato, chiave (amministratore), registra_azienda (amministratore), invia, aggiorna, ricevute.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -49,12 +49,12 @@ async function ambienteAttivo(admin: Db): Promise<Ambiente> {
 }
 
 /** Chiama Openapi senza mai far uscire la chiave: in caso di errore restituisce solo stato e messaggio ripulito. */
-async function openapi(ambiente: Ambiente, token: string, percorso: string, init: RequestInit = {}): Promise<{ ok: boolean; status: number; dati: any; testo: string }> {
+async function openapi(ambiente: Ambiente, token: string, percorso: string, init: RequestInit = {}, intero = false): Promise<{ ok: boolean; status: number; dati: any; testo: string }> {
   const controllo = new AbortController();
   const timer = setTimeout(() => controllo.abort(), 25_000);
   try {
     const r = await fetch(`${BASI[ambiente]}${percorso}`, { ...init, signal: controllo.signal, headers: { Accept: "application/json", ...(init.headers ?? {}), Authorization: `Bearer ${token}` } });
-    const testo = (await r.text()).slice(0, 20_000);
+    const testo = (await r.text()).slice(0, intero ? 8_000_000 : 20_000);
     let dati: any = null;
     try { dati = JSON.parse(testo); } catch { /* non è JSON */ }
     return { ok: r.ok && dati?.success !== false, status: r.status, dati, testo };
@@ -195,6 +195,33 @@ Deno.serve(async (req) => {
         .update({ stato, notifiche, messaggio: scarto?.messaggio || null, aggiornata_il: new Date().toISOString() }).eq("id", invio.id).select("*").single();
       if (error) return json({ error: "Stato non aggiornato." }, 500);
       return json({ invio: nuova });
+    }
+
+    if (azione === "ricevute") {
+      // Le fatture dei fornitori arrivate tramite lo SDI: una pagina dell'elenco, con il file XML di ognuna. Il browser le mette nell'archivio.
+      if (!(await puo("write"))) return json({ error: "Non hai il permesso di scaricare le fatture ricevute." }, 403);
+      const ambiente = await ambienteAttivo(admin);
+      const token = await segreto(admin, CHIAVE[ambiente]);
+      if (!token) return json({ error: `Manca la chiave Openapi per l'ambiente di ${ambiente}: va inserita in Impostazioni › Servizi.` }, 400);
+      const fiscale = String(corpo.partita_iva ?? "").replace(/\s+/g, "").toUpperCase().replace(/^IT/, "");
+      if (!/^\d{11}$/.test(fiscale)) return json({ error: "Partita IVA dell'azienda non valida: compila Impostazioni › Dati azienda." }, 400);
+      const dal = String(corpo.dal ?? "");
+      if (dal && !/^\d{4}-\d{2}-\d{2}$/.test(dal)) return json({ error: "Data non valida." }, 400);
+      const pagina = Math.max(1, Math.min(500, Number(corpo.pagina) || 1));
+      const filtri = new URLSearchParams({ type: "1", recipient: fiscale, page: String(pagina) });
+      if (dal) filtri.set("createdAt[after]", dal);
+      const r = await openapi(ambiente, token, `/invoices?${filtri}`, {}, true);
+      if (!r.ok) return json({ error: motivo(r) }, 502);
+      const elenco: any[] = Array.isArray(r.dati?.data) ? r.dati.data : Array.isArray(r.dati?.["hydra:member"]) ? r.dati["hydra:member"] : Array.isArray(r.dati) ? r.dati : [];
+      const file: { uuid: string; nome: string; xml: string }[] = []; const falliti: string[] = [];
+      for (const voce of elenco.slice(0, 50)) {
+        const uuid = String(voce?.uuid ?? "");
+        if (!/^[\w-]{8,80}$/.test(uuid)) continue;
+        const x = await openapi(ambiente, token, `/invoices_download/${uuid}`, { headers: { Accept: "application/xml" } }, true);
+        if (x.status >= 200 && x.status < 300 && x.testo.includes("FatturaElettronica")) file.push({ uuid, nome: String(voce?.filename ?? voce?.file_name ?? `${uuid}.xml`).slice(0, 120), xml: x.testo });
+        else falliti.push(uuid);
+      }
+      return json({ ambiente, pagina, trovate: elenco.length, file, falliti });
     }
 
     return json({ error: "Azione non prevista." }, 400);

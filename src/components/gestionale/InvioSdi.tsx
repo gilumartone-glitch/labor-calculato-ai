@@ -11,7 +11,7 @@ const TONO = { attesa: "border-amber-600 text-amber-800", bene: "border-emerald-
 const quando = (iso: string) => new Date(iso).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Riquadro "Invio allo SDI" di un documento confermato: stato dell'ultimo invio, pulsante di invio con conferma, aggiornamento dello stato. */
-export const InvioSdiRiquadro = ({ riferimento, file, bloccato }: { riferimento: Riferimento; file: () => { nome: string; xml: string }; bloccato?: boolean }) => {
+export const InvioSdiRiquadro = ({ riferimento, file, bloccato, bozza }: { riferimento: Riferimento; file: () => { nome: string; xml: string }; bloccato?: boolean; bozza?: boolean }) => {
   const { can } = usePermissions();
   const puoScrivere = can("gestionale", "write");
   const [servizio, setServizio] = useState<StatoSdi | null>(null);
@@ -31,6 +31,8 @@ export const InvioSdiRiquadro = ({ riferimento, file, bloccato }: { riferimento:
   if (!servizio) return <p className="text-xs text-muted-foreground"><Loader2 className="w-3 h-3 inline animate-spin mr-1" /> Controllo dello SDI…</p>;
   if (!servizio.disponibile || invii === null) return <p className="text-xs text-muted-foreground">Invio allo SDI non ancora attivo sul server: per ora il file si scarica soltanto.</p>;
 
+  // una bozza si invia solo all'ambiente di prova: nell'ambiente vero il riquadro non compare
+  if (bozza && servizio.ambiente !== "prova") return null;
   const corrente = invioCorrente(invii, servizio.ambiente);
   const invia = async () => {
     setOccupato(true);
@@ -50,7 +52,7 @@ export const InvioSdiRiquadro = ({ riferimento, file, bloccato }: { riferimento:
   return (
     <div className="border-2 border-ink/20 rounded-sm p-3 space-y-2 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-semibold">Invio allo SDI</span>
+        <span className="font-semibold">{bozza ? "Invio di prova della bozza" : "Invio allo SDI"}</span>
         {servizio.ambiente === "prova" && <Badge variant="outline" className="border-amber-600 text-amber-800">Ambiente di prova: niente arriva all'Agenzia</Badge>}
       </div>
       {!servizio.pronto ? (

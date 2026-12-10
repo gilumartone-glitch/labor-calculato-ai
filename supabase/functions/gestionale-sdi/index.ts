@@ -356,7 +356,9 @@ Deno.serve(async (req) => {
       if (!xml.includes("FatturaElettronica") || !trasmittente.test(xml) || new TextEncoder().encode(xml).length > 5_000_000 || !/^[\w.-]+\.xml$/i.test(nomeFile)) return json({ error: "File della fattura non valido." }, 400);
       if (documentoId) {
         const { data: doc } = await admin.from("gest_documenti").select("tipo, stato").eq("id", documentoId).maybeSingle();
-        if (!doc || doc.stato !== "confermato" || !["fattura", "nota_credito"].includes(doc.tipo)) return json({ error: "Si inviano solo fatture e note di credito confermate." }, 400);
+        // una bozza si può inviare solo all'ambiente di prova, per collaudare il collegamento senza darle un numero
+        const bozzaInProva = doc?.stato === "bozza" && (await ambienteAttivo(admin)) === "prova";
+        if (!doc || !["fattura", "nota_credito"].includes(doc.tipo) || (doc.stato !== "confermato" && !bozzaInProva)) return json({ error: "Si inviano solo fatture e note di credito confermate (le bozze solo all'ambiente di prova)." }, 400);
       } else {
         const { data: af } = await admin.from("gest_autofatture").select("id").eq("id", autofatturaId).maybeSingle();
         if (!af) return json({ error: "Autofattura non trovata." }, 400);

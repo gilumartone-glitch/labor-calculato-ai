@@ -192,12 +192,12 @@ export const FatturaElettronicaDialog = ({ fattura, onClose }: { fattura: Fattur
                   </ul>
                 </div>
               )}
-              {!bozza && azienda && documentoId && (
-                <InvioSdiRiquadro riferimento={{ documento_id: documentoId }} bloccato={controllo.errori.length > 0}
-                  file={() => ({ nome: nomeFileFattura(azienda, dati), xml: creaFatturaXml(azienda, dati) })} />
+              {azienda && documentoId && (
+                <InvioSdiRiquadro riferimento={{ documento_id: documentoId }} bloccato={controllo.errori.length > 0} bozza={bozza}
+                  file={() => ({ nome: bozza ? `PROVA_${nomeFileFattura(azienda, dati)}` : nomeFileFattura(azienda, dati), xml: creaFatturaXml(azienda, dati) })} />
               )}
               <p className="text-xs text-muted-foreground">
-                Tracciato dell'Agenzia delle Entrate, specifiche tecniche {VERSIONE_SPECIFICHE}.{bozza ? " Finché è una bozza il file è solo di prova: allo SDI si inviano i documenti confermati." : ""}
+                Tracciato dell'Agenzia delle Entrate, specifiche tecniche {VERSIONE_SPECIFICHE}.{bozza ? " Finché è una bozza il file è solo di prova: allo SDI vero si inviano i documenti confermati." : ""}
               </p>
             </div>
           )}

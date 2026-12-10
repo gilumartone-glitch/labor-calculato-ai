@@ -1,9 +1,27 @@
-import { describe, expect, it } from "vitest";
-import { invioCorrente, siPuoInviare, type InvioSdi } from "./sdi";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { invioCorrente, provaSdi, siPuoInviare, type InvioSdi } from "./sdi";
+
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
 
 const invio = (p: Partial<InvioSdi>): InvioSdi => ({ id: "1", ambiente: "produzione", documento_id: "d", autofattura_id: null, nome_file: "IT1_1.xml", uuid_esterno: "u", stato: "inviata", messaggio: null, notifiche: [], inviata_il: "2027-01-10T10:00:00Z", aggiornata_il: "2027-01-10T10:00:00Z", ...p });
 
 describe("invio allo SDI", () => {
+  beforeEach(() => invoke.mockReset());
+  it("un rifiuto previsto di Aruba non viene scambiato per accesso riuscito", async () => {
+    invoke.mockResolvedValue({ data: { ok: false, codice: "aruba_accesso_rifiutato", error: "Accesso DEMO rifiutato" }, error: null });
+    await expect(provaSdi()).rejects.toThrow("Accesso DEMO rifiutato");
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+  it("mantiene il motivo dei rifiuti HTTP delle versioni precedenti", async () => {
+    invoke.mockResolvedValue({ data: null, error: { message: "HTTP 502", context: { json: async () => ({ error: "Credenziali rifiutate" }) } } });
+    await expect(provaSdi()).rejects.toThrow("Credenziali rifiutate");
+  });
+  it("restituisce i dati dell'utenza solo quando la prova riesce", async () => {
+    const utenza = { ambiente: "prova", descrizione: "Utenza di test", scaduta: false };
+    invoke.mockResolvedValue({ data: utenza, error: null });
+    await expect(provaSdi()).resolves.toEqual(utenza);
+  });
   it("in produzione un documento non parte due volte", () => {
     expect(siPuoInviare([], "produzione")).toBe(true);
     for (const stato of ["inviata", "consegnata", "mancata_consegna"] as const) expect(siPuoInviare([invio({ stato })], "produzione")).toBe(false);

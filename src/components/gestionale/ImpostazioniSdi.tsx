@@ -17,6 +17,7 @@ export const ImpostazioniSdi = () => {
   const { isAdmin } = usePermissions();
   const [stato, setStato] = useState<StatoSdi | null>(null);
   const [utenza, setUtenza] = useState<UtenzaSdi | null>(null);
+  const [erroreProva, setErroreProva] = useState<string | null>(null);
   const [campi, setCampi] = useState<Record<AmbienteSdi, typeof VUOTE>>({ prova: VUOTE, produzione: VUOTE });
   const [occupato, setOccupato] = useState(false);
   const [versoVero, setVersoVero] = useState(false);
@@ -26,7 +27,7 @@ export const ImpostazioniSdi = () => {
   const carica = useCallback(async () => {
     if (!isAdmin) return;
     const [s, a, c] = await Promise.all([statoSdi(), automaticoSdi(), ultimoControlloSdi()]);
-    setStato(s); setAutomatico(a); setControllo(c); setUtenza(null);
+    setStato(s); setAutomatico(a); setControllo(c); setUtenza(null); setErroreProva(null);
   }, [isAdmin]);
   const cambiaAutomatico = (acceso: boolean) => fai(async () => { setAutomatico(await automaticoSdi(acceso)); });
   useEffect(() => { void carica(); }, [carica]);
@@ -38,7 +39,15 @@ export const ImpostazioniSdi = () => {
     toast({ title: "Credenziali salvate", description: "Ora usa «Prova il collegamento»." });
   });
   const cambiaAmbiente = (q: AmbienteSdi) => fai(async () => { await scegliAmbienteSdi(q); setVersoVero(false); await carica(); });
-  const prova = () => fai(async () => { const u = await provaSdi(); setUtenza(u); toast({ title: "Collegamento riuscito", description: u.descrizione ?? undefined }); });
+  const prova = () => fai(async () => {
+    setUtenza(null); setErroreProva(null);
+    try {
+      const u = await provaSdi(); setUtenza(u);
+      toast({ title: "Collegamento riuscito", description: u.descrizione ?? undefined });
+    } catch (e) {
+      setErroreProva(e instanceof Error ? e.message : String(e));
+    }
+  });
 
   return (
     <div className="space-y-4 max-w-3xl">
@@ -90,6 +99,7 @@ export const ImpostazioniSdi = () => {
                   {utenza.scaduta ? " L'abbonamento risulta scaduto." : utenza.scadenza ? ` Abbonamento valido fino al ${new Date(utenza.scadenza).toLocaleDateString("it-IT")}.` : ""}
                 </p>
               )}
+              {erroreProva && <p role="alert" className="text-destructive">{erroreProva}</p>}
               <p className="text-xs text-muted-foreground">Aruba accetta un solo accesso al minuto: se la prova fallisce, aspetta un minuto prima di riprovare.</p>
             </div>
             <div className="border-2 border-ink/20 rounded-sm p-3 space-y-2 text-sm">

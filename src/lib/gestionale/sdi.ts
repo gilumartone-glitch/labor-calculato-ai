@@ -41,6 +41,8 @@ async function chiama<T>(body: Record<string, unknown>): Promise<T> {
     try { const corpo = await (error as { context?: Response }).context?.json(); if (corpo?.error) motivo = corpo.error; else if (corpo?.invio?.messaggio) motivo = corpo.invio.messaggio; } catch { /* resta il messaggio generico */ }
     throw new Error(motivo);
   }
+  // Gli esiti previsti (es. credenziali rifiutate) arrivano senza errore HTTP.
+  if (typeof data?.error === "string") throw new Error(data.error);
   return data as T;
 }
 

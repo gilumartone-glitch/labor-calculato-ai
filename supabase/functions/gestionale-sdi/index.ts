@@ -60,7 +60,7 @@ async function ambienteAttivo(admin: Db): Promise<Ambiente> {
 }
 
 
-class Errore extends Error { constructor(msg: string, public status = 502) { super(msg); } }
+class Errore extends Error { constructor(msg: string, public status = 502, public codice?: string) { super(msg); } }
 const pulito = (t: unknown) => String(t ?? "").replace(/Bearer\s+\S+/gi, "Bearer …").replace(/\s+/g, " ").trim().slice(0, 500);
 
 async function richiesta(url: string, init: RequestInit): Promise<{ status: number; dati: any; testo: string }> {
@@ -95,7 +95,11 @@ async function accesso(admin: Db, ambiente: Ambiente, chi: string | null, forza 
   if (!r || r.status !== 200 || !r.dati?.access_token) r = await chiedi({ grant_type: "password", username: utente, password });
   if (r.status === 429) throw new Errore("Aruba accetta un solo accesso al minuto: riprova tra un minuto.", 429);
   if (r.status !== 200 || !r.dati?.access_token) {
-    throw new Errore(r.status === 400 || r.status === 401 ? "Aruba ha rifiutato nome utente o password: controllali in Impostazioni › Servizi." : `Accesso ad Aruba non riuscito (errore ${r.status}).`);
+    if (r.status === 400 || r.status === 401) {
+      const nomeAmbiente = ambiente === "prova" ? "di prova (DEMO)" : "vero";
+      throw new Errore(`Aruba ha rifiutato l'accesso nell'ambiente ${nomeAmbiente}. Controlla le credenziali di questo ambiente in Impostazioni › Servizi: DEMO e ambiente vero usano credenziali separate.`, 400, "aruba_accesso_rifiutato");
+    }
+    throw new Errore(`Accesso ad Aruba non riuscito (errore ${r.status}).`);
   }
   const nuova: Sessione = { access: String(r.dati.access_token), refresh: String(r.dati.refresh_token ?? ""), scade: ora + (Number(r.dati.expires_in) || 1800) * 1000, rinnovabile: ora + 3_600_000, utente };
   await salvaSegreto(admin, kSessione(ambiente), JSON.stringify(nuova), chi);
@@ -340,6 +344,9 @@ Deno.serve(async (req) => {
 
     return json({ error: "Azione non prevista." }, 400);
   } catch (e) {
+    // Un rifiuto delle credenziali è un esito previsto, non un guasto del server.
+    // Il client mostra il motivo senza considerare il collegamento riuscito.
+    if (e instanceof Errore && e.codice === "aruba_accesso_rifiutato") return json({ ok: false, codice: e.codice, error: e.message });
     if (e instanceof Errore) return json({ error: e.message }, e.status);
     console.error("gestionale-sdi", e instanceof Error ? e.message : String(e));
     return json({ error: "Errore imprevisto." }, 500);

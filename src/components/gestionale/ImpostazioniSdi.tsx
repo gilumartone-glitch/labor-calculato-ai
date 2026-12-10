@@ -23,6 +23,7 @@ export const ImpostazioniSdi = () => {
   const [occupato, setOccupato] = useState(false);
   const [versoVero, setVersoVero] = useState(false);
   const [conservazione, setConservazione] = useState(false);
+  const [firma, setFirma] = useState(false);
 
   const carica = useCallback(async () => {
     if (!isAdmin) return;
@@ -45,7 +46,7 @@ export const ImpostazioniSdi = () => {
   });
   const registra = () => fai(async () => {
     if (!azienda) throw new Error("Compila prima Impostazioni › Dati azienda.");
-    await registraAziendaSdi(azienda, conservazione);
+    await registraAziendaSdi(azienda, { firma, conservazione });
     setPresso(await aziendaSdi(azienda));
     toast({ title: "Azienda registrata presso Openapi" });
   });
@@ -91,12 +92,14 @@ export const ImpostazioniSdi = () => {
             <div className="border-2 border-ink/20 rounded-sm p-3 space-y-2 text-sm">
               <p className="font-semibold">Azienda presso Openapi (ambiente {NOME[stato.ambiente]})</p>
               <p className="text-muted-foreground">{azienda?.partita_iva ? `${azienda.denominazione} — partita IVA ${azienda.partita_iva} — ${azienda.email || "email mancante"}` : "Dati azienda non compilati."}</p>
-              {presso && <p>{presso.registrata ? `Registrata${presso.conservazione ? ", con conservazione a norma" : ", senza conservazione a norma"}.` : "Non ancora registrata."}</p>}
+              {presso && <p>{presso.registrata ? `Registrata${presso.firma ? ", con firma" : ", senza firma"}${presso.conservazione ? ", con conservazione a norma" : ", senza conservazione a norma"}.` : "Non ancora registrata."}</p>}
               <div className="flex flex-wrap items-center gap-3">
                 <Button size="sm" variant="outline" disabled={occupato || !stato.pronto} onClick={prova}>{occupato && <Loader2 className="w-4 h-4 mr-1 animate-spin" />} Prova il collegamento</Button>
                 {presso && !presso.registrata && (
                   <>
-                    <label className="inline-flex items-center gap-2"><input type="checkbox" checked={conservazione} onChange={(e) => setConservazione(e.target.checked)} /> Conservazione a norma presso Openapi (a pagamento)</label>
+                    <label className="inline-flex items-center gap-2"><input type="checkbox" checked={firma} onChange={(e) => setFirma(e.target.checked)} /> Firma digitale di Openapi (costa di più a fattura)</label>
+                    <label className="inline-flex items-center gap-2"><input type="checkbox" checked={conservazione} onChange={(e) => setConservazione(e.target.checked)} /> Conservazione a norma presso Openapi (costa di più a fattura)</label>
+                    <span className="basis-full text-xs text-muted-foreground">Scegli bene prima di registrare nell'ambiente vero: cambiare queste due scelte dopo, presso Openapi, costa 30 €.</span>
                     <Button size="sm" disabled={occupato} onClick={registra}>Registra l'azienda</Button>
                   </>
                 )}

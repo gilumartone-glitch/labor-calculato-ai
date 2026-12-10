@@ -134,7 +134,7 @@ Deno.serve(async (req) => {
       if (!nome || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "Servono denominazione ed email dell'azienda (Impostazioni › Dati azienda)." }, 400);
       const r = await openapi(ambiente, token, "/business_registry_configurations", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fiscal_id: fiscale, name: nome, email, apply_signature: true, apply_legal_storage: corpo.conservazione === true }),
+        body: JSON.stringify({ fiscal_id: fiscale, name: nome, email, apply_signature: corpo.firma === true, apply_legal_storage: corpo.conservazione === true }),
       });
       if (!r.ok) return json({ error: motivo(r) }, 502);
       return json({ ambiente, registrata: true });

@@ -57,8 +57,8 @@ export const salvaChiaveSdi = (ambiente: AmbienteSdi, chiave: string) => chiama<
 export const scegliAmbienteSdi = (ambiente: AmbienteSdi) => chiama<{ ambiente: AmbienteSdi }>({ azione: "ambiente", ambiente });
 type Azienda = { partita_iva: string; denominazione: string; email: string };
 export const aziendaSdi = (a: Azienda) => chiama<AziendaSdi>({ azione: "azienda", partita_iva: a.partita_iva });
-export const registraAziendaSdi = (a: Azienda, conservazione: boolean) =>
-  chiama<AziendaSdi>({ azione: "registra_azienda", partita_iva: a.partita_iva, denominazione: a.denominazione, email: a.email, conservazione });
+export const registraAziendaSdi = (a: Azienda, opzioni: { firma: boolean; conservazione: boolean }) =>
+  chiama<AziendaSdi>({ azione: "registra_azienda", partita_iva: a.partita_iva, denominazione: a.denominazione, email: a.email, ...opzioni });
 
 export async function inviiDi(rif: Riferimento): Promise<InvioSdi[]> {
   let q = db.from("gest_sdi_invii").select("*").order("inviata_il", { ascending: false });

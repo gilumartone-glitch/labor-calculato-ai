@@ -47,6 +47,11 @@ type Riga = {
   /** id nel listino materiali; "" = Altro (nome libero in `materiale`). Assente nelle righe vecchie. */
   materialeId?: string;
   materiale: string;
+  /** misure in cm: larghezza, profondità, altezza */
+  dimX?: string;
+  dimY?: string;
+  dimZ?: string;
+  /** testo libero delle righe vecchie ("30x50x50"): si divide nelle tre misure */
   dimensioni: string;
   pesoGrammi: string;
   esito?: EsitoConcorrenza | null;
@@ -68,6 +73,9 @@ const rigaVuota = (stampanteId: string): Riga => ({
   stampanteId,
   materialeId: stampanteId === "grande" ? "pla-pellet" : "pla",
   materiale: stampanteId === "grande" ? "PLA pellet" : "PLA",
+  dimX: "",
+  dimY: "",
+  dimZ: "",
   dimensioni: "",
   pesoGrammi: "",
   esito: null,
@@ -84,6 +92,19 @@ const idMateriale = (r: Riga, p: Parametri3d): string => {
   const nome = (r.materiale || "").trim().toLowerCase();
   return materialiPer(r.stampanteId, p).find((m) => m.nome.toLowerCase() === nome)?.id ?? "";
 };
+
+/** Le tre misure della riga; quelle vecchie scritte "30x50x50" si dividono qui. */
+const misure = (r: Riga): [string, string, string] => {
+  if (r.dimX !== undefined || r.dimY !== undefined || r.dimZ !== undefined) return [r.dimX ?? "", r.dimY ?? "", r.dimZ ?? ""];
+  const parti = (r.dimensioni || "").split(/[x×*\s]+/i).map((x) => x.trim()).filter(Boolean);
+  return [parti[0] ?? "", parti[1] ?? "", parti[2] ?? ""];
+};
+const testoMisure = (r: Riga): string => {
+  const m = misure(r).map((x) => num0(x));
+  return m.some((x) => x > 0) ? `${m.map((x) => String(x).replace(".", ",")).join(" × ")} cm` : "";
+};
+/** Volume utile in cm delle stampanti note, per avvisare quando un pezzo non ci entra. */
+const VOLUME_CM: Record<string, number> = { bambu: 30, grande: 100 };
 
 const nomeMateriale = (r: Riga, p: Parametri3d): string => {
   const id = idMateriale(r, p);
@@ -236,7 +257,7 @@ export function Stampa3dView() {
           descrizione: r.descrizione,
           stampante: c.stampante?.nome ?? "",
           materiale: nomeMateriale(r, parametri),
-          dimensioni: r.dimensioni,
+          dimensioni: testoMisure(r),
           pesoGrammi: num0(r.pesoGrammi),
           oreStampa: num0(r.oreStampa),
           quantita: Math.max(1, Math.floor(num0(r.quantita) || 1)),
@@ -336,10 +357,27 @@ export function Stampa3dView() {
                   <input className={inputCls} value={r.materiale} placeholder="nome del materiale" onChange={(e) => upd(r.id, { materiale: e.target.value })} />
                 )}
               </label>
-              <label className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1">
                 <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Dimensioni (cm)</span>
-                <input className={inputCls} value={r.dimensioni} placeholder="es. 20 × 15 × 10" onChange={(e) => upd(r.id, { dimensioni: e.target.value })} />
-              </label>
+                <div className="grid grid-cols-3 gap-1">
+                  {(["dimX", "dimY", "dimZ"] as const).map((k, j) => (
+                    <input key={k} className={inputCls} inputMode="decimal" aria-label={["Larghezza", "Profondità", "Altezza"][j]}
+                      placeholder={["Largh.", "Prof.", "Alt."][j]} value={misure(r)[j]}
+                      onChange={(e) => {
+                        const [x, y, z] = misure(r);
+                        const nuove = { dimX: x, dimY: y, dimZ: z, [k]: e.target.value };
+                        upd(r.id, nuove);
+                      }} />
+                  ))}
+                </div>
+                {(() => {
+                  const max = VOLUME_CM[r.stampanteId];
+                  const fuori = max && misure(r).some((x) => num0(x) > max);
+                  return fuori ? (
+                    <span className="text-[11px] font-semibold text-amber-700">Oltre {max} cm: non entra in un pezzo solo, va stampato in sezioni.</span>
+                  ) : null;
+                })()}
+              </div>
               <Campo label="Peso a pezzo (dal programma)" suffix="g" value={r.pesoGrammi} onChange={(v) => upd(r.id, { pesoGrammi: v })} />
               <Campo label="Costi dal programma (vuoto: peso × €/kg)" suffix="€" value={r.costoProgramma} onChange={(v) => upd(r.id, { costoProgramma: v })} />
               <Campo label="Ore di stampa a pezzo" suffix="h" value={r.oreStampa} onChange={(v) => upd(r.id, { oreStampa: v })} />

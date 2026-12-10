@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { PARAMETRI_3D_DEFAULT as P, calcolaLavoro3d, costoOreMacchina, idrataParametri3d, scontoQuantitaPct } from "./stampa3d";
+import { PARAMETRI_3D_DEFAULT, calcolaLavoro3d, costoOreMacchina, idrataParametri3d, materialiPer, scontoQuantitaPct } from "./stampa3d";
+
+// i casi storici usano i valori della prima versione
+const P = idrataParametri3d({
+  ...PARAMETRI_3D_DEFAULT,
+  stampanti: [
+    { id: "bambu", nome: "Bambu", tariffaOra: 3, minimo: 30, riservaPct: 0 },
+    { id: "grande", nome: "Grande", tariffaOra: 12, minimo: 100, riservaPct: 12 },
+  ],
+  scontoQta1Pct: 15,
+  scontoQta2Pct: 30,
+});
 
 const base = { id: "x", descrizione: "", costoProgramma: 0, oreStampa: 0, quantita: 1, orePreparazione: 0, oreFinitura: 0 };
 
@@ -31,6 +42,45 @@ describe("stampa 3D", () => {
   it("prezzo totale = prezzo a pezzo × quantità", () => {
     const c = calcolaLavoro3d({ ...base, stampanteId: "bambu", costoProgramma: 1.13, oreStampa: 2.7, quantita: 12, orePreparazione: 0.5 }, P);
     expect(c.prezzo).toBeCloseTo(c.prezzoPezzo * 12, 6);
+  });
+
+  it("materiale: maggiorazione oraria, moltiplicatore e rischio extra", () => {
+    // ABS/ASA su Bambu: ore +20%, ×1,6, rischio 0+5%
+    const c = calcolaLavoro3d({ ...base, stampanteId: "bambu", materialeId: "abs-asa", costoProgramma: 10, oreStampa: 5 }, P);
+    expect(c.tariffaOra).toBeCloseTo(3.6, 6);
+    expect(c.materiali).toBeCloseTo(16, 6);
+    expect(c.oreMacchina).toBeCloseTo(18, 6);
+    expect(c.riserva).toBeCloseTo((16 + 18) * 0.05, 6);
+  });
+
+  it("senza costo dal programma usa peso × €/kg", () => {
+    const c = calcolaLavoro3d({ ...base, stampanteId: "bambu", materialeId: "pla", pesoGrammi: 200, oreStampa: 1 }, P);
+    expect(c.costoDaPeso).toBe(true);
+    expect(c.costoBase).toBeCloseTo(4, 6);
+  });
+
+  it("listino filtrato per stampante", () => {
+    expect(materialiPer("grande", P).every((m) => m.nome.includes("pellet"))).toBe(true);
+    expect(materialiPer("bambu", P).some((m) => m.id === "pla")).toBe(true);
+  });
+
+  it("parametri della prima versione: si aggiornano solo i valori mai toccati", () => {
+    const p = idrataParametri3d({
+      stampanti: [
+        { id: "bambu", nome: "Bambu", tariffaOra: 3, minimo: 40, riservaPct: 0 },
+        { id: "grande", nome: "Grande", tariffaOra: 12, minimo: 100, riservaPct: 12 },
+      ],
+      scontoQta1Pct: 15, scontoQta2Pct: 30,
+    });
+    const bambu = p.stampanti.find((s) => s.id === "bambu")!;
+    expect(bambu.tariffaOra).toBe(4);
+    expect(bambu.minimo).toBe(40);
+    expect(bambu.riservaPct).toBe(5);
+    expect(p.stampanti.find((s) => s.id === "grande")!.minimo).toBe(120);
+    expect(p.scontoQta1Pct).toBe(10);
+    expect(p.materiali.length).toBeGreaterThan(0);
+    // una volta salvati come versione 2 non si toccano più
+    expect(idrataParametri3d({ ...p, scontoQta1Pct: 15 }).scontoQta1Pct).toBe(15);
   });
 
   it("parametri salvati incompleti prendono i valori di partenza", () => {

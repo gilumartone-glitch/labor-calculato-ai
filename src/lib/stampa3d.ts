@@ -1,8 +1,9 @@
 /**
  * Prezzi della stampa 3D (Progettazione › Stampa 3D).
  *
- * Prezzo = materiali × moltiplicatore + ore macchina a tariffa decrescente
- *        + riserva rischio (solo stampanti che la prevedono)
+ * Prezzo = materiali × moltiplicatore del materiale
+ *        + ore macchina a tariffa decrescente (tariffa della stampante + maggiorazione del materiale)
+ *        + riserva rischio (della stampante + extra del materiale)
  *        − sconto quantità (sulla sola stampa)
  *        + finitura a pezzo + preparazione file una volta per lavoro,
  *        mai sotto il minimo d'ordine della stampante.
@@ -22,6 +23,22 @@ export type Stampante3d = {
   riservaPct: number;
 };
 
+/** Listino materiali: ogni materiale vale per una o più stampanti. */
+export type Materiale3d = {
+  id: string;
+  nome: string;
+  /** id delle stampanti su cui si usa */
+  stampanti: string[];
+  /** € al kg: serve solo se manca il costo dato dal programma (costo = peso × €/kg) */
+  euroKg: number;
+  /** moltiplicatore del costo materiale (scarti, prove, spurghi, essiccazione) */
+  moltiplicatore: number;
+  /** % in più sulla tariffa oraria: materiali più lenti o delicati da stampare */
+  maggiorazioneOraPct: number;
+  /** % di rischio in più, sommata alla riserva della stampante */
+  rischioExtraPct: number;
+};
+
 /** Prezzo di un concorrente rilevato a mano (preventivo online, richiesta, listino). */
 export type PrezzoRilevato = {
   id: string;
@@ -37,12 +54,15 @@ export type PrezzoRilevato = {
 };
 
 export type Parametri3d = {
+  /** 2 = valori rivisti il 10/12/2026 con listino materiali */
+  versione: number;
   stampanti: Stampante3d[];
+  materiali: Materiale3d[];
   /** prezzi della concorrenza: base del confronto fatto dall'AI */
   rilevati: PrezzoRilevato[];
   /** €/ora di manodopera (preparazione file e finitura) */
   manodoperaOra: number;
-  /** moltiplicatore dei costi dati dal programma (scarti, prove, spurghi) */
+  /** moltiplicatore per i materiali non in listino ("Altro") */
   moltiplicatoreMateriali: number;
   /** soglie in ore e sconti sulla tariffa oraria */
   soglia1Ore: number;
@@ -56,11 +76,27 @@ export type Parametri3d = {
   scontoQta2Pct: number;
 };
 
+const B = ["bambu"];
+const G = ["grande"];
+/** Listino di partenza: €/kg indicativi, da sostituire con i prezzi d'acquisto veri. */
+export const MATERIALI_3D_DEFAULT: Materiale3d[] = [
+  { id: "pla", nome: "PLA", stampanti: B, euroKg: 20, moltiplicatore: 1.5, maggiorazioneOraPct: 0, rischioExtraPct: 0 },
+  { id: "petg", nome: "PETG", stampanti: B, euroKg: 22, moltiplicatore: 1.5, maggiorazioneOraPct: 10, rischioExtraPct: 3 },
+  { id: "abs-asa", nome: "ABS / ASA", stampanti: B, euroKg: 25, moltiplicatore: 1.6, maggiorazioneOraPct: 20, rischioExtraPct: 5 },
+  { id: "tpu", nome: "TPU (flessibile)", stampanti: B, euroKg: 35, moltiplicatore: 1.6, maggiorazioneOraPct: 30, rischioExtraPct: 5 },
+  { id: "cf", nome: "PLA/PETG caricato carbonio", stampanti: B, euroKg: 45, moltiplicatore: 1.6, maggiorazioneOraPct: 15, rischioExtraPct: 5 },
+  { id: "pla-pellet", nome: "PLA pellet", stampanti: G, euroKg: 6, moltiplicatore: 1.4, maggiorazioneOraPct: 0, rischioExtraPct: 0 },
+  { id: "petg-pellet", nome: "PETG pellet", stampanti: G, euroKg: 6, moltiplicatore: 1.4, maggiorazioneOraPct: 10, rischioExtraPct: 3 },
+  { id: "abs-pellet", nome: "ABS / ASA pellet", stampanti: G, euroKg: 5, moltiplicatore: 1.5, maggiorazioneOraPct: 20, rischioExtraPct: 5 },
+];
+
 export const PARAMETRI_3D_DEFAULT: Parametri3d = {
+  versione: 2,
   stampanti: [
-    { id: "bambu", nome: "Bambu Lab 30×30×30", tariffaOra: 3, minimo: 30, riservaPct: 0 },
-    { id: "grande", nome: "Grande formato 100×100×100", tariffaOra: 12, minimo: 100, riservaPct: 12 },
+    { id: "bambu", nome: "Bambu Lab 30×30×30", tariffaOra: 4, minimo: 25, riservaPct: 5 },
+    { id: "grande", nome: "Grande formato 100×100×100", tariffaOra: 12, minimo: 120, riservaPct: 15 },
   ],
+  materiali: MATERIALI_3D_DEFAULT,
   rilevati: [],
   manodoperaOra: 35,
   moltiplicatoreMateriali: 1.5,
@@ -69,10 +105,18 @@ export const PARAMETRI_3D_DEFAULT: Parametri3d = {
   soglia2Ore: 50,
   sconto2Pct: 35,
   qta1: 10,
-  scontoQta1Pct: 15,
+  scontoQta1Pct: 10,
   qta2: 50,
-  scontoQta2Pct: 30,
+  scontoQta2Pct: 25,
 };
+
+/** Valori della prima versione: dove sono rimasti tali, passano a quelli rivisti. */
+const V1 = {
+  bambu: { tariffaOra: 3, minimo: 30, riservaPct: 0 },
+  grande: { tariffaOra: 12, minimo: 100, riservaPct: 12 },
+  scontoQta1Pct: 15,
+  scontoQta2Pct: 30,
+} as const;
 
 const n = (v: unknown, fallback = 0): number => {
   const x = typeof v === "string" ? Number(v.replace(",", ".")) : Number(v);
@@ -83,7 +127,8 @@ const n = (v: unknown, fallback = 0): number => {
 export const idrataParametri3d = (raw: unknown): Parametri3d => {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<Parametri3d>;
   const d = PARAMETRI_3D_DEFAULT;
-  const stampanti = Array.isArray(r.stampanti) && r.stampanti.length > 0
+  const daV1 = n(r.versione) < 2;
+  let stampanti = Array.isArray(r.stampanti) && r.stampanti.length > 0
     ? r.stampanti
         .filter((s) => s && typeof s === "object" && s.id)
         .map((s) => ({
@@ -94,7 +139,38 @@ export const idrataParametri3d = (raw: unknown): Parametri3d => {
           riservaPct: n(s.riservaPct),
         }))
     : d.stampanti;
+  if (daV1) {
+    // aggiorna solo i valori mai toccati: una modifica fatta a mano resta
+    stampanti = stampanti.map((s) => {
+      const vecchi = (V1 as Record<string, { tariffaOra: number; minimo: number; riservaPct: number }>)[s.id];
+      const nuovi = d.stampanti.find((x) => x.id === s.id);
+      if (!vecchi || !nuovi) return s;
+      return {
+        ...s,
+        tariffaOra: s.tariffaOra === vecchi.tariffaOra ? nuovi.tariffaOra : s.tariffaOra,
+        minimo: s.minimo === vecchi.minimo ? nuovi.minimo : s.minimo,
+        riservaPct: s.riservaPct === vecchi.riservaPct ? nuovi.riservaPct : s.riservaPct,
+      };
+    });
+  }
   const k = <K extends keyof Parametri3d>(key: K) => n(r[key], d[key] as number);
+  const kV1 = (key: "scontoQta1Pct" | "scontoQta2Pct") => {
+    const v = k(key);
+    return daV1 && v === V1[key] ? (d[key] as number) : v;
+  };
+  const materiali = Array.isArray(r.materiali)
+    ? r.materiali
+        .filter((m) => m && typeof m === "object" && m.id)
+        .map((m) => ({
+          id: String(m.id),
+          nome: String(m.nome ?? "Materiale"),
+          stampanti: Array.isArray(m.stampanti) ? m.stampanti.map(String) : [],
+          euroKg: n(m.euroKg),
+          moltiplicatore: n(m.moltiplicatore, 1.5) || 1,
+          maggiorazioneOraPct: n(m.maggiorazioneOraPct),
+          rischioExtraPct: n(m.rischioExtraPct),
+        }))
+    : d.materiali;
   const rilevati = Array.isArray(r.rilevati)
     ? r.rilevati
         .filter((x) => x && typeof x === "object" && x.id)
@@ -111,7 +187,9 @@ export const idrataParametri3d = (raw: unknown): Parametri3d => {
         }))
     : [];
   return {
+    versione: 2,
     stampanti: stampanti.length > 0 ? stampanti : d.stampanti,
+    materiali,
     rilevati,
     manodoperaOra: k("manodoperaOra"),
     moltiplicatoreMateriali: k("moltiplicatoreMateriali"),
@@ -120,9 +198,9 @@ export const idrataParametri3d = (raw: unknown): Parametri3d => {
     soglia2Ore: k("soglia2Ore"),
     sconto2Pct: k("sconto2Pct"),
     qta1: k("qta1"),
-    scontoQta1Pct: k("scontoQta1Pct"),
+    scontoQta1Pct: kV1("scontoQta1Pct"),
     qta2: k("qta2"),
-    scontoQta2Pct: k("scontoQta2Pct"),
+    scontoQta2Pct: kV1("scontoQta2Pct"),
   };
 };
 
@@ -130,6 +208,10 @@ export type Lavoro3d = {
   id: string;
   descrizione: string;
   stampanteId: string;
+  /** id del materiale in listino; vuoto = "Altro" (moltiplicatore generale, nessuna maggiorazione) */
+  materialeId?: string;
+  /** grammi a pezzo, dal programma: servono se manca il costo */
+  pesoGrammi?: number;
   /** materiale + corrente + usurabili a pezzo, come li dà il programma */
   costoProgramma: number;
   /** ore di stampa a pezzo */
@@ -143,6 +225,13 @@ export type Lavoro3d = {
 
 export type Calcolo3d = {
   stampante: Stampante3d | null;
+  materiale: Materiale3d | null;
+  /** costo materiale a pezzo usato nel calcolo: dal programma, o peso × €/kg */
+  costoBase: number;
+  costoDaPeso: boolean;
+  moltiplicatore: number;
+  tariffaOra: number;
+  riservaPct: number;
   materiali: number;
   oreMacchina: number;
   riserva: number;
@@ -159,6 +248,10 @@ export type Calcolo3d = {
   /** costo vivo (programma + manodopera) per confronto col prezzo */
   costoVivo: number;
 };
+
+/** Materiali del listino utilizzabili su una stampante. */
+export const materialiPer = (stampanteId: string, p: Parametri3d): Materiale3d[] =>
+  p.materiali.filter((m) => m.stampanti.length === 0 || m.stampanti.includes(stampanteId));
 
 /** Costo delle ore macchina con tariffa decrescente per fasce. */
 export const costoOreMacchina = (ore: number, tariffa: number, p: Parametri3d): number => {
@@ -186,11 +279,18 @@ const cent = (v: number) => Math.round(v * 100) / 100;
 
 export const calcolaLavoro3d = (l: Lavoro3d, p: Parametri3d): Calcolo3d => {
   const stampante = p.stampanti.find((s) => s.id === l.stampanteId) ?? null;
+  const materiale = l.materialeId ? p.materiali.find((m) => m.id === l.materialeId) ?? null : null;
   const qta = Math.max(1, Math.floor(n(l.quantita, 1)));
-  const tariffa = stampante?.tariffaOra ?? 0;
-  const materiali = Math.max(0, n(l.costoProgramma)) * p.moltiplicatoreMateriali;
+  const tariffa = (stampante?.tariffaOra ?? 0) * (1 + (materiale?.maggiorazioneOraPct ?? 0) / 100);
+  const dalProgramma = Math.max(0, n(l.costoProgramma));
+  const daPeso = Math.max(0, n(l.pesoGrammi)) / 1000 * (materiale?.euroKg ?? 0);
+  const costoDaPeso = dalProgramma <= 0 && daPeso > 0;
+  const costoBase = costoDaPeso ? daPeso : dalProgramma;
+  const moltiplicatore = materiale ? materiale.moltiplicatore : p.moltiplicatoreMateriali;
+  const materiali = costoBase * moltiplicatore;
   const oreMacchina = costoOreMacchina(n(l.oreStampa), tariffa, p);
-  const riserva = (materiali + oreMacchina) * ((stampante?.riservaPct ?? 0) / 100);
+  const riservaPct = (stampante?.riservaPct ?? 0) + (materiale?.rischioExtraPct ?? 0);
+  const riserva = (materiali + oreMacchina) * (riservaPct / 100);
   const scontoQtaPct = scontoQuantitaPct(qta, p);
   const stampaPezzo = (materiali + oreMacchina + riserva) * (1 - scontoQtaPct / 100);
   const finituraPezzo = Math.max(0, n(l.oreFinitura)) * p.manodoperaOra;
@@ -200,9 +300,9 @@ export const calcolaLavoro3d = (l: Lavoro3d, p: Parametri3d): Calcolo3d => {
   const alMinimo = totaleCalcolato < minimo;
   const prezzoPezzo = cent(Math.max(totaleCalcolato, minimo) / qta);
   const prezzo = cent(prezzoPezzo * qta);
-  const costoVivo = Math.max(0, n(l.costoProgramma)) * qta + finituraPezzo * qta + preparazione;
+  const costoVivo = costoBase * qta + finituraPezzo * qta + preparazione;
   return {
-    stampante, materiali, oreMacchina, riserva, scontoQtaPct, stampaPezzo,
+    stampante, materiale, costoBase, costoDaPeso, moltiplicatore, tariffaOra: tariffa, riservaPct, materiali, oreMacchina, riserva, scontoQtaPct, stampaPezzo,
     finituraPezzo, preparazione, totaleCalcolato, minimo, alMinimo, prezzo, prezzoPezzo, costoVivo,
   };
 };

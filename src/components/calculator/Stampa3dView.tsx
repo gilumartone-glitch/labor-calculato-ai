@@ -6,11 +6,13 @@ import { eur, num, uid } from "@/lib/format";
 import {
   PARAMETRI_3D_DEFAULT,
   Lavoro3d,
+  Materiale3d,
   Parametri3d,
   PrezzoRilevato,
   Stampante3d,
   calcolaLavoro3d,
   idrataParametri3d,
+  materialiPer,
 } from "@/lib/stampa3d";
 
 /** Chiave del carrello nel draft di progetto (officina:state.salesCarts.stampa3d).
@@ -42,6 +44,8 @@ type Riga = {
   id: string;
   descrizione: string;
   stampanteId: string;
+  /** id nel listino materiali; "" = Altro (nome libero in `materiale`). Assente nelle righe vecchie. */
+  materialeId?: string;
   materiale: string;
   dimensioni: string;
   pesoGrammi: string;
@@ -62,7 +66,8 @@ const rigaVuota = (stampanteId: string): Riga => ({
   id: uid(),
   descrizione: "",
   stampanteId,
-  materiale: "PLA",
+  materialeId: stampanteId === "grande" ? "pla-pellet" : "pla",
+  materiale: stampanteId === "grande" ? "PLA pellet" : "PLA",
   dimensioni: "",
   pesoGrammi: "",
   esito: null,
@@ -73,10 +78,24 @@ const rigaVuota = (stampanteId: string): Riga => ({
   oreFinitura: "0",
 });
 
-const comeLavoro = (r: Riga): Lavoro3d => ({
+/** id del materiale della riga; le righe vecchie (solo nome) si riconoscono dal nome. */
+const idMateriale = (r: Riga, p: Parametri3d): string => {
+  if (typeof r.materialeId === "string") return r.materialeId;
+  const nome = (r.materiale || "").trim().toLowerCase();
+  return materialiPer(r.stampanteId, p).find((m) => m.nome.toLowerCase() === nome)?.id ?? "";
+};
+
+const nomeMateriale = (r: Riga, p: Parametri3d): string => {
+  const id = idMateriale(r, p);
+  return (id && p.materiali.find((m) => m.id === id)?.nome) || r.materiale.trim();
+};
+
+const comeLavoro = (r: Riga, p: Parametri3d): Lavoro3d => ({
   id: r.id,
   descrizione: r.descrizione,
   stampanteId: r.stampanteId,
+  materialeId: idMateriale(r, p),
+  pesoGrammi: num0(r.pesoGrammi),
   costoProgramma: num0(r.costoProgramma),
   oreStampa: num0(r.oreStampa),
   quantita: Math.max(1, Math.floor(num0(r.quantita) || 1)),
@@ -104,11 +123,11 @@ const scriviCarrello = (righe: Riga[], p: Parametri3d) => {
     const cart = righe
       .filter((r) => num0(r.oreStampa) > 0 || num0(r.costoProgramma) > 0)
       .map((r) => {
-        const l = comeLavoro(r);
+        const l = comeLavoro(r, p);
         const c = calcolaLavoro3d(l, p);
         const nome = r.descrizione.trim() ? `Stampa 3D · ${r.descrizione.trim()}` : "Stampa 3D";
         // Va sul preventivo del cliente: niente ore né stampante, solo cosa riceve.
-        const dettagli = l.oreFinitura > 0 ? "finitura inclusa" : "senza finitura";
+        const dettagli = [nomeMateriale(r, p), l.oreFinitura > 0 ? "finitura inclusa" : "senza finitura"].filter(Boolean).join(" · ");
         return {
           id: r.id,
           materialId: "",
@@ -208,7 +227,7 @@ export function Stampa3dView() {
   const [erroreConfronto, setErroreConfronto] = useState<Record<string, string>>({});
 
   const confronta = async (r: Riga) => {
-    const c = calcolaLavoro3d(comeLavoro(r), parametri);
+    const c = calcolaLavoro3d(comeLavoro(r, parametri), parametri);
     setInConfronto((m) => ({ ...m, [r.id]: true }));
     setErroreConfronto((m) => ({ ...m, [r.id]: "" }));
     try {
@@ -216,7 +235,7 @@ export function Stampa3dView() {
         body: {
           descrizione: r.descrizione,
           stampante: c.stampante?.nome ?? "",
-          materiale: r.materiale,
+          materiale: nomeMateriale(r, parametri),
           dimensioni: r.dimensioni,
           pesoGrammi: num0(r.pesoGrammi),
           oreStampa: num0(r.oreStampa),
@@ -246,7 +265,19 @@ export function Stampa3dView() {
   const setRilevato = (id: string, patch: Partial<PrezzoRilevato>) =>
     setP({ rilevati: parametri.rilevati.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
 
-  const calcoli = righe.map((r) => calcolaLavoro3d(comeLavoro(r), parametri));
+  const calcoli = righe.map((r) => calcolaLavoro3d(comeLavoro(r, parametri), parametri));
+
+  /** Cambio stampante: se il materiale non c'è su quella stampante si passa al primo del suo listino. */
+  const cambiaStampante = (r: Riga, stampanteId: string) => {
+    const disponibili = materialiPer(stampanteId, parametri);
+    const attuale = idMateriale(r, parametri);
+    if (attuale === "" || disponibili.some((m) => m.id === attuale)) { upd(r.id, { stampanteId }); return; }
+    const primo = disponibili[0];
+    upd(r.id, { stampanteId, materialeId: primo?.id ?? "", materiale: primo?.nome ?? r.materiale });
+  };
+
+  const setMateriale = (id: string, patch: Partial<Materiale3d>) =>
+    setP({ materiali: parametri.materiali.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
   const totale = calcoli.reduce((s, c, i) =>
     s + (num0(righe[i].oreStampa) > 0 || num0(righe[i].costoProgramma) > 0 ? c.prezzo : 0), 0);
 
@@ -280,7 +311,7 @@ export function Stampa3dView() {
               </label>
               <label className="flex flex-col gap-1 min-w-[220px]">
                 <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Stampante</span>
-                <select className={inputCls} value={r.stampanteId} onChange={(e) => upd(r.id, { stampanteId: e.target.value })}>
+                <select className={inputCls} value={r.stampanteId} onChange={(e) => cambiaStampante(r, e.target.value)}>
                   {parametri.stampanti.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}
                 </select>
               </label>
@@ -293,14 +324,24 @@ export function Stampa3dView() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <label className="flex flex-col gap-1">
                 <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Materiale</span>
-                <input className={inputCls} value={r.materiale} placeholder="PLA, PETG, ABS, pellet…" onChange={(e) => upd(r.id, { materiale: e.target.value })} />
+                <select className={inputCls} value={idMateriale(r, parametri)}
+                  onChange={(e) => {
+                    const m = parametri.materiali.find((x) => x.id === e.target.value);
+                    upd(r.id, { materialeId: e.target.value, materiale: m?.nome ?? "" });
+                  }}>
+                  {materialiPer(r.stampanteId, parametri).map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                  <option value="">Altro…</option>
+                </select>
+                {idMateriale(r, parametri) === "" && (
+                  <input className={inputCls} value={r.materiale} placeholder="nome del materiale" onChange={(e) => upd(r.id, { materiale: e.target.value })} />
+                )}
               </label>
               <label className="flex flex-col gap-1">
                 <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Dimensioni (cm)</span>
                 <input className={inputCls} value={r.dimensioni} placeholder="es. 20 × 15 × 10" onChange={(e) => upd(r.id, { dimensioni: e.target.value })} />
               </label>
               <Campo label="Peso a pezzo (dal programma)" suffix="g" value={r.pesoGrammi} onChange={(v) => upd(r.id, { pesoGrammi: v })} />
-              <Campo label="Costi dal programma a pezzo" suffix="€" value={r.costoProgramma} onChange={(v) => upd(r.id, { costoProgramma: v })} />
+              <Campo label="Costi dal programma (vuoto: peso × €/kg)" suffix="€" value={r.costoProgramma} onChange={(v) => upd(r.id, { costoProgramma: v })} />
               <Campo label="Ore di stampa a pezzo" suffix="h" value={r.oreStampa} onChange={(v) => upd(r.id, { oreStampa: v })} />
               <Campo label="Quantità" suffix="pz" value={r.quantita} onChange={(v) => upd(r.id, { quantita: v })} />
               <Campo label="Preparazione file (una volta)" suffix="h" value={r.orePreparazione} onChange={(v) => upd(r.id, { orePreparazione: v })} />
@@ -310,9 +351,9 @@ export function Stampa3dView() {
             <div className="grid md:grid-cols-[1fr_260px] gap-4 items-start">
               <table className="w-full text-sm">
                 <tbody className="[&_td]:py-1 [&_td:last-child]:text-right [&_td:last-child]:font-mono">
-                  <tr><td>Materiali con scarti (×{num(parametri.moltiplicatoreMateriali, 2)})</td><td>{eur(c.materiali)}</td></tr>
-                  <tr><td>Ore macchina, scala decrescente ({eur(c.stampante?.tariffaOra ?? 0)}/h piena)</td><td>{eur(c.oreMacchina)}</td></tr>
-                  {c.riserva > 0 && <tr><td>Riserva rischio ({num(c.stampante?.riservaPct ?? 0, 0)}%)</td><td>{eur(c.riserva)}</td></tr>}
+                  <tr><td>Materiali con scarti ({c.costoDaPeso ? `${num(num0(r.pesoGrammi), 0)} g × ${eur(c.materiale?.euroKg ?? 0)}/kg` : "dal programma"}, ×{num(c.moltiplicatore, 2)})</td><td>{eur(c.materiali)}</td></tr>
+                  <tr><td>Ore macchina, scala decrescente ({eur(c.tariffaOra)}/h piena{(c.materiale?.maggiorazioneOraPct ?? 0) > 0 ? `, +${num(c.materiale!.maggiorazioneOraPct, 0)}% per ${c.materiale!.nome}` : ""})</td><td>{eur(c.oreMacchina)}</td></tr>
+                  {c.riserva > 0 && <tr><td>Riserva rischio ({num(c.riservaPct, 0)}%)</td><td>{eur(c.riserva)}</td></tr>}
                   {c.scontoQtaPct > 0 && <tr><td>Sconto quantità sulla stampa</td><td>−{num(c.scontoQtaPct, 0)}%</td></tr>}
                   <tr><td>Stampa a pezzo</td><td>{eur(c.stampaPezzo)}</td></tr>
                   {c.finituraPezzo > 0 && <tr><td>Finitura a pezzo</td><td>{eur(c.finituraPezzo)}</td></tr>}
@@ -418,7 +459,58 @@ export function Stampa3dView() {
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <CampoNumero label="Manodopera" suffix="€/h" value={parametri.manodoperaOra} onChange={(v) => setP({ manodoperaOra: v })} />
-              <CampoNumero label="Moltiplicatore materiali" suffix="×" value={parametri.moltiplicatoreMateriali} onChange={(v) => setP({ moltiplicatoreMateriali: v })} />
+              <CampoNumero label="Moltiplicatore per «Altro»" suffix="×" value={parametri.moltiplicatoreMateriali} onChange={(v) => setP({ moltiplicatoreMateriali: v })} />
+            </div>
+
+            <div className="space-y-3">
+              <div className="text-[11px] uppercase tracking-widest font-semibold">Listino materiali</div>
+              <p className="text-xs text-muted-foreground">
+                Per ogni materiale: su quali stampanti si usa, il prezzo al kg (serve solo se nel pezzo non metti il costo dato dal programma),
+                il moltiplicatore per scarti e prove, quanto in più costa l'ora macchina (materiali lenti o delicati) e il rischio in più di stampe fallite.
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm min-w-[820px]">
+                  <thead className="text-[10px] uppercase tracking-wider text-muted-foreground text-left">
+                    <tr><th>Materiale</th><th>Stampanti</th><th>€/kg</th><th>Moltiplicatore</th><th>+% ora</th><th>+% rischio</th><th></th></tr>
+                  </thead>
+                  <tbody className="[&_td]:pr-2 [&_td]:py-1 align-middle">
+                    {parametri.materiali.map((m) => (
+                      <tr key={m.id}>
+                        <td><input className={inputCls} value={m.nome} onChange={(e) => setMateriale(m.id, { nome: e.target.value })} /></td>
+                        <td>
+                          <div className="flex flex-wrap gap-x-3 gap-y-1">
+                            {parametri.stampanti.map((st) => (
+                              <label key={st.id} className="inline-flex items-center gap-1 text-xs whitespace-nowrap">
+                                <input type="checkbox" checked={m.stampanti.includes(st.id)}
+                                  onChange={(e) => setMateriale(m.id, { stampanti: e.target.checked ? [...m.stampanti, st.id] : m.stampanti.filter((x) => x !== st.id) })} />
+                                {st.nome.split(" ")[0]}
+                              </label>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="w-24"><input className={inputCls} inputMode="decimal" defaultValue={String(m.euroKg).replace(".", ",")} onChange={(e) => setMateriale(m.id, { euroKg: num0(e.target.value) })} /></td>
+                        <td className="w-24"><input className={inputCls} inputMode="decimal" defaultValue={String(m.moltiplicatore).replace(".", ",")} onChange={(e) => setMateriale(m.id, { moltiplicatore: num0(e.target.value) || 1 })} /></td>
+                        <td className="w-20"><input className={inputCls} inputMode="decimal" defaultValue={String(m.maggiorazioneOraPct)} onChange={(e) => setMateriale(m.id, { maggiorazioneOraPct: num0(e.target.value) })} /></td>
+                        <td className="w-20"><input className={inputCls} inputMode="decimal" defaultValue={String(m.rischioExtraPct)} onChange={(e) => setMateriale(m.id, { rischioExtraPct: num0(e.target.value) })} /></td>
+                        <td>
+                          <button type="button" title="Togli materiale" onClick={() => setP({ materiali: parametri.materiali.filter((x) => x.id !== m.id) })}
+                            className="h-9 px-2 border-2 border-ink/30 rounded-sm text-ink/60 hover:bg-destructive hover:text-destructive-foreground">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button type="button"
+                onClick={() => setP({ materiali: [...parametri.materiali, {
+                  id: uid(), nome: "Nuovo materiale", stampanti: parametri.stampanti.map((x) => x.id),
+                  euroKg: 0, moltiplicatore: 1.5, maggiorazioneOraPct: 0, rischioExtraPct: 0,
+                }] })}
+                className="inline-flex items-center gap-2 px-3 py-1.5 border-2 border-ink/40 rounded-sm text-[11px] uppercase tracking-wider font-semibold">
+                <Plus className="w-3.5 h-3.5" /> Aggiungi materiale
+              </button>
             </div>
 
             <div>

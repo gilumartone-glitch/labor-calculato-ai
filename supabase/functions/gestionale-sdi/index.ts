@@ -3,7 +3,7 @@
 // Azioni: stato, credenziali e ambiente (amministratore), prova, invia, aggiorna, ricevute_elenco, ricevute_file.
 // Più il controllo automatico delle ricevute, chiamato ogni ora dal database con una parola d'ordine.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import { codiceAccessoAruba } from "./accesso-esito.ts";
+import { avvisiCredenzialiAruba, codiceAccessoAruba } from "./accesso-esito.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -102,7 +102,9 @@ async function accesso(admin: Db, ambiente: Ambiente, chi: string | null, forza 
       const motivo = codice === "invalid_grant"
         ? "Aruba non accetta l'accesso con i dati salvati. Il codice non distingue fra dati non riconosciuti e condizioni dell'utenza."
         : "La risposta non conferma che nome utente o password siano errati.";
-      throw new Errore(`Aruba ha rifiutato l'accesso nell'ambiente ${nomeAmbiente} (HTTP ${r.status}, ${codice}). ${motivo}`, 400, "aruba_accesso_rifiutato");
+      const avvisi = codice === "invalid_grant" ? avvisiCredenzialiAruba(utente, password) : [];
+      const nota = avvisi.length ? ` Controllo dei dati salvati: ${avvisi.join("; ")}. Reinseriscili digitandoli a mano.` : "";
+      throw new Errore(`Aruba ha rifiutato l'accesso nell'ambiente ${nomeAmbiente} (HTTP ${r.status}, ${codice}). ${motivo}${nota}`, 400, "aruba_accesso_rifiutato");
     }
     throw new Errore(`Accesso ad Aruba non riuscito (errore ${r.status}).`);
   }

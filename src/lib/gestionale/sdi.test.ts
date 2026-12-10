@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invioCorrente, provaSdi, siPuoInviare, type InvioSdi } from "./sdi";
-import { codiceAccessoAruba } from "../../../supabase/functions/gestionale-sdi/accesso-esito";
+import { avvisiCredenzialiAruba, codiceAccessoAruba } from "../../../supabase/functions/gestionale-sdi/accesso-esito";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
@@ -46,5 +46,14 @@ describe("invio allo SDI", () => {
     expect(invioCorrente(tutti, "produzione")?.id).toBe("b");
     expect(invioCorrente(tutti, "prova")?.id).toBe("c");
     expect(invioCorrente([], "prova")).toBeNull();
+  });
+});
+
+describe("avvisiCredenzialiAruba", () => {
+  it("segnala spazi, caratteri invisibili e minuscole senza riportare i valori", () => {
+    expect(avvisiCredenzialiAruba("ARUBA123", "Segreta1")).toEqual([]);
+    const avvisi = avvisiCredenzialiAruba("aruba\u200B123", " Segreta1");
+    expect(avvisi).toHaveLength(3);
+    expect(avvisi.join(" ")).not.toContain("Segreta1");
   });
 });

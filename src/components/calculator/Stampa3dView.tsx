@@ -225,8 +225,12 @@ export function Stampa3dView() {
         },
       });
       if (error) {
-        let msg = "Confronto non riuscito.";
-        try { const b = await (error as any).context?.json?.(); if (b?.error) msg = b.error; } catch { /* messaggio generico */ }
+        const ctx = (error as any).context;
+        const stato = typeof ctx?.status === "number" ? ctx.status : null;
+        let msg = stato === 404
+          ? "La funzione AI del confronto non è ancora pubblicata su Lovable (404)."
+          : `Confronto non riuscito${stato ? ` (errore ${stato})` : ""}: ${(error as any).message ?? "nessuna risposta dal server"}.`;
+        try { const b = await ctx?.clone?.().json?.(); if (b?.error) msg = b.error; } catch { /* resta il messaggio sopra */ }
         throw new Error(msg);
       }
       if ((data as any)?.error) throw new Error((data as any).error);

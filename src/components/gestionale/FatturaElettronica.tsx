@@ -13,6 +13,7 @@ import {
   type DatiAzienda, type DatiFattura,
 } from "@/lib/gestionale/fattura-pa";
 import { percorsoDocumento, type PassoPercorso } from "@/lib/gestionale/documenti";
+import { InvioSdiRiquadro } from "./InvioSdi";
 
 const messaggio = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const errore = (e: unknown) => toast({ title: "Errore", description: messaggio(e), variant: "destructive" });
@@ -191,8 +192,12 @@ export const FatturaElettronicaDialog = ({ fattura, onClose }: { fattura: Fattur
                   </ul>
                 </div>
               )}
+              {!bozza && azienda && documentoId && (
+                <InvioSdiRiquadro riferimento={{ documento_id: documentoId }} bloccato={controllo.errori.length > 0}
+                  file={() => ({ nome: nomeFileFattura(azienda, dati), xml: creaFatturaXml(azienda, dati) })} />
+              )}
               <p className="text-xs text-muted-foreground">
-                Tracciato dell'Agenzia delle Entrate, specifiche tecniche {VERSIONE_SPECIFICHE}. Il file si scarica soltanto: l'invio allo SDI non è ancora collegato.
+                Tracciato dell'Agenzia delle Entrate, specifiche tecniche {VERSIONE_SPECIFICHE}.{bozza ? " Finché è una bozza il file è solo di prova: allo SDI si inviano i documenti confermati." : ""}
               </p>
             </div>
           )}

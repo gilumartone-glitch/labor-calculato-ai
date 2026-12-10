@@ -12,6 +12,7 @@ import {
   AZIENDA_VUOTA, controllaAutofattura, creaAutofatturaXml, nomeFileAutofattura, numeroAutofattura, TIPI_AUTOFATTURA, totaliAutofattura,
   type DatiAzienda, type RigaAutofattura, type TipoAutofattura,
 } from "@/lib/gestionale/fattura-pa";
+import { InvioSdiRiquadro } from "./InvioSdi";
 
 const errore = (e: unknown) => toast({ title: "Errore", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
 const oggi = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -65,7 +66,7 @@ export const AutofatturaDialog = ({ fattura, onClose }: { fattura: FatturaEstera
     try {
       const nuova = await creaAutofattura(fattura.documentoId, dati);
       setFatta(nuova);
-      toast({ title: `Autofattura n. ${numeroAutofattura(nuova)} creata`, description: "Scarica il file XML: va inviato allo SDI." });
+      toast({ title: `Autofattura n. ${numeroAutofattura(nuova)} creata`, description: "Ora si può inviare allo SDI da questa finestra." });
     } catch (e) { errore(e); } finally { setOccupato(false); }
   };
   const cambia = (i: number, pezzo: Partial<RigaAutofattura>) => setRighe((p) => p.map((r, n) => (n === i ? { ...r, ...pezzo } : r)));
@@ -83,6 +84,8 @@ export const AutofatturaDialog = ({ fattura, onClose }: { fattura: FatturaEstera
                 <p className="font-semibold">Autofattura n. {numeroAutofattura(fatta)} del {dataIt(fatta.data)} — {TIPI_AUTOFATTURA[fatta.tipo]}</p>
                 <p>Imponibile {eur(fatta.imponibile)} · IVA {eur(fatta.imposta)} · Totale {eur(fatta.totale)}</p>
                 <p className="text-muted-foreground">Già creata: non si modifica. Il file si può riscaricare quando serve.</p>
+                <InvioSdiRiquadro riferimento={{ autofattura_id: fatta.id }}
+                  file={() => { const d = datiDaSalvata(fatta); return { nome: nomeFileAutofattura(azienda, d), xml: creaAutofatturaXml(azienda, d) }; }} />
               </div>
             ) : (
               <>

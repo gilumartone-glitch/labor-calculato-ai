@@ -77,3 +77,9 @@
 
 ### Gestionale — autofatture per acquisti dall'estero
 - Dalla fattura confermata di un fornitore estero (nazione diversa da IT) si crea l'autofattura TD17/TD18/TD19: dati in `gest_autofatture` (solo inserimento, numero progressivo per anno dato da `gest_crea_autofattura`, una per fattura), file XML rigenerato da `creaAutofatturaXml` in `fattura-pa.ts` e validato sullo schema ufficiale. Nel file il cedente è il fornitore estero, il cessionario e trasmittente è l'azienda.
+
+### Gestionale — invio allo SDI
+- Le fatture, le note di credito e le autofatture partono per lo SDI tramite Openapi dalla funzione `gestionale-sdi` (azioni `stato`, `chiave`, `ambiente`, `azienda`, `registra_azienda`, `invia`, `aggiorna`). Il browser crea il file XML, la funzione lo inoltra: la chiave non esce mai dal server.
+- Due ambienti con chiavi separate in `gest_segreti` (`openapi_sdi_token_prova`, `openapi_sdi_token`); quello attivo è in `openapi_sdi_ambiente` e parte sempre da «prova». Chiavi, ambiente e registrazione dell'azienda sono riservati all'amministratore.
+- Ogni invio, anche fallito, resta in `gest_sdi_invii` (la scrive solo la funzione, non si cancella). In produzione lo stesso documento non si rinvia finché non risulta scartato o in errore.
+- Stati: NS → scartata; RC → consegnata; MC e AT → mancata consegna (fattura comunque emessa).

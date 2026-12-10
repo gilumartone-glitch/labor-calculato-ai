@@ -40,6 +40,7 @@ export const TABELLE_COPIA: { nome: string; ordine: string[]; facoltativa?: bool
   { nome: "gest_fatture_storiche", ordine: ["id"], facoltativa: true, pagina: 100 },
   { nome: "gest_registrazioni_storiche", ordine: ["id"], facoltativa: true, pagina: 500 },
   { nome: "gest_autofatture", ordine: ["anno", "numero"], facoltativa: true },
+  { nome: "gest_sdi_invii", ordine: ["inviata_il", "id"], facoltativa: true },
 ];
 
 export type Riga = Record<string, unknown>;
@@ -186,5 +187,5 @@ export const ETICHETTA_TABELLA: Record<string, string> = {
   gest_numeratori: "Numeratori", gest_documenti: "Documenti", gest_documenti_righe: "Righe dei documenti",
   gest_documenti_righe_pezze: "Pezze nelle righe", gest_movimenti: "Movimenti di magazzino", gest_scadenze: "Scadenze",
   gest_pagamenti: "Incassi e pagamenti", gest_prima_nota: "Prima nota", gest_storico: "Storico delle modifiche",
-  gest_email_inviate: "Email inviate", gest_caselle_email: "Caselle email", gest_fatture_storiche: "Archivio fatture", gest_registrazioni_storiche: "Prima nota di Mexal", gest_autofatture: "Autofatture",
+  gest_email_inviate: "Email inviate", gest_caselle_email: "Caselle email", gest_fatture_storiche: "Archivio fatture", gest_registrazioni_storiche: "Prima nota di Mexal", gest_autofatture: "Autofatture", gest_sdi_invii: "Invii allo SDI",
 };

@@ -36,6 +36,7 @@ import { ImpostazioniEmail } from "@/components/gestionale/ImpostazioniEmail";
 import { ArchivioFattureTab } from "@/components/gestionale/ArchivioFattureTab";
 import { ImportaArticoliMexal } from "@/components/gestionale/ImportaArticoliMexal";
 import { ImpostazioniAvvio, ImpostazioniIva, ImpostazioniServizi } from "@/components/gestionale/ImpostazioniGenerali";
+import { ImpostazioniSdi } from "@/components/gestionale/ImpostazioniSdi";
 import { CondizioniDialog } from "@/components/gestionale/ScadenzarioTab";
 import { giorniDallUltimaCopia } from "@/lib/gestionale/copia-sicurezza";
 import { elencoCondizioni, type CondizionePagamento } from "@/lib/gestionale/scadenzario";
@@ -574,7 +575,7 @@ const Gestionale = () => {
             </TabsContent>
             <TabsContent value="imp-iva"><ImpostazioniIva aliquote={aliquote} puoScrivere={puoScrivere} onChanged={caricaClientiFornitori} /></TabsContent>
             <TabsContent value="imp-avvio"><ImpostazioniAvvio /></TabsContent>
-            <TabsContent value="imp-servizi"><ImpostazioniServizi /></TabsContent>
+            <TabsContent value="imp-servizi"><div className="space-y-10"><ImpostazioniSdi /><ImpostazioniServizi /></div></TabsContent>
             <TabsContent value="imp-pagamenti" className="space-y-3 max-w-4xl">
               <p className="text-sm text-muted-foreground">Le condizioni che si scelgono sui documenti e sulle schede dei clienti: da qui nascono le rate dello scadenzario.</p>
               <div className="border-2 border-ink/20 rounded-sm bg-paper overflow-x-auto">

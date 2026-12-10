@@ -1,5 +1,5 @@
-// Invio delle fatture elettroniche allo SDI tramite l'intermediario (Openapi).
-// Tutto passa dalla funzione sul server "gestionale-sdi": la chiave non arriva mai al browser.
+// Invio delle fatture elettroniche allo SDI tramite l'intermediario (Aruba).
+// Tutto passa dalla funzione sul server "gestionale-sdi": nome utente e password non arrivano mai al browser.
 import { supabase } from "@/integrations/supabase/client";
 
 // deno-lint-ignore no-explicit-any
@@ -13,7 +13,6 @@ export type InvioSdi = {
   uuid_esterno: string | null; stato: StatoInvioSdi; messaggio: string | null; notifiche: NotificaSdi[]; inviata_il: string; aggiornata_il: string;
 };
 export type StatoSdi = { disponibile: boolean; ambiente: AmbienteSdi; chiave_prova: boolean; chiave_produzione: boolean; pronto: boolean; motivo?: string };
-export type AziendaSdi = { ambiente: AmbienteSdi; registrata: boolean; firma?: boolean; conservazione?: boolean; email?: string | null };
 export type Riferimento = { documento_id: string } | { autofattura_id: string };
 
 export const STATO_SDI: Record<StatoInvioSdi, { etichetta: string; spiegazione: string; tono: "attesa" | "bene" | "male" }> = {
@@ -53,12 +52,11 @@ export async function statoSdi(): Promise<StatoSdi> {
     return { disponibile: false, ambiente: "prova", chiave_prova: false, chiave_produzione: false, pronto: false, motivo: e instanceof Error ? e.message : String(e) };
   }
 }
-export const salvaChiaveSdi = (ambiente: AmbienteSdi, chiave: string) => chiama<{ salvata: boolean }>({ azione: "chiave", ambiente, chiave });
+export const salvaCredenzialiSdi = (ambiente: AmbienteSdi, utente: string, password: string) => chiama<{ salvate: boolean }>({ azione: "credenziali", ambiente, utente, password });
 export const scegliAmbienteSdi = (ambiente: AmbienteSdi) => chiama<{ ambiente: AmbienteSdi }>({ azione: "ambiente", ambiente });
-type Azienda = { partita_iva: string; denominazione: string; email: string };
-export const aziendaSdi = (a: Azienda) => chiama<AziendaSdi>({ azione: "azienda", partita_iva: a.partita_iva });
-export const registraAziendaSdi = (a: Azienda, opzioni: { firma: boolean; conservazione: boolean }) =>
-  chiama<AziendaSdi>({ azione: "registra_azienda", partita_iva: a.partita_iva, denominazione: a.denominazione, email: a.email, ...opzioni });
+export type UtenzaSdi = { ambiente: AmbienteSdi; partita_iva: string | null; descrizione: string | null; pec: string | null; scaduta: boolean; scadenza: string | null };
+/** Fa l'accesso ad Aruba con le credenziali salvate e legge i dati dell'utenza. */
+export const provaSdi = () => chiama<UtenzaSdi>({ azione: "prova" });
 
 export async function inviiDi(rif: Riferimento): Promise<InvioSdi[]> {
   let q = db.from("gest_sdi_invii").select("*").order("inviata_il", { ascending: false });
@@ -74,18 +72,40 @@ export async function aggiornaInvioSdi(invio_id: string): Promise<InvioSdi> {
   return (await chiama<{ invio: InvioSdi }>({ azione: "aggiorna", invio_id })).invio;
 }
 
-export type RicevuteSdi = { ambiente: AmbienteSdi; file: { nome: string; byte: Uint8Array }[]; falliti: number };
-/** Scarica dall'intermediario le fatture dei fornitori arrivate dallo SDI a partire da una data (tutte le pagine, con un tetto di sicurezza). */
-export async function scaricaRicevuteSdi(partita_iva: string, dal: string, avanzamento?: (scaricate: number) => void): Promise<RicevuteSdi> {
-  const visti = new Set<string>(); const file: RicevuteSdi["file"] = []; let falliti = 0; let ambiente: AmbienteSdi = "prova";
-  for (let pagina = 1; pagina <= 40; pagina++) {
-    const r = await chiama<{ ambiente: AmbienteSdi; trovate: number; file: { uuid: string; nome: string; xml: string }[]; falliti: string[] }>({ azione: "ricevute", partita_iva, dal, pagina });
-    ambiente = r.ambiente; falliti += r.falliti?.length ?? 0;
-    const nuovi = (r.file ?? []).filter((f) => !visti.has(f.uuid));
-    for (const f of nuovi) { visti.add(f.uuid); file.push({ nome: /\.xml$/i.test(f.nome) ? f.nome : `${f.nome}.xml`, byte: new TextEncoder().encode(f.xml) }); }
-    avanzamento?.(file.length);
-    // fine dell'elenco: pagina vuota, oppure l'intermediario ripete la stessa pagina
-    if (!r.trovate || (nuovi.length === 0 && (r.falliti?.length ?? 0) === 0)) break;
+export type VoceRicevuta = { nome: string; mittente: string; numero: string; data: string | null };
+export type RicevuteSdi = { ambiente: AmbienteSdi; trovate: number; giaInArchivio: number; file: { nome: string; byte: Uint8Array }[]; falliti: number; rimaste: number };
+/** Aruba limita le ricerche a 12 al minuto: i file si scaricano a gruppi, con una pausa tra un gruppo e l'altro. */
+export const GRUPPO_RICEVUTE = 8;
+export const TETTO_RICEVUTE = 40;
+const daBase64 = (t: string) => Uint8Array.from(atob(t.replace(/\s+/g, "")), (c) => c.charCodeAt(0));
+export const aGruppi = <T,>(voci: T[], n: number): T[][] => Array.from({ length: Math.ceil(voci.length / n) }, (_, i) => voci.slice(i * n, i * n + n));
+
+/** Scarica da Aruba le fatture dei fornitori arrivate dallo SDI da una certa data, saltando quelle già in archivio (riconosciute dal nome del file). */
+export async function scaricaRicevuteSdi(partita_iva: string, dal: string, avanzamento?: (testo: string) => void, pausaMs = 62_000): Promise<RicevuteSdi> {
+  const voci: VoceRicevuta[] = []; let ambiente: AmbienteSdi = "prova";
+  for (let pagina = 1; pagina <= 10; pagina++) {
+    const r = await chiama<{ ambiente: AmbienteSdi; ultima: boolean; voci: VoceRicevuta[] }>({ azione: "ricevute_elenco", partita_iva, dal, pagina });
+    ambiente = r.ambiente; voci.push(...(r.voci ?? []));
+    if (r.ultima || (r.voci ?? []).length === 0) break;
   }
-  return { ambiente, file, falliti };
+  const nomi = [...new Set(voci.map((v) => v.nome))];
+  const presenti = new Set<string>();
+  for (const gruppo of aGruppi(nomi, 100)) {
+    const { data, error } = await db.from("gest_fatture_storiche").select("nome_file").in("nome_file", gruppo);
+    if (error) throw new Error("L'archivio delle fatture non è ancora attivo sul server.");
+    for (const x of data ?? []) presenti.add(x.nome_file);
+  }
+  const mancanti = nomi.filter((n) => !presenti.has(n));
+  const daScaricare = mancanti.slice(0, TETTO_RICEVUTE);
+  const file: RicevuteSdi["file"] = []; let falliti = 0;
+  const gruppi = aGruppi(daScaricare, GRUPPO_RICEVUTE);
+  for (let i = 0; i < gruppi.length; i++) {
+    // l'elenco ha già consumato richieste: prima di ogni gruppo si aspetta che il minuto passi
+    avanzamento?.(`Scarico da Aruba… ${file.length} di ${daScaricare.length} (pausa di un minuto tra un gruppo e l'altro)`);
+    await new Promise((ok) => setTimeout(ok, i === 0 && nomi.length <= 100 ? 0 : pausaMs));
+    const r = await chiama<{ file: { nome: string; base64: string }[]; falliti: string[] }>({ azione: "ricevute_file", nomi: gruppi[i] });
+    for (const f of r.file ?? []) { try { file.push({ nome: f.nome, byte: daBase64(f.base64) }); } catch { falliti++; } }
+    falliti += r.falliti?.length ?? 0;
+  }
+  return { ambiente, trovate: nomi.length, giaInArchivio: presenti.size, file, falliti, rimaste: mancanti.length - daScaricare.length };
 }

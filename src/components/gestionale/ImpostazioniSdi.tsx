@@ -6,57 +6,39 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
 import { usePermissions } from "@/hooks/usePermissions";
-import { leggiAzienda } from "@/lib/gestionale/azienda";
-import type { DatiAzienda } from "@/lib/gestionale/fattura-pa";
-import { aziendaSdi, registraAziendaSdi, salvaChiaveSdi, scegliAmbienteSdi, statoSdi, type AmbienteSdi, type AziendaSdi, type StatoSdi } from "@/lib/gestionale/sdi";
+import { provaSdi, salvaCredenzialiSdi, scegliAmbienteSdi, statoSdi, type AmbienteSdi, type StatoSdi, type UtenzaSdi } from "@/lib/gestionale/sdi";
 
 const errore = (e: unknown) => toast({ title: "Errore", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
-const NOME: Record<AmbienteSdi, string> = { prova: "di prova", produzione: "vero" };
+const NOME: Record<AmbienteSdi, string> = { prova: "di prova (DEMO)", produzione: "vero" };
+const VUOTE = { utente: "", password: "" };
 
-/** Impostazioni › Servizi: collegamento allo SDI tramite Openapi (chiavi, ambiente, registrazione dell'azienda). */
+/** Impostazioni › Servizi: collegamento allo SDI tramite Aruba Fatturazione Elettronica (credenziali, ambiente, prova di accesso). */
 export const ImpostazioniSdi = () => {
   const { isAdmin } = usePermissions();
   const [stato, setStato] = useState<StatoSdi | null>(null);
-  const [azienda, setAzienda] = useState<DatiAzienda | null>(null);
-  const [presso, setPresso] = useState<AziendaSdi | null>(null);
-  const [chiavi, setChiavi] = useState<Record<AmbienteSdi, string>>({ prova: "", produzione: "" });
+  const [utenza, setUtenza] = useState<UtenzaSdi | null>(null);
+  const [campi, setCampi] = useState<Record<AmbienteSdi, typeof VUOTE>>({ prova: VUOTE, produzione: VUOTE });
   const [occupato, setOccupato] = useState(false);
   const [versoVero, setVersoVero] = useState(false);
-  const [conservazione, setConservazione] = useState(false);
-  const [firma, setFirma] = useState(false);
 
-  const carica = useCallback(async () => {
-    if (!isAdmin) return;
-    const [s, a] = await Promise.all([statoSdi(), leggiAzienda().catch(() => null)]);
-    setStato(s); setAzienda(a); setPresso(null);
-  }, [isAdmin]);
+  const carica = useCallback(async () => { if (isAdmin) { setStato(await statoSdi()); setUtenza(null); } }, [isAdmin]);
   useEffect(() => { void carica(); }, [carica]);
 
   const fai = async (azione: () => Promise<void>) => { setOccupato(true); try { await azione(); } catch (e) { errore(e); } finally { setOccupato(false); } };
-  const salvaChiave = (quale: AmbienteSdi) => fai(async () => {
-    await salvaChiaveSdi(quale, chiavi[quale].trim());
-    setChiavi((p) => ({ ...p, [quale]: "" })); await carica();
-    toast({ title: "Chiave salvata", description: "Ora usa «Prova il collegamento»." });
+  const salva = (q: AmbienteSdi) => fai(async () => {
+    await salvaCredenzialiSdi(q, campi[q].utente.trim(), campi[q].password);
+    setCampi((p) => ({ ...p, [q]: VUOTE })); await carica();
+    toast({ title: "Credenziali salvate", description: "Ora usa «Prova il collegamento»." });
   });
-  const cambiaAmbiente = (quale: AmbienteSdi) => fai(async () => { await scegliAmbienteSdi(quale); setVersoVero(false); await carica(); });
-  const prova = () => fai(async () => {
-    if (!azienda) throw new Error("Compila prima Impostazioni › Dati azienda.");
-    const r = await aziendaSdi(azienda); setPresso(r);
-    toast({ title: "Collegamento riuscito", description: r.registrata ? "L'azienda è già registrata presso Openapi." : "La chiave funziona. L'azienda è ancora da registrare." });
-  });
-  const registra = () => fai(async () => {
-    if (!azienda) throw new Error("Compila prima Impostazioni › Dati azienda.");
-    await registraAziendaSdi(azienda, { firma, conservazione });
-    setPresso(await aziendaSdi(azienda));
-    toast({ title: "Azienda registrata presso Openapi" });
-  });
+  const cambiaAmbiente = (q: AmbienteSdi) => fai(async () => { await scegliAmbienteSdi(q); setVersoVero(false); await carica(); });
+  const prova = () => fai(async () => { const u = await provaSdi(); setUtenza(u); toast({ title: "Collegamento riuscito", description: u.descrizione ?? undefined }); });
 
   return (
     <div className="space-y-4 max-w-3xl">
       <h2 className="font-display text-lg font-semibold">Fatture elettroniche: invio allo SDI</h2>
       <p className="text-sm text-muted-foreground">
-        Le fatture confermate partono per lo SDI tramite Openapi, intermediario accreditato. Ci sono due ambienti: quello di prova, dove si può inviare senza che nulla arrivi all'Agenzia delle Entrate,
-        e quello vero. Ognuno ha la sua chiave. Ogni invio vero è una chiamata a pagamento sul conto Openapi.
+        Le fatture confermate partono per lo SDI tramite Aruba Fatturazione Elettronica, che le firma e le conserva a norma. Ci sono due ambienti: quello di prova (DEMO), dove nulla arriva all'Agenzia delle Entrate,
+        e quello vero. Ognuno ha le sue credenziali. Nel file inviato il trasmittente diventa Aruba, come richiede il loro servizio.
       </p>
       {!isAdmin ? <p className="text-sm text-muted-foreground">Questa impostazione la vede e la cambia solo l'amministratore.</p>
         : !stato ? <div className="grid place-items-center py-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
@@ -74,37 +56,34 @@ export const ImpostazioniSdi = () => {
                 : <Button size="sm" variant="outline" disabled={occupato} onClick={() => cambiaAmbiente("prova")}>Torna all'ambiente di prova</Button>}
             </div>
             {(["prova", "produzione"] as AmbienteSdi[]).map((q) => {
-              const salvata = q === "prova" ? stato.chiave_prova : stato.chiave_produzione;
+              const salvate = q === "prova" ? stato.chiave_prova : stato.chiave_produzione;
               return (
-                <div key={q} className="flex flex-wrap items-end gap-2">
-                  <div className="grow max-w-xl">
-                    <Label>Chiave (token) Openapi per lo SDI, ambiente {NOME[q]} {salvata ? "— salvata, qui la sostituisci" : "— mancante"}</Label>
-                    <Input type="password" autoComplete="new-password" value={chiavi[q]} onChange={(e) => setChiavi((p) => ({ ...p, [q]: e.target.value }))} />
+                <div key={q} className="border-2 border-ink/20 rounded-sm p-3 space-y-2">
+                  <p className="text-sm font-semibold">Credenziali Aruba, ambiente {NOME[q]} {salvate ? <span className="font-normal text-emerald-800">— salvate, qui le sostituisci</span> : <span className="font-normal text-amber-800">— mancanti</span>}</p>
+                  <div className="flex flex-wrap items-end gap-2">
+                    <div className="w-56"><Label>Nome utente</Label><Input autoComplete="off" value={campi[q].utente} onChange={(e) => setCampi((p) => ({ ...p, [q]: { ...p[q], utente: e.target.value } }))} /></div>
+                    <div className="w-56"><Label>Password</Label><Input type="password" autoComplete="new-password" value={campi[q].password} onChange={(e) => setCampi((p) => ({ ...p, [q]: { ...p[q], password: e.target.value } }))} /></div>
+                    <Button disabled={occupato || !campi[q].utente.trim() || !campi[q].password} onClick={() => salva(q)}>Salva</Button>
                   </div>
-                  <Button disabled={occupato || !chiavi[q].trim()} onClick={() => salvaChiave(q)}>Salva chiave</Button>
                 </div>
               );
             })}
             <p className="text-xs text-muted-foreground">
-              Le chiavi si creano nella console di Openapi, sezione dei token, abilitate per l'API «SDI» (sdi.openapi.it per il vero, test.sdi.openapi.it per la prova).
-              Vengono conservate cifrate sul server e non si possono più rileggere, solo sostituire.
+              Sono il nome utente e la password del pannello Aruba Fatturazione Elettronica; quelle di prova le fornisce Aruba a parte, per l'ambiente DEMO.
+              Vengono conservate cifrate sul server e non si possono più rileggere, solo sostituire. Se cambi la password su Aruba, va reinserita qui.
             </p>
             <div className="border-2 border-ink/20 rounded-sm p-3 space-y-2 text-sm">
-              <p className="font-semibold">Azienda presso Openapi (ambiente {NOME[stato.ambiente]})</p>
-              <p className="text-muted-foreground">{azienda?.partita_iva ? `${azienda.denominazione} — partita IVA ${azienda.partita_iva} — ${azienda.email || "email mancante"}` : "Dati azienda non compilati."}</p>
-              {presso && <p>{presso.registrata ? `Registrata${presso.firma ? ", con firma" : ", senza firma"}${presso.conservazione ? ", con conservazione a norma" : ", senza conservazione a norma"}.` : "Non ancora registrata."}</p>}
               <div className="flex flex-wrap items-center gap-3">
                 <Button size="sm" variant="outline" disabled={occupato || !stato.pronto} onClick={prova}>{occupato && <Loader2 className="w-4 h-4 mr-1 animate-spin" />} Prova il collegamento</Button>
-                {presso && !presso.registrata && (
-                  <>
-                    <label className="inline-flex items-center gap-2"><input type="checkbox" checked={firma} onChange={(e) => setFirma(e.target.checked)} /> Firma digitale di Openapi (costa di più a fattura)</label>
-                    <label className="inline-flex items-center gap-2"><input type="checkbox" checked={conservazione} onChange={(e) => setConservazione(e.target.checked)} /> Conservazione a norma presso Openapi (costa di più a fattura)</label>
-                    <span className="basis-full text-xs text-muted-foreground">Scegli bene prima di registrare nell'ambiente vero: cambiare queste due scelte dopo, presso Openapi, costa 30 €.</span>
-                    <Button size="sm" disabled={occupato} onClick={registra}>Registra l'azienda</Button>
-                  </>
-                )}
+                {!stato.pronto && <span className="text-xs text-muted-foreground">Servono prima le credenziali dell'ambiente {NOME[stato.ambiente]}.</span>}
               </div>
-              {!stato.pronto && <p className="text-xs text-muted-foreground">Serve prima la chiave dell'ambiente {NOME[stato.ambiente]}.</p>}
+              {utenza && (
+                <p className={utenza.scaduta ? "text-destructive" : ""}>
+                  Utenza Aruba: {utenza.descrizione ?? "—"} — partita IVA {utenza.partita_iva ?? "—"}{utenza.pec ? ` — ${utenza.pec}` : ""}.
+                  {utenza.scaduta ? " L'abbonamento risulta scaduto." : utenza.scadenza ? ` Abbonamento valido fino al ${new Date(utenza.scadenza).toLocaleDateString("it-IT")}.` : ""}
+                </p>
+              )}
+              <p className="text-xs text-muted-foreground">Aruba accetta un solo accesso al minuto: se la prova fallisce, aspetta un minuto prima di riprovare.</p>
             </div>
           </>
         )}

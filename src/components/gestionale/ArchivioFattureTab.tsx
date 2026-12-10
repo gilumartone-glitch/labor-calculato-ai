@@ -61,16 +61,20 @@ export const ArchivioFattureTab = ({ anagrafiche, puoScrivere }: { anagrafiche: 
     } catch (e) { errore(e); } finally { setLavoro(null); if (scegli.current) scegli.current.value = ""; }
   };
 
-  /** Scarica dallo SDI (tramite l'intermediario) le fatture dei fornitori arrivate dalla data scelta e le mostra prima di salvare. */
+  /** Scarica da Aruba le fatture dei fornitori arrivate dallo SDI dalla data scelta (solo quelle non ancora in archivio) e le mostra prima di salvare. */
   const scaricaDaSdi = async () => {
-    setLavoro("Scarico dallo SDI…");
+    setLavoro("Chiedo l'elenco ad Aruba…");
     try {
       const azienda = await leggiAzienda();
       if (!azienda.partita_iva.trim()) throw new Error("Compila prima la partita IVA in Impostazioni › Dati azienda.");
-      const r = await scaricaRicevuteSdi(azienda.partita_iva, dalSdi, (n) => setLavoro(`Scarico dallo SDI… ${n} fatture`));
-      if (r.file.length === 0) { toast({ title: "Nessuna fattura ricevuta", description: `Dal ${dalSdi.split("-").reverse().join("/")} non risulta arrivato niente${r.ambiente === "prova" ? " (ambiente di prova)" : ""}.` }); return; }
-      if (r.falliti > 0) toast({ title: `${r.falliti} fatture non scaricate`, description: "Riprova più tardi: le altre sono qui sotto.", variant: "destructive" });
-      setLettura(leggiFile(r.file, azienda));
+      const r = await scaricaRicevuteSdi(azienda.partita_iva, dalSdi, setLavoro);
+      const dove = r.ambiente === "prova" ? " (ambiente di prova)" : "";
+      if (r.trovate === 0) { toast({ title: "Nessuna fattura ricevuta", description: `Dal ${dalSdi.split("-").reverse().join("/")} non risulta arrivato niente${dove}.` }); return; }
+      if (r.file.length === 0 && r.falliti === 0) { toast({ title: "Archivio già aggiornato", description: `Le ${r.trovate} fatture arrivate sono già in archivio${dove}.` }); return; }
+      if (r.falliti > 0) toast({ title: `${r.falliti} fatture non scaricate`, description: "Riprova tra qualche minuto.", variant: "destructive" });
+      if (r.rimaste > 0) toast({ title: `Ne restano altre ${r.rimaste}`, description: "Salva queste e premi di nuovo «Scarica dallo SDI»." });
+      const file = await spacchetta(r.file);
+      if (file.length > 0) setLettura(leggiFile(file, azienda));
     } catch (e) { errore(e); } finally { setLavoro(null); }
   };
 

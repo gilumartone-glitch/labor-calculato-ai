@@ -54,7 +54,7 @@ export const InvioSdiRiquadro = ({ riferimento, file, bloccato }: { riferimento:
         {servizio.ambiente === "prova" && <Badge variant="outline" className="border-amber-600 text-amber-800">Ambiente di prova: niente arriva all'Agenzia</Badge>}
       </div>
       {!servizio.pronto ? (
-        <p className="text-muted-foreground">Manca la chiave di Openapi per lo SDI: si inserisce in Impostazioni › Servizi.</p>
+        <p className="text-muted-foreground">Mancano nome utente e password di Aruba: si inseriscono in Impostazioni › Servizi.</p>
       ) : (
         <>
           {corrente ? (

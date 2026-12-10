@@ -35,7 +35,7 @@ import { CopiaSicurezzaDialog } from "@/components/gestionale/CopiaSicurezza";
 import { ImpostazioniEmail } from "@/components/gestionale/ImpostazioniEmail";
 import { ArchivioFattureTab } from "@/components/gestionale/ArchivioFattureTab";
 import { ImportaArticoliMexal } from "@/components/gestionale/ImportaArticoliMexal";
-import { ImpostazioniAvvio, ImpostazioniIva, ImpostazioniServizi } from "@/components/gestionale/ImpostazioniGenerali";
+import { ImpostazioniAvvio, ImpostazioniClaude, ImpostazioniIva, ImpostazioniServizi } from "@/components/gestionale/ImpostazioniGenerali";
 import { ImpostazioniSdi } from "@/components/gestionale/ImpostazioniSdi";
 import { archiviaInArrivo } from "@/lib/gestionale/sdi";
 import { leggiAzienda } from "@/lib/gestionale/azienda";
@@ -588,7 +588,7 @@ const Gestionale = () => {
             </TabsContent>
             <TabsContent value="imp-iva"><ImpostazioniIva aliquote={aliquote} puoScrivere={puoScrivere} onChanged={caricaClientiFornitori} /></TabsContent>
             <TabsContent value="imp-avvio"><ImpostazioniAvvio /></TabsContent>
-            <TabsContent value="imp-servizi"><div className="space-y-10"><ImpostazioniSdi /><ImpostazioniServizi /></div></TabsContent>
+            <TabsContent value="imp-servizi"><div className="space-y-10"><ImpostazioniSdi /><ImpostazioniServizi /><ImpostazioniClaude /></div></TabsContent>
             <TabsContent value="imp-pagamenti" className="space-y-3 max-w-4xl">
               <p className="text-sm text-muted-foreground">Le condizioni che si scelgono sui documenti e sulle schede dei clienti: da qui nascono le rate dello scadenzario.</p>
               <div className="border-2 border-ink/20 rounded-sm bg-paper overflow-x-auto">

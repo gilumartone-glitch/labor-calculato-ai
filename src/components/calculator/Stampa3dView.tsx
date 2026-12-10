@@ -31,6 +31,7 @@ type EsitoConcorrenza = {
   affidabilita: "bassa" | "media" | "alta";
   prezziRegistrati: number;
   motivazione: string;
+  fontiWeb?: string[];
   consiglio: string;
   quando: string;
   /** prezzo a pezzo confrontato: se poi cambia, il giudizio è da rifare */
@@ -228,7 +229,7 @@ export function Stampa3dView() {
         const ctx = (error as any).context;
         const stato = typeof ctx?.status === "number" ? ctx.status : null;
         let msg = stato === 404
-          ? "La funzione AI del confronto non è ancora pubblicata su Lovable (404)."
+          ? "La funzione del confronto non è ancora pubblicata sul server (404)."
           : `Confronto non riuscito${stato ? ` (errore ${stato})` : ""}: ${(error as any).message ?? "nessuna risposta dal server"}.`;
         try { const b = await ctx?.clone?.().json?.(); if (b?.error) msg = b.error; } catch { /* resta il messaggio sopra */ }
         throw new Error(msg);
@@ -257,7 +258,7 @@ export function Stampa3dView() {
             <Box className="w-7 h-7" /> Stampa 3D
           </h2>
           <p className="text-sm text-muted-foreground mt-2">
-            Inserisci i costi che dà il programma e le ore: il prezzo esce già di vendita (+ IVA) e va nel Riepilogo tra le Vendite, senza margine sopra.
+            Inserisci i costi che dà il programma e le ore: il prezzo esce già di vendita (+ IVA) e va nel Riepilogo tra le Vendite, senza margine sopra. Il confronto con la concorrenza lo fa Claude.
           </p>
         </div>
         <div className="text-right">
@@ -357,6 +358,11 @@ export function Stampa3dView() {
                   </div>
                   {e.motivazione && <div className="text-muted-foreground">{e.motivazione}</div>}
                   {e.consiglio && <div><b>Consiglio:</b> {e.consiglio}</div>}
+                  {(e.fontiWeb?.length ?? 0) > 0 && (
+                    <ul className="text-xs text-muted-foreground list-disc pl-4">
+                      {e.fontiWeb!.map((f, k) => <li key={k}>{f}</li>)}
+                    </ul>
+                  )}
                   <div className="text-[11px] text-muted-foreground">
                     Affidabilità {e.affidabilita} · basata su {e.prezziRegistrati} prezzi della concorrenza registrati
                     {e.affidabilita === "bassa" && " — registra in Parametri qualche prezzo reale di pezzi simili per una stima più sicura"}

@@ -14,6 +14,7 @@ import {
 } from "@/lib/gestionale/impostazioni";
 
 import { salvaChiaveServizioAziende, statoServizioAziende, type StatoServizio } from "@/lib/gestionale/cerca-azienda";
+import { salvaChiaveClaude, statoChiaveClaude, type StatoClaude } from "@/lib/stampa3d-claude";
 
 const errore = (e: unknown) => toast({ title: "Errore", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
 const SENZA_NATURA = "-";
@@ -229,6 +230,61 @@ export const ImpostazioniServizi = () => {
           </div>
           <p className="text-xs text-muted-foreground">
             La chiave si crea nella console di Openapi (sezione dei token), abilitata per l'API «Company», chiamata IT-advanced; lì scegli anche la scadenza: quando scade va rigenerata e reinserita qui.
+            Viene conservata cifrata sul server e non si può più rileggere, solo sostituire o spegnere.
+          </p>
+        </>
+      )}
+    </div>
+  );
+};
+
+/** Impostazioni > Servizi: la chiave di Claude (API Anthropic) per il confronto prezzi della Stampa 3D in Progettazione. */
+export const ImpostazioniClaude = () => {
+  const { isAdmin } = usePermissions();
+  const [stato, setStato] = useState<StatoClaude | null>(null);
+  const [chiave, setChiave] = useState("");
+  const [occupato, setOccupato] = useState(false);
+  const [spegni, setSpegni] = useState(false);
+  const carica = useCallback(async () => { setStato(isAdmin ? await statoChiaveClaude() : { disponibile: true, attivo: false, aggiornato_il: null }); }, [isAdmin]);
+  useEffect(() => { void carica(); }, [carica]);
+  if (!stato) return <div className="grid place-items-center py-16"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>;
+
+  const salva = async (valore: string) => {
+    setOccupato(true);
+    try {
+      await salvaChiaveClaude(valore);
+      setChiave(""); setSpegni(false); await carica();
+      toast({ title: valore ? "Chiave salvata" : "Confronto spento", description: valore ? "Prova subito: Progettazione › Stampa 3D › Confronta con la concorrenza." : "Il confronto con la concorrenza non è più disponibile." });
+    } catch (e) { errore(e); } finally { setOccupato(false); }
+  };
+
+  return (
+    <div className="space-y-4 max-w-3xl">
+      <h2 className="font-display text-lg font-semibold">Claude per il confronto prezzi della Stampa 3D</h2>
+      <p className="text-sm text-muted-foreground">
+        In Progettazione › Stampa 3D il pulsante «Confronta con la concorrenza» chiede a Claude (Anthropic) una fascia di prezzo di mercato per il pezzo,
+        partendo dai prezzi della concorrenza registrati e da qualche ricerca web. Ogni confronto è una chiamata a pagamento sul tuo account Anthropic (pochi centesimi).
+      </p>
+      {!isAdmin ? <p className="text-sm text-muted-foreground">Questa impostazione la vede e la cambia solo l'amministratore.</p> : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline" className={stato.attivo ? "border-emerald-700 text-emerald-800" : "border-amber-600 text-amber-800"}>
+              {stato.attivo ? `Confronto attivo, chiave salvata il ${new Date(stato.aggiornato_il ?? "").toLocaleDateString("it-IT")}` : "Nessuna chiave: il confronto non funziona"}
+            </Badge>
+          </div>
+          {!stato.disponibile && <p className="text-sm border-2 border-amber-600 bg-amber-50 text-amber-900 rounded-sm px-3 py-2">{stato.motivo ?? "Il servizio non è ancora attivo sul server."}</p>}
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="grow max-w-xl">
+              <Label>{stato.attivo ? "Nuova chiave (sostituisce quella salvata)" : "Chiave API di Anthropic (inizia con sk-ant-)"}</Label>
+              <Input type="password" autoComplete="new-password" value={chiave} disabled={!stato.disponibile} onChange={(e) => setChiave(e.target.value)} />
+            </div>
+            <Button disabled={occupato || !chiave.trim() || !stato.disponibile} onClick={() => salva(chiave)}>{occupato && <Loader2 className="w-4 h-4 mr-1 animate-spin" />} Salva chiave</Button>
+            {stato.attivo && (spegni
+              ? <span className="inline-flex items-center gap-2 text-sm">Spegnere il confronto?<Button size="sm" variant="destructive" disabled={occupato} onClick={() => salva("")}>Sì, spegni</Button><Button size="sm" variant="outline" onClick={() => setSpegni(false)}>No</Button></span>
+              : <Button variant="outline" disabled={occupato} onClick={() => setSpegni(true)}>Spegni</Button>)}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            La chiave si crea nella console di Anthropic (console.anthropic.com › API Keys); serve un credito caricato sull'account.
             Viene conservata cifrata sul server e non si può più rileggere, solo sostituire o spegnere.
           </p>
         </>

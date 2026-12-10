@@ -1,4 +1,4 @@
-// Gestionale — invio delle fatture elettroniche allo SDI tramite Aruba (Fatturazione Elettronica).
+// Gestionale — invio delle fatture elettroniche allo SDI tramite un intermediario: Aruba (Fatturazione Elettronica) oppure Openapi (sdi.openapi.it), a scelta dell'amministratore.
 // Nome utente e password di Aruba stanno cifrati in gest_segreti: non vengono mai restituiti al browser né scritti nei log.
 // Azioni: stato, credenziali e ambiente (amministratore), prova, invia, aggiorna, ricevute_elenco, ricevute_file.
 // Più il controllo automatico delle ricevute, chiamato ogni ora dal database con una parola d'ordine.
@@ -26,6 +26,10 @@ const kUtente = (a: Ambiente) => `aruba_sdi_utente${SUFFISSO[a]}`;
 const kPassword = (a: Ambiente) => `aruba_sdi_password${SUFFISSO[a]}`;
 const kSessione = (a: Ambiente) => `aruba_sdi_sessione${SUFFISSO[a]}`;
 const CHIAVE_AMBIENTE = "aruba_sdi_ambiente";
+type Intermediario = "aruba" | "openapi";
+const CHIAVE_INTERMEDIARIO = "sdi_intermediario";
+const OPENAPI: Record<Ambiente, string> = { prova: env("GESTIONALE_SDI_URL_PROVA", "https://test.sdi.openapi.it"), produzione: env("GESTIONALE_SDI_URL", "https://sdi.openapi.it") };
+const kToken = (a: Ambiente) => `openapi_sdi_token${SUFFISSO[a]}`;
 /** Con la firma automatica di Aruba il trasmittente nel file deve essere Aruba PEC. */
 const TRASMITTENTE_ARUBA = "01879020517";
 // deno-lint-ignore no-explicit-any
@@ -60,6 +64,17 @@ async function ambienteAttivo(admin: Db): Promise<Ambiente> {
   return (await segreto(admin, CHIAVE_AMBIENTE)) === "produzione" ? "produzione" : "prova";
 }
 
+
+async function intermediarioAttivo(admin: Db): Promise<Intermediario> {
+  return (await segreto(admin, CHIAVE_INTERMEDIARIO)) === "openapi" ? "openapi" : "aruba";
+}
+/** Le credenziali dell'intermediario per quell'ambiente ci sono? */
+async function credenzialiPresenti(admin: Db, chi: Intermediario, a: Ambiente): Promise<boolean> {
+  return chi === "openapi" ? Boolean(await segreto(admin, kToken(a))) : Boolean((await segreto(admin, kUtente(a))) && (await segreto(admin, kPassword(a))));
+}
+const mancano = (chi: Intermediario, a: Ambiente) => `${chi === "openapi" ? "Manca la chiave di Openapi" : "Mancano nome utente e password di Aruba"} per l'ambiente di ${a}: si ${chi === "openapi" ? "inserisce" : "inseriscono"} in Impostazioni › Servizi.`;
+/** Un invio registrato è di Aruba se il suo identificativo è un nome di file, di Openapi se è un codice. */
+const intermediarioDellInvio = (idEsterno: string): Intermediario => (/\.(xml|p7m)$/i.test(idEsterno) ? "aruba" : "openapi");
 
 class Errore extends Error { constructor(msg: string, public status = 502, public codice?: string) { super(msg); } }
 const pulito = (t: unknown) => String(t ?? "").replace(/Bearer\s+\S+/gi, "Bearer …").replace(/\s+/g, " ").trim().slice(0, 500);
@@ -130,6 +145,43 @@ const ERRORI_INVIO: Record<string, string> = {
   "0094": "Il trasmittente nel file non è Aruba.", "0096": "Aruba ha trovato un errore nei controlli sul contenuto.", "0097": "Spazio esaurito sull'utenza Aruba.",
 };
 
+/** Chiama Openapi con la chiave salvata; la chiave non esce mai, nemmeno nei messaggi d'errore. */
+async function openapi(admin: Db, ambiente: Ambiente, percorso: string, init: RequestInit = {}): Promise<{ status: number; dati: any; testo: string; ok: boolean }> {
+  const token = await segreto(admin, kToken(ambiente));
+  if (!token) throw new Errore(mancano("openapi", ambiente), 400);
+  const controllo = new AbortController();
+  const timer = setTimeout(() => controllo.abort(), 25_000);
+  try {
+    const r = await fetch(`${OPENAPI[ambiente]}${percorso}`, { ...init, signal: controllo.signal, headers: { Accept: "application/json", ...(init.headers ?? {}), Authorization: `Bearer ${token}` } });
+    const testo = (await r.text()).slice(0, 8_000_000);
+    let dati: any = null;
+    try { dati = JSON.parse(testo); } catch { /* non è JSON */ }
+    return { status: r.status, dati, testo, ok: r.ok && dati?.success !== false };
+  } catch (e) {
+    throw new Errore(e instanceof Error && e.name === "AbortError" ? "Openapi non ha risposto in tempo." : "Openapi non è raggiungibile.");
+  } finally { clearTimeout(timer); }
+}
+const motivoOpenapi = (r: { status: number; dati: any; testo: string }): string => {
+  if (r.status === 401 || r.status === 403) return "Openapi ha rifiutato la chiave: controlla che sia quella giusta per questo ambiente e che abbia i permessi SDI.";
+  if (r.status === 402) return "Credito Openapi esaurito: va ricaricato.";
+  const m = r.dati?.message || r.dati?.error?.message || (typeof r.dati?.error === "string" ? r.dati.error : "") || (r.dati ? "" : r.testo.slice(0, 300));
+  return pulito(m) || `Openapi ha risposto con errore ${r.status}.`;
+};
+/** Dalle notifiche dello SDI (via Openapi) allo stato dell'invio. NS scarto; RC consegnata; MC e AT mancata consegna (la fattura è comunque emessa). */
+export function statoDaNotifiche(tipi: string[]): "inviata" | "consegnata" | "mancata_consegna" | "scartata" {
+  const t = tipi.map((x) => x.toUpperCase());
+  if (t.includes("NS")) return "scartata";
+  if (t.includes("RC") || t.includes("NE") || t.includes("DT")) return "consegnata";
+  if (t.includes("MC") || t.includes("AT")) return "mancata_consegna";
+  return "inviata";
+}
+const partitaIvaAzienda = async (admin: Db): Promise<string> => {
+  const { data: az } = await admin.from("gest_impostazioni").select("valore").eq("chiave", "azienda").maybeSingle();
+  const fiscale = String(az?.valore?.partita_iva ?? "").replace(/\s+/g, "").toUpperCase().replace(/^IT/, "");
+  if (!/^\d{11}$/.test(fiscale)) throw new Errore("Partita IVA dell'azienda mancante in Impostazioni › Dati azienda.", 400);
+  return fiscale;
+};
+
 /** Dallo stato della fattura in Aruba (nome o codice) allo stato dell'invio. */
 export function statoDaAruba(stato: unknown): "inviata" | "consegnata" | "mancata_consegna" | "scartata" | "errore" {
   const t = String(stato ?? "").trim().toLowerCase();
@@ -143,18 +195,32 @@ const b64Testo = (testo: string) => b64(new TextEncoder().encode(testo));
 
 type Voce = { nome: string; mittente: string; numero: string; data: string | null };
 /** Una pagina dell'elenco delle fatture ricevute da una certa data. */
-async function elencoRicevute(admin: Db, ambiente: Ambiente, chi: string | null, fiscale: string, dal: string, pagina: number): Promise<{ voci: Voce[]; dati: any }> {
-  const s = await accesso(admin, ambiente, chi);
+async function elencoRicevute(admin: Db, chi: Intermediario, ambiente: Ambiente, utenteId: string | null, fiscale: string, dal: string, pagina: number): Promise<{ voci: Voce[]; dati: any }> {
+  if (chi === "openapi") {
+    const filtri = new URLSearchParams({ type: "1", recipient: fiscale, page: String(pagina) });
+    filtri.set("createdAt[after]", dal);
+    const r = await openapi(admin, ambiente, `/invoices?${filtri}`);
+    if (!r.ok) throw new Errore(motivoOpenapi(r));
+    const elenco: any[] = Array.isArray(r.dati?.data) ? r.dati.data : Array.isArray(r.dati?.["hydra:member"]) ? r.dati["hydra:member"] : Array.isArray(r.dati) ? r.dati : [];
+    const voci = elenco.map((v) => ({ nome: `${String(v?.uuid ?? "")}.xml`, mittente: String(v?.sender?.business_name ?? v?.sender?.name ?? v?.sender ?? ""), numero: String(v?.number ?? ""), data: v?.date ?? v?.created_at ?? null }))
+      .filter((v) => /^[\w-]{8,80}\.xml$/.test(v.nome));
+    return { voci, dati: { last: elenco.length === 0, totalElements: voci.length } };
+  }
+  const s = await accesso(admin, ambiente, utenteId);
   const filtri = new URLSearchParams({ username: s.utente, page: String(pagina), size: "100", startDate: `${dal}T00:00:00.000Z`, endDate: new Date(Date.now() + 86_400_000).toISOString(), countryReceiver: "IT", vatcodeReceiver: fiscale });
-  const r = await aruba(admin, ambiente, chi, `/services/invoice/in/findByUsername?${filtri}`);
+  const r = await aruba(admin, ambiente, utenteId, `/services/invoice/in/findByUsername?${filtri}`);
   if (r.status !== 200 || !r.dati) throw new Errore(pulito(r.dati?.errorDescription) || `Aruba non restituisce l'elenco (errore ${r.status}).`);
   const voci = (Array.isArray(r.dati.content) ? r.dati.content : []).map((v: any) => ({
     nome: String(v.filename ?? ""), mittente: String(v.sender?.description ?? ""), numero: String(v.invoices?.[0]?.number ?? ""), data: v.invoices?.[0]?.invoiceDate ?? null,
   })).filter((v: Voce) => /^[\w.-]{5,120}$/.test(v.nome));
   return { voci, dati: r.dati };
 }
-const fileRicevuta = async (admin: Db, ambiente: Ambiente, chi: string | null, nome: string): Promise<string | null> => {
-  const x = await aruba(admin, ambiente, chi, `/services/invoice/in/getByFilename?${new URLSearchParams({ filename: nome, includeFile: "true", includePdf: "false" })}`);
+const fileRicevuta = async (admin: Db, chi: Intermediario, ambiente: Ambiente, utenteId: string | null, nome: string): Promise<string | null> => {
+  if (chi === "openapi") {
+    const x = await openapi(admin, ambiente, `/invoices_download/${encodeURIComponent(nome.replace(/\.xml$/i, ""))}`, { headers: { Accept: "application/xml" } });
+    return x.status >= 200 && x.status < 300 && x.testo.includes("FatturaElettronica") ? b64(new TextEncoder().encode(x.testo)) : null;
+  }
+  const x = await aruba(admin, ambiente, utenteId, `/services/invoice/in/getByFilename?${new URLSearchParams({ filename: nome, includeFile: "true", includePdf: "false" })}`);
   return x.status === 200 && typeof x.dati?.file === "string" && x.dati.file.length > 0 ? x.dati.file : null;
 };
 
@@ -163,14 +229,13 @@ async function controlloAutomatico(admin: Db): Promise<{ ambiente: Ambiente; tro
   const ambiente = await ambienteAttivo(admin);
   let trovate = 0, nuove = 0, errore: string | null = null;
   try {
-    if (!(await segreto(admin, kUtente(ambiente))) || !(await segreto(admin, kPassword(ambiente)))) return { ambiente, trovate, nuove, errore: null }; // non ancora configurato: niente rumore nel registro
-    const { data: az } = await admin.from("gest_impostazioni").select("valore").eq("chiave", "azienda").maybeSingle();
-    const fiscale = String(az?.valore?.partita_iva ?? "").replace(/\s+/g, "").toUpperCase().replace(/^IT/, "");
-    if (!/^\d{11}$/.test(fiscale)) throw new Errore("Partita IVA dell'azienda mancante in Impostazioni › Dati azienda.");
+    const chi = await intermediarioAttivo(admin);
+    if (!(await credenzialiPresenti(admin, chi, ambiente))) return { ambiente, trovate, nuove, errore: null }; // non ancora configurato: niente rumore nel registro
+    const fiscale = await partitaIvaAzienda(admin);
     const dal = new Date(Date.now() - 15 * 86_400_000).toISOString().slice(0, 10);
     const voci: Voce[] = [];
     for (let pagina = 1; pagina <= 3; pagina++) {
-      const e = await elencoRicevute(admin, ambiente, null, fiscale, dal, pagina);
+      const e = await elencoRicevute(admin, chi, ambiente, null, fiscale, dal, pagina);
       voci.push(...e.voci);
       if (e.dati.last !== false || e.voci.length === 0) break;
     }
@@ -186,7 +251,7 @@ async function controlloAutomatico(admin: Db): Promise<{ ambiente: Ambiente; tro
       for (const x of [...(a.data ?? []), ...(b.data ?? [])]) presenti.add(x.nome_file);
     }
     for (const nome of nomi.filter((n) => !presenti.has(n)).slice(0, 8)) {
-      const contenuto = await fileRicevuta(admin, ambiente, null, nome);
+      const contenuto = await fileRicevuta(admin, chi, ambiente, null, nome);
       if (!contenuto) continue;
       const v = voci.find((x) => x.nome === nome)!;
       const { error } = await admin.from("gest_sdi_ricevute").insert({ ambiente, nome_file: nome, mittente: v.mittente || null, numero: v.numero || null, data: v.data, contenuto });
@@ -224,18 +289,50 @@ Deno.serve(async (req) => {
     const io = chi.user.id;
     const eAdmin = async () => { const { data } = await admin.from("user_roles").select("role").eq("user_id", io).eq("role", "admin").limit(1); return Boolean(data && data.length > 0); };
     const puo = async (livello: "read" | "write") => { const { data } = await utente.rpc("has_permission", { _user_id: io, _page: "gestionale", _required: livello }); return data === true; };
-    const pronto = async (a: Ambiente) => Boolean((await segreto(admin, kUtente(a))) && (await segreto(admin, kPassword(a))));
+    const chiE = await intermediarioAttivo(admin);
+    const pronto = (a: Ambiente) => credenzialiPresenti(admin, chiE, a);
 
     if (azione === "stato") {
       if (!(await puo("read"))) return json({ error: "Non hai accesso al Gestionale." }, 403);
       const ambiente = await ambienteAttivo(admin);
       const [prova, produzione] = await Promise.all([pronto("prova"), pronto("produzione")]);
-      return json({ ambiente, chiave_prova: prova, chiave_produzione: produzione, pronto: ambiente === "prova" ? prova : produzione });
+      return json({ intermediario: chiE, ambiente, chiave_prova: prova, chiave_produzione: produzione, pronto: ambiente === "prova" ? prova : produzione });
     }
 
-    if (azione === "credenziali" || azione === "ambiente" || azione === "prova") {
+    if (["credenziali", "ambiente", "prova", "intermediario", "chiave", "registra_azienda"].includes(azione)) {
       if (!(await eAdmin())) return json({ error: "Lo SDI lo configura solo l'amministratore." }, 403);
       const quale: Ambiente = corpo.ambiente === "produzione" ? "produzione" : "prova";
+      if (azione === "intermediario") {
+        const nuovo: Intermediario = corpo.intermediario === "openapi" ? "openapi" : "aruba";
+        const { error } = await salvaSegreto(admin, CHIAVE_INTERMEDIARIO, nuovo, io);
+        if (error) return json({ error: "Scelta non salvata." }, 503);
+        return json({ intermediario: nuovo });
+      }
+      if (azione === "chiave") {
+        const token = typeof corpo.chiave === "string" ? corpo.chiave.trim() : "";
+        if (!token || token.length > 2000 || /\s/.test(token)) return json({ error: "La chiave non ha un formato valido." }, 400);
+        const { error } = await salvaSegreto(admin, kToken(quale), token, io);
+        if (error) { console.error("chiave SDI non salvata", error.message); return json({ error: "Chiave non salvata." }, 503); }
+        return json({ salvata: true });
+      }
+      if (azione === "registra_azienda" || (azione === "prova" && chiE === "openapi")) {
+        if (chiE !== "openapi") return json({ error: "La registrazione dell'azienda serve solo con Openapi." }, 400);
+        const amb = await ambienteAttivo(admin);
+        const fiscale = await partitaIvaAzienda(admin);
+        if (azione === "registra_azienda") {
+          const nome = String(corpo.denominazione ?? "").trim().slice(0, 200);
+          const email = String(corpo.email ?? "").trim();
+          if (!nome || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "Servono denominazione ed email dell'azienda (Impostazioni › Dati azienda)." }, 400);
+          const r = await openapi(admin, amb, "/business_registry_configurations", { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ fiscal_id: fiscale, name: nome, email, apply_signature: corpo.firma === true, apply_legal_storage: corpo.conservazione === true }) });
+          if (!r.ok) return json({ error: motivoOpenapi(r) }, 502);
+        }
+        const r = await openapi(admin, amb, `/business_registry_configurations/${fiscale}`);
+        if (r.status !== 404 && !r.ok) return json({ ok: false, error: motivoOpenapi(r) }, r.status === 401 || r.status === 403 ? 200 : 502);
+        const d = r.status === 404 ? null : (r.dati?.data ?? {});
+        return json({ ambiente: amb, partita_iva: fiscale, registrata: Boolean(d), pec: d?.email ?? null, scaduta: false, scadenza: null,
+          descrizione: d ? `Azienda registrata presso Openapi${d.apply_signature ? ", con firma" : ", senza firma"}${d.apply_legal_storage ? ", con conservazione a norma" : ", senza conservazione a norma"}` : "La chiave funziona; l'azienda è ancora da registrare presso Openapi" });
+      }
       if (azione === "credenziali") {
         const nome = typeof corpo.utente === "string" ? corpo.utente.trim() : "";
         const password = typeof corpo.password === "string" ? corpo.password : "";
@@ -276,7 +373,7 @@ Deno.serve(async (req) => {
         if (!af) return json({ error: "Autofattura non trovata." }, 400);
       }
       const ambiente = await ambienteAttivo(admin);
-      if (!(await pronto(ambiente))) return json({ error: `Mancano nome utente e password di Aruba per l'ambiente di ${ambiente}: si inseriscono in Impostazioni › Servizi.` }, 400);
+      if (!(await pronto(ambiente))) return json({ error: mancano(chiE, ambiente) }, 400);
       // in produzione lo stesso documento non parte due volte, a meno che il primo invio sia stato scartato o non sia partito
       if (ambiente === "produzione") {
         let q = admin.from("gest_sdi_invii").select("id, stato").eq("ambiente", "produzione").not("stato", "in", "(scartata,errore)");
@@ -285,19 +382,26 @@ Deno.serve(async (req) => {
         if (error) return json({ error: "Il registro degli invii non è ancora attivo (va applicata la migrazione)." }, 503);
         if (gia && gia.length > 0) return json({ error: "Questo documento è già stato inviato allo SDI." }, 409);
       }
-      const daInviare = xml.replace(trasmittente, `<IdTrasmittente><IdPaese>IT</IdPaese><IdCodice>${TRASMITTENTE_ARUBA}</IdCodice></IdTrasmittente>`);
       let esito: { ok: boolean; nome: string | null; messaggio: string | null };
       try {
-        const r = await aruba(admin, ambiente, io, "/services/invoice/upload", { method: "POST", headers: { "Content-Type": "application/json;charset=UTF-8" }, body: JSON.stringify({ dataFile: b64Testo(daInviare) }) });
-        const codice = String(r.dati?.errorCode ?? "");
-        const ok = r.status === 200 && codice === "0000" && Boolean(r.dati?.uploadFileName);
-        esito = { ok, nome: ok ? String(r.dati.uploadFileName) : null,
-          messaggio: ok ? null : [ERRORI_INVIO[codice], pulito(r.dati?.errorDescription)].filter(Boolean).join(" — ") || `Aruba ha risposto con errore ${r.status}.` };
+        if (chiE === "openapi") {
+          const r = await openapi(admin, ambiente, "/invoices", { method: "POST", headers: { "Content-Type": "application/xml" }, body: xml });
+          const uuid = r.ok ? String(r.dati?.data?.uuid ?? "") : "";
+          esito = { ok: Boolean(uuid), nome: uuid || null, messaggio: uuid ? null : motivoOpenapi(r) };
+        } else {
+          // con la firma automatica di Aruba il trasmittente nel file deve essere Aruba PEC
+          const daInviare = xml.replace(trasmittente, `<IdTrasmittente><IdPaese>IT</IdPaese><IdCodice>${TRASMITTENTE_ARUBA}</IdCodice></IdTrasmittente>`);
+          const r = await aruba(admin, ambiente, io, "/services/invoice/upload", { method: "POST", headers: { "Content-Type": "application/json;charset=UTF-8" }, body: JSON.stringify({ dataFile: b64Testo(daInviare) }) });
+          const codice = String(r.dati?.errorCode ?? "");
+          const ok = r.status === 200 && codice === "0000" && Boolean(r.dati?.uploadFileName);
+          esito = { ok, nome: ok ? String(r.dati.uploadFileName) : null,
+            messaggio: ok ? null : [ERRORI_INVIO[codice], pulito(r.dati?.errorDescription)].filter(Boolean).join(" — ") || `Aruba ha risposto con errore ${r.status}.` };
+        }
       } catch (e) {
         if (!(e instanceof Errore)) throw e;
         esito = { ok: false, nome: null, messaggio: e.message };
       }
-      const riga = { ambiente, documento_id: documentoId, autofattura_id: autofatturaId, nome_file: esito.nome ?? nomeFile, inviata_da: io,
+      const riga = { ambiente, documento_id: documentoId, autofattura_id: autofatturaId, nome_file: chiE === "aruba" ? (esito.nome ?? nomeFile) : nomeFile, inviata_da: io,
         uuid_esterno: esito.nome, stato: esito.ok ? "inviata" : "errore", messaggio: esito.messaggio };
       const { data: salvata, error: erroreRiga } = await admin.from("gest_sdi_invii").insert(riga).select("*").single();
       if (erroreRiga) { console.error("invio SDI non registrato", erroreRiga.message); return json({ error: esito.ok ? "Fattura inviata ma non registrata nel Gestionale: avvisa chi segue il programma." : esito.messaggio }, 500); }
@@ -309,14 +413,24 @@ Deno.serve(async (req) => {
       const { data: invio } = await admin.from("gest_sdi_invii").select("*").eq("id", String(corpo.invio_id ?? "")).maybeSingle();
       if (!invio) return json({ error: "Invio non trovato." }, 404);
       if (!invio.uuid_esterno) return json({ invio });
-      const r = await aruba(admin, invio.ambiente, io, `/services/invoice/out/getByFilename?${new URLSearchParams({ filename: invio.uuid_esterno, includeFile: "false", includePdf: "false" })}`);
-      if (r.status === 404) return json({ invio });
-      if (r.status !== 200 || !r.dati) return json({ error: `Aruba non restituisce lo stato (errore ${r.status}).` }, 502);
-      const fatture: any[] = Array.isArray(r.dati.invoices) ? r.dati.invoices : [];
-      if (fatture.length === 0) return json({ invio });
-      const stati = fatture.map((f) => statoDaAruba(f.status));
-      const stato = (["scartata", "errore", "mancata_consegna", "inviata", "consegnata"] as const).find((x) => stati.includes(x))!;
-      const notifiche = fatture.map((f) => ({ tipo: String(f.status ?? ""), messaggio: pulito(f.statusDescription), data: r.dati.lastUpdate ?? null, file: r.dati.idSdi ? `SDI ${r.dati.idSdi}` : null }));
+      let stato: "inviata" | "consegnata" | "mancata_consegna" | "scartata" | "errore";
+      let notifiche: { tipo: string; messaggio: string; data: string | null; file: string | null }[];
+      if (intermediarioDellInvio(invio.uuid_esterno) === "openapi") {
+        const r = await openapi(admin, invio.ambiente, `/invoices_notifications/${encodeURIComponent(invio.uuid_esterno)}`);
+        if (!r.ok && r.status !== 404) return json({ error: motivoOpenapi(r) }, 502);
+        const elenco: any[] = Array.isArray(r.dati?.data) ? r.dati.data : Array.isArray(r.dati) ? r.dati : [];
+        notifiche = elenco.map((n) => ({ tipo: String(n.type ?? "").toUpperCase(), messaggio: pulito(n.message), data: n.created_at ?? null, file: n.file_name ?? null }));
+        stato = statoDaNotifiche(notifiche.map((n) => n.tipo));
+      } else {
+        const r = await aruba(admin, invio.ambiente, io, `/services/invoice/out/getByFilename?${new URLSearchParams({ filename: invio.uuid_esterno, includeFile: "false", includePdf: "false" })}`);
+        if (r.status === 404) return json({ invio });
+        if (r.status !== 200 || !r.dati) return json({ error: `Aruba non restituisce lo stato (errore ${r.status}).` }, 502);
+        const fatture: any[] = Array.isArray(r.dati.invoices) ? r.dati.invoices : [];
+        if (fatture.length === 0) return json({ invio });
+        const stati = fatture.map((f) => statoDaAruba(f.status));
+        stato = (["scartata", "errore", "mancata_consegna", "inviata", "consegnata"] as const).find((x) => stati.includes(x))!;
+        notifiche = fatture.map((f) => ({ tipo: String(f.status ?? ""), messaggio: pulito(f.statusDescription), data: r.dati.lastUpdate ?? null, file: r.dati.idSdi ? `SDI ${r.dati.idSdi}` : null }));
+      }
       const negativo = stato === "scartata" || stato === "errore";
       const { data: nuova, error } = await admin.from("gest_sdi_invii")
         .update({ stato, notifiche, messaggio: negativo ? notifiche.map((n) => [n.tipo, n.messaggio].filter(Boolean).join(": ")).join(" · ") || null : null, aggiornata_il: new Date().toISOString() })
@@ -329,21 +443,21 @@ Deno.serve(async (req) => {
       // Le fatture dei fornitori arrivate tramite lo SDI. Prima l'elenco (una pagina), poi i file che mancano all'archivio, pochi alla volta: Aruba limita le ricerche a 12 al minuto.
       if (!(await puo("write"))) return json({ error: "Non hai il permesso di scaricare le fatture ricevute." }, 403);
       const ambiente = await ambienteAttivo(admin);
-      if (!(await pronto(ambiente))) return json({ error: `Mancano nome utente e password di Aruba per l'ambiente di ${ambiente}: si inseriscono in Impostazioni › Servizi.` }, 400);
+      if (!(await pronto(ambiente))) return json({ error: mancano(chiE, ambiente) }, 400);
       if (azione === "ricevute_elenco") {
         const fiscale = String(corpo.partita_iva ?? "").replace(/\s+/g, "").toUpperCase().replace(/^IT/, "");
         if (!/^\d{11}$/.test(fiscale)) return json({ error: "Partita IVA dell'azienda non valida: compila Impostazioni › Dati azienda." }, 400);
         const dal = String(corpo.dal ?? "");
         if (!/^\d{4}-\d{2}-\d{2}$/.test(dal)) return json({ error: "Data non valida." }, 400);
         const pagina = Math.max(1, Math.min(500, Number(corpo.pagina) || 1));
-        const e = await elencoRicevute(admin, ambiente, io, fiscale, dal, pagina);
+        const e = await elencoRicevute(admin, chiE, ambiente, io, fiscale, dal, pagina);
         const voci = e.voci; const r = { dati: e.dati };
         return json({ ambiente, pagina, ultima: r.dati.last !== false, totale: Number(r.dati.totalElements) || voci.length, voci });
       }
       const nomi = (Array.isArray(corpo.nomi) ? corpo.nomi : []).map(String).filter((n) => /^[\w.-]{5,120}$/.test(n)).slice(0, 8);
       const file: { nome: string; base64: string }[] = []; const falliti: string[] = [];
       for (const nome of nomi) {
-        const base64 = await fileRicevuta(admin, ambiente, io, nome);
+        const base64 = await fileRicevuta(admin, chiE, ambiente, io, nome);
         if (base64) file.push({ nome, base64 }); else falliti.push(nome);
       }
       return json({ ambiente, file, falliti });

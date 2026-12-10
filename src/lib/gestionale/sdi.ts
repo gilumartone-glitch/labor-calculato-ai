@@ -13,7 +13,8 @@ export type InvioSdi = {
   id: string; ambiente: AmbienteSdi; documento_id: string | null; autofattura_id: string | null; nome_file: string;
   uuid_esterno: string | null; stato: StatoInvioSdi; messaggio: string | null; notifiche: NotificaSdi[]; inviata_il: string; aggiornata_il: string;
 };
-export type StatoSdi = { disponibile: boolean; ambiente: AmbienteSdi; chiave_prova: boolean; chiave_produzione: boolean; pronto: boolean; motivo?: string };
+export type IntermediarioSdi = "aruba" | "openapi";
+export type StatoSdi = { disponibile: boolean; intermediario: IntermediarioSdi; ambiente: AmbienteSdi; chiave_prova: boolean; chiave_produzione: boolean; pronto: boolean; motivo?: string };
 export type Riferimento = { documento_id: string } | { autofattura_id: string };
 
 export const STATO_SDI: Record<StatoInvioSdi, { etichetta: string; spiegazione: string; tono: "attesa" | "bene" | "male" }> = {
@@ -50,15 +51,21 @@ export async function statoSdi(): Promise<StatoSdi> {
   try {
     const s = await chiama<Partial<StatoSdi>>({ azione: "stato" });
     if (typeof s?.pronto !== "boolean") throw new Error("La funzione sul server non è aggiornata.");
-    return { disponibile: true, ambiente: s.ambiente === "produzione" ? "produzione" : "prova", chiave_prova: Boolean(s.chiave_prova), chiave_produzione: Boolean(s.chiave_produzione), pronto: s.pronto };
+    return { disponibile: true, intermediario: s.intermediario === "openapi" ? "openapi" : "aruba", ambiente: s.ambiente === "produzione" ? "produzione" : "prova", chiave_prova: Boolean(s.chiave_prova), chiave_produzione: Boolean(s.chiave_produzione), pronto: s.pronto };
   } catch (e) {
-    return { disponibile: false, ambiente: "prova", chiave_prova: false, chiave_produzione: false, pronto: false, motivo: e instanceof Error ? e.message : String(e) };
+    return { disponibile: false, intermediario: "aruba", ambiente: "prova", chiave_prova: false, chiave_produzione: false, pronto: false, motivo: e instanceof Error ? e.message : String(e) };
   }
 }
 export const salvaCredenzialiSdi = (ambiente: AmbienteSdi, utente: string, password: string) => chiama<{ salvate: boolean }>({ azione: "credenziali", ambiente, utente, password });
 export const scegliAmbienteSdi = (ambiente: AmbienteSdi) => chiama<{ ambiente: AmbienteSdi }>({ azione: "ambiente", ambiente });
-export type UtenzaSdi = { ambiente: AmbienteSdi; partita_iva: string | null; descrizione: string | null; pec: string | null; scaduta: boolean; scadenza: string | null };
+export type UtenzaSdi = { registrata?: boolean; ambiente: AmbienteSdi; partita_iva: string | null; descrizione: string | null; pec: string | null; scaduta: boolean; scadenza: string | null };
 /** Fa l'accesso ad Aruba con le credenziali salvate e legge i dati dell'utenza. */
+export const scegliIntermediarioSdi = (intermediario: IntermediarioSdi) => chiama<{ intermediario: IntermediarioSdi }>({ azione: "intermediario", intermediario });
+/** Openapi: salva la chiave (token) dell'ambiente indicato. */
+export const salvaChiaveSdi = (ambiente: AmbienteSdi, chiave: string) => chiama<{ salvata: boolean }>({ azione: "chiave", ambiente, chiave });
+/** Openapi: registra l'azienda presso l'intermediario (una volta per ambiente). Firma e conservazione si scelgono qui: cambiarle dopo costa. */
+export const registraAziendaSdi = (a: { denominazione: string; email: string }, opzioni: { firma: boolean; conservazione: boolean }) =>
+  chiama<UtenzaSdi>({ azione: "registra_azienda", denominazione: a.denominazione, email: a.email, ...opzioni });
 export const provaSdi = () => chiama<UtenzaSdi>({ azione: "prova" });
 
 export async function inviiDi(rif: Riferimento): Promise<InvioSdi[]> {

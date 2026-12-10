@@ -22,8 +22,24 @@ export type Stampante3d = {
   riservaPct: number;
 };
 
+/** Prezzo di un concorrente rilevato a mano (preventivo online, richiesta, listino). */
+export type PrezzoRilevato = {
+  id: string;
+  fonte: string;
+  data: string;
+  descrizione: string;
+  dimensioni: string;
+  pesoGrammi: number;
+  materiale: string;
+  quantita: number;
+  /** € a pezzo, IVA esclusa */
+  prezzoPezzo: number;
+};
+
 export type Parametri3d = {
   stampanti: Stampante3d[];
+  /** prezzi della concorrenza: base del confronto fatto dall'AI */
+  rilevati: PrezzoRilevato[];
   /** €/ora di manodopera (preparazione file e finitura) */
   manodoperaOra: number;
   /** moltiplicatore dei costi dati dal programma (scarti, prove, spurghi) */
@@ -45,6 +61,7 @@ export const PARAMETRI_3D_DEFAULT: Parametri3d = {
     { id: "bambu", nome: "Bambu Lab 30×30×30", tariffaOra: 3, minimo: 30, riservaPct: 0 },
     { id: "grande", nome: "Grande formato 100×100×100", tariffaOra: 12, minimo: 100, riservaPct: 12 },
   ],
+  rilevati: [],
   manodoperaOra: 35,
   moltiplicatoreMateriali: 1.5,
   soglia1Ore: 10,
@@ -78,8 +95,24 @@ export const idrataParametri3d = (raw: unknown): Parametri3d => {
         }))
     : d.stampanti;
   const k = <K extends keyof Parametri3d>(key: K) => n(r[key], d[key] as number);
+  const rilevati = Array.isArray(r.rilevati)
+    ? r.rilevati
+        .filter((x) => x && typeof x === "object" && x.id)
+        .map((x) => ({
+          id: String(x.id),
+          fonte: String(x.fonte ?? ""),
+          data: String(x.data ?? ""),
+          descrizione: String(x.descrizione ?? ""),
+          dimensioni: String(x.dimensioni ?? ""),
+          pesoGrammi: n(x.pesoGrammi),
+          materiale: String(x.materiale ?? ""),
+          quantita: Math.max(1, Math.floor(n(x.quantita, 1)) || 1),
+          prezzoPezzo: n(x.prezzoPezzo),
+        }))
+    : [];
   return {
     stampanti: stampanti.length > 0 ? stampanti : d.stampanti,
+    rilevati,
     manodoperaOra: k("manodoperaOra"),
     moltiplicatoreMateriali: k("moltiplicatoreMateriali"),
     soglia1Ore: k("soglia1Ore"),

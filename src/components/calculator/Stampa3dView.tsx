@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { Box, ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
+import { Box, ChevronDown, ChevronUp, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 import { useSharedCloudState } from "@/hooks/useSharedCloudState";
 import { eur, num, uid } from "@/lib/format";
 import {
   PARAMETRI_3D_DEFAULT,
   Lavoro3d,
   Parametri3d,
+  PrezzoRilevato,
   Stampante3d,
   calcolaLavoro3d,
   idrataParametri3d,
@@ -20,10 +22,29 @@ const PARAMETRI_KEY = "stampa3d:parametri:v1";
 /** costante di modulo: un array nuovo a ogni render farebbe ricaricare i parametri di continuo */
 const PARAMETRI_LS_KEYS = [PARAMETRI_KEY];
 
+/** Risposta del confronto con la concorrenza (funzione stampa3d-concorrenza). */
+type EsitoConcorrenza = {
+  fasciaMin: number;
+  fasciaMax: number;
+  prezzoTipico: number | null;
+  giudizio: "sotto" | "in_linea" | "sopra";
+  affidabilita: "bassa" | "media" | "alta";
+  prezziRegistrati: number;
+  motivazione: string;
+  consiglio: string;
+  quando: string;
+  /** prezzo a pezzo confrontato: se poi cambia, il giudizio è da rifare */
+  prezzoConfrontato: number;
+};
+
 type Riga = {
   id: string;
   descrizione: string;
   stampanteId: string;
+  materiale: string;
+  dimensioni: string;
+  pesoGrammi: string;
+  esito?: EsitoConcorrenza | null;
   costoProgramma: string;
   oreStampa: string;
   quantita: string;
@@ -40,6 +61,10 @@ const rigaVuota = (stampanteId: string): Riga => ({
   id: uid(),
   descrizione: "",
   stampanteId,
+  materiale: "PLA",
+  dimensioni: "",
+  pesoGrammi: "",
+  esito: null,
   costoProgramma: "",
   oreStampa: "",
   quantita: "1",
@@ -64,7 +89,9 @@ const leggiRighe = (): Riga[] => {
     const list = raw ? JSON.parse(raw)?.salesCarts?.[CART_KEY_3D] : null;
     if (!Array.isArray(list)) return [];
     return list
-      .map((l: any) => (l?.lavoro3d && typeof l.lavoro3d === "object" ? { ...l.lavoro3d, id: l.id || uid() } : null))
+      .map((l: any) => (l?.lavoro3d && typeof l.lavoro3d === "object"
+        ? { ...rigaVuota(String(l.lavoro3d.stampanteId ?? "bambu")), ...l.lavoro3d, id: l.id || uid() }
+        : null))
       .filter(Boolean) as Riga[];
   } catch { return []; }
 };
@@ -176,6 +203,44 @@ export function Stampa3dView() {
   const rm = (id: string) =>
     setRighe((rs) => (rs.length > 1 ? rs.filter((r) => r.id !== id) : [rigaVuota(primaStampante)]));
 
+  const [inConfronto, setInConfronto] = useState<Record<string, boolean>>({});
+  const [erroreConfronto, setErroreConfronto] = useState<Record<string, string>>({});
+
+  const confronta = async (r: Riga) => {
+    const c = calcolaLavoro3d(comeLavoro(r), parametri);
+    setInConfronto((m) => ({ ...m, [r.id]: true }));
+    setErroreConfronto((m) => ({ ...m, [r.id]: "" }));
+    try {
+      const { data, error } = await supabase.functions.invoke("stampa3d-concorrenza", {
+        body: {
+          descrizione: r.descrizione,
+          stampante: c.stampante?.nome ?? "",
+          materiale: r.materiale,
+          dimensioni: r.dimensioni,
+          pesoGrammi: num0(r.pesoGrammi),
+          oreStampa: num0(r.oreStampa),
+          quantita: Math.max(1, Math.floor(num0(r.quantita) || 1)),
+          finitura: num0(r.oreFinitura) > 0,
+          prezzoPezzo: c.prezzoPezzo,
+        },
+      });
+      if (error) {
+        let msg = "Confronto non riuscito.";
+        try { const b = await (error as any).context?.json?.(); if (b?.error) msg = b.error; } catch { /* messaggio generico */ }
+        throw new Error(msg);
+      }
+      if ((data as any)?.error) throw new Error((data as any).error);
+      upd(r.id, { esito: { ...(data as Omit<EsitoConcorrenza, "prezzoConfrontato">), prezzoConfrontato: c.prezzoPezzo } });
+    } catch (e) {
+      setErroreConfronto((m) => ({ ...m, [r.id]: e instanceof Error ? e.message : "Confronto non riuscito." }));
+    } finally {
+      setInConfronto((m) => ({ ...m, [r.id]: false }));
+    }
+  };
+
+  const setRilevato = (id: string, patch: Partial<PrezzoRilevato>) =>
+    setP({ rilevati: parametri.rilevati.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+
   const calcoli = righe.map((r) => calcolaLavoro3d(comeLavoro(r), parametri));
   const totale = calcoli.reduce((s, c, i) =>
     s + (num0(righe[i].oreStampa) > 0 || num0(righe[i].costoProgramma) > 0 ? c.prezzo : 0), 0);
@@ -220,7 +285,16 @@ export function Stampa3dView() {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <label className="flex flex-col gap-1">
+                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Materiale</span>
+                <input className={inputCls} value={r.materiale} placeholder="PLA, PETG, ABS, pellet…" onChange={(e) => upd(r.id, { materiale: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Dimensioni (cm)</span>
+                <input className={inputCls} value={r.dimensioni} placeholder="es. 20 × 15 × 10" onChange={(e) => upd(r.id, { dimensioni: e.target.value })} />
+              </label>
+              <Campo label="Peso a pezzo (dal programma)" suffix="g" value={r.pesoGrammi} onChange={(v) => upd(r.id, { pesoGrammi: v })} />
               <Campo label="Costi dal programma a pezzo" suffix="€" value={r.costoProgramma} onChange={(v) => upd(r.id, { costoProgramma: v })} />
               <Campo label="Ore di stampa a pezzo" suffix="h" value={r.oreStampa} onChange={(v) => upd(r.id, { oreStampa: v })} />
               <Campo label="Quantità" suffix="pz" value={r.quantita} onChange={(v) => upd(r.id, { quantita: v })} />
@@ -249,8 +323,44 @@ export function Stampa3dView() {
                 {c.alMinimo && (
                   <div className="mt-2 text-xs font-semibold text-amber-700">Portato al minimo d'ordine ({eur(c.minimo)})</div>
                 )}
+                <div className="mt-2 text-xs text-muted-foreground">
+                  Ricarico sulle spese del programma: ×{num(num0(r.costoProgramma) > 0 ? c.prezzoPezzo / num0(r.costoProgramma) : 0, 1)}
+                </div>
+                <button type="button" onClick={() => confronta(r)} disabled={inConfronto[r.id] || c.prezzoPezzo <= 0}
+                  className="mt-3 w-full inline-flex items-center justify-center gap-2 px-3 py-2 border-2 border-ink rounded-sm text-[11px] uppercase tracking-wider font-semibold bg-background hover:bg-ink hover:text-paper disabled:opacity-50">
+                  {inConfronto[r.id] ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  Confronta con la concorrenza
+                </button>
               </div>
             </div>
+            {erroreConfronto[r.id] && (
+              <div className="text-sm text-destructive">{erroreConfronto[r.id]}</div>
+            )}
+            {r.esito && (() => {
+              const e = r.esito;
+              const stile = e.giudizio === "in_linea"
+                ? "border-green-600 bg-green-50 dark:bg-green-950/30"
+                : e.giudizio === "sotto" ? "border-amber-600 bg-amber-50 dark:bg-amber-950/30" : "border-red-600 bg-red-50 dark:bg-red-950/30";
+              const titolo = e.giudizio === "in_linea" ? "In linea con la concorrenza"
+                : e.giudizio === "sotto" ? "Sotto la concorrenza: c'è spazio per alzare" : "Sopra la concorrenza: rischi di non vendere";
+              const superato = Math.abs(e.prezzoConfrontato - c.prezzoPezzo) > 0.005;
+              return (
+                <div className={`border-2 rounded-sm p-3 text-sm space-y-1 ${stile}`}>
+                  <div className="font-semibold">{titolo}</div>
+                  <div>
+                    Mercato stimato: <b>{eur(e.fasciaMin)} – {eur(e.fasciaMax)}</b> a pezzo
+                    {e.prezzoTipico ? <> (tipico {eur(e.prezzoTipico)})</> : null} · nostro prezzo confrontato {eur(e.prezzoConfrontato)}
+                  </div>
+                  {e.motivazione && <div className="text-muted-foreground">{e.motivazione}</div>}
+                  {e.consiglio && <div><b>Consiglio:</b> {e.consiglio}</div>}
+                  <div className="text-[11px] text-muted-foreground">
+                    Affidabilità {e.affidabilita} · basata su {e.prezziRegistrati} prezzi della concorrenza registrati
+                    {e.affidabilita === "bassa" && " — registra in Parametri qualche prezzo reale di pezzi simili per una stima più sicura"}
+                    {superato && " · il prezzo è cambiato dopo il confronto: rifallo"}
+                  </div>
+                </div>
+              );
+            })()}
           </section>
         );
       })}
@@ -321,7 +431,52 @@ export function Stampa3dView() {
               </div>
             </div>
 
-            <button type="button" onClick={() => setRawParametri(PARAMETRI_3D_DEFAULT)}
+            <div className="space-y-3">
+              <div className="text-[11px] uppercase tracking-widest font-semibold">Prezzi della concorrenza rilevati</div>
+              <p className="text-xs text-muted-foreground">
+                Ogni prezzo reale che trovi (preventivo online, richiesta a un concorrente, listino) va qui, IVA esclusa e a pezzo.
+                L'AI li usa per confrontare i tuoi prezzi: più pezzi simili registri, più il confronto è affidabile.
+              </p>
+              {parametri.rilevati.length > 0 && (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm min-w-[900px]">
+                    <thead className="text-[10px] uppercase tracking-wider text-muted-foreground text-left">
+                      <tr><th>Fonte</th><th>Data</th><th>Descrizione</th><th>Dimensioni cm</th><th>Peso g</th><th>Materiale</th><th>Pz</th><th>€ a pezzo</th><th></th></tr>
+                    </thead>
+                    <tbody className="[&_td]:pr-2 [&_td]:py-1">
+                      {parametri.rilevati.map((x) => (
+                        <tr key={x.id}>
+                          <td><input className={inputCls} value={x.fonte} onChange={(e) => setRilevato(x.id, { fonte: e.target.value })} /></td>
+                          <td><input className={inputCls} value={x.data} onChange={(e) => setRilevato(x.id, { data: e.target.value })} /></td>
+                          <td><input className={inputCls} value={x.descrizione} onChange={(e) => setRilevato(x.id, { descrizione: e.target.value })} /></td>
+                          <td><input className={inputCls} value={x.dimensioni} onChange={(e) => setRilevato(x.id, { dimensioni: e.target.value })} /></td>
+                          <td><input className={inputCls} inputMode="decimal" defaultValue={x.pesoGrammi || ""} onChange={(e) => setRilevato(x.id, { pesoGrammi: num0(e.target.value) })} /></td>
+                          <td><input className={inputCls} value={x.materiale} onChange={(e) => setRilevato(x.id, { materiale: e.target.value })} /></td>
+                          <td><input className={inputCls} inputMode="numeric" defaultValue={x.quantita} onChange={(e) => setRilevato(x.id, { quantita: Math.max(1, Math.floor(num0(e.target.value)) || 1) })} /></td>
+                          <td><input className={inputCls} inputMode="decimal" defaultValue={x.prezzoPezzo || ""} onChange={(e) => setRilevato(x.id, { prezzoPezzo: num0(e.target.value) })} /></td>
+                          <td>
+                            <button type="button" title="Togli" onClick={() => setP({ rilevati: parametri.rilevati.filter((y) => y.id !== x.id) })}
+                              className="h-9 px-2 border-2 border-ink/30 rounded-sm text-ink/60 hover:bg-destructive hover:text-destructive-foreground">
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <button type="button"
+                onClick={() => setP({ rilevati: [...parametri.rilevati, {
+                  id: uid(), fonte: "", data: new Date().toLocaleDateString("it-IT"), descrizione: "", dimensioni: "",
+                  pesoGrammi: 0, materiale: "PLA", quantita: 1, prezzoPezzo: 0,
+                }] })}
+                className="inline-flex items-center gap-2 px-3 py-1.5 border-2 border-ink/40 rounded-sm text-[11px] uppercase tracking-wider font-semibold">
+                <Plus className="w-3.5 h-3.5" /> Aggiungi prezzo rilevato
+              </button>
+            </div>
+
+            <button type="button" onClick={() => setRawParametri({ ...PARAMETRI_3D_DEFAULT, rilevati: parametri.rilevati })}
               className="text-xs underline text-muted-foreground hover:text-ink">
               Ripristina i valori di partenza
             </button>

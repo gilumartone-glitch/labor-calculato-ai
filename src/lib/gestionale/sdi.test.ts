@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invioCorrente, provaSdi, siPuoInviare, type InvioSdi } from "./sdi";
+import { codiceAccessoAruba } from "../../../supabase/functions/gestionale-sdi/accesso-esito";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
@@ -8,6 +9,12 @@ const invio = (p: Partial<InvioSdi>): InvioSdi => ({ id: "1", ambiente: "produzi
 
 describe("invio allo SDI", () => {
   beforeEach(() => invoke.mockReset());
+  it("distingue i codici noti di rifiuto senza restituire dettagli riservati", () => {
+    expect(codiceAccessoAruba({ error: "invalid_grant", error_description: "dettaglio riservato" })).toBe("invalid_grant");
+    expect(codiceAccessoAruba({ error: "unsupported_grant_type" })).toBe("unsupported_grant_type");
+    expect(codiceAccessoAruba({ error: "valore riservato", error_description: "dettaglio riservato" })).toBe("non_specificato");
+    expect(codiceAccessoAruba(null)).toBe("non_specificato");
+  });
   it("un rifiuto previsto di Aruba non viene scambiato per accesso riuscito", async () => {
     invoke.mockResolvedValue({ data: { ok: false, codice: "aruba_accesso_rifiutato", error: "Accesso DEMO rifiutato" }, error: null });
     await expect(provaSdi()).rejects.toThrow("Accesso DEMO rifiutato");

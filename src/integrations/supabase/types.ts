@@ -2424,6 +2424,62 @@ export type Database = {
           },
         ]
       }
+      gest_sdi_automatico: {
+        Row: {
+          attivo: boolean
+          chiave_pubblica: string
+          id: boolean
+          indirizzo: string
+          parola: string
+          ultimo_giro: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attivo?: boolean
+          chiave_pubblica: string
+          id?: boolean
+          indirizzo: string
+          parola?: string
+          ultimo_giro?: string | null
+        }
+        Update: {
+          attivo?: boolean
+          chiave_pubblica?: string
+          id?: boolean
+          indirizzo?: string
+          parola?: string
+          ultimo_giro?: string | null
+        }
+        Relationships: []
+      }
+      gest_sdi_controlli: {
+        Row: {
+          ambiente: string
+          errore: string | null
+          eseguito_il: string
+          id: string
+          nuove: number
+          trovate: number
+        }
+        ComputedFields: never
+        Insert: {
+          ambiente: string
+          errore?: string | null
+          eseguito_il?: string
+          id?: string
+          nuove?: number
+          trovate?: number
+        }
+        Update: {
+          ambiente?: string
+          errore?: string | null
+          eseguito_il?: string
+          id?: string
+          nuove?: number
+          trovate?: number
+        }
+        Relationships: []
+      }
       gest_sdi_invii: {
         Row: {
           aggiornata_il: string
@@ -2484,6 +2540,49 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      gest_sdi_ricevute: {
+        Row: {
+          ambiente: string
+          archiviata_da: string | null
+          archiviata_il: string | null
+          contenuto: string
+          data: string | null
+          esito: string | null
+          id: string
+          mittente: string | null
+          nome_file: string
+          numero: string | null
+          scaricata_il: string
+        }
+        ComputedFields: never
+        Insert: {
+          ambiente: string
+          archiviata_da?: string | null
+          archiviata_il?: string | null
+          contenuto: string
+          data?: string | null
+          esito?: string | null
+          id?: string
+          mittente?: string | null
+          nome_file: string
+          numero?: string | null
+          scaricata_il?: string
+        }
+        Update: {
+          ambiente?: string
+          archiviata_da?: string | null
+          archiviata_il?: string | null
+          contenuto?: string
+          data?: string | null
+          esito?: string | null
+          id?: string
+          mittente?: string | null
+          nome_file?: string
+          numero?: string | null
+          scaricata_il?: string
+        }
+        Relationships: []
       }
       gest_segreti: {
         Row: {
@@ -4595,6 +4694,18 @@ export type Database = {
       gest_ricalcola_totali: {
         Args: { _documento_id: string }
         Returns: undefined
+      }
+      gest_sdi_automatico_stato: {
+        Args: { _attivo?: boolean }
+        Returns: boolean
+      }
+      gest_sdi_avvia_controllo: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      gest_sdi_segna_archiviate: {
+        Args: { _esito: string; _ids: string[] }
+        Returns: number
       }
       gest_storna_documento: {
         Args: { _documento_id: string }

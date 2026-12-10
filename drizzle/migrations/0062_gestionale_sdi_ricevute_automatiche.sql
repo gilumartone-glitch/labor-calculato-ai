@@ -119,6 +119,3 @@ BEGIN
   UPDATE public.gest_sdi_automatico SET ultimo_giro = giro WHERE id;
 END $$;
 REVOKE ALL ON FUNCTION public.gest_sdi_avvia_controllo() FROM PUBLIC, anon, authenticated;
-
-SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname = 'gestionale-sdi-ricevute';
-SELECT cron.schedule('gestionale-sdi-ricevute', '7 * * * *', $$SELECT public.gest_sdi_avvia_controllo()$$);

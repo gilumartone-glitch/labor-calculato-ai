@@ -163,7 +163,9 @@ async function openapi(admin: Db, ambiente: Ambiente, percorso: string, init: Re
   } finally { clearTimeout(timer); }
 }
 const motivoOpenapi = (r: { status: number; dati: any; testo: string }): string => {
-  if (r.status === 401 || r.status === 403) return "Openapi ha rifiutato la chiave: controlla che sia quella giusta per questo ambiente e che abbia i permessi SDI.";
+  // il motivo dato da Openapi aiuta a capire (chiave dell'altro ambiente, permesso mancante): si mostra ripulito da qualsiasi sequenza che possa essere una chiave
+  const detto = pulito(r.dati?.message || r.dati?.error?.message || (typeof r.dati?.error === "string" ? r.dati.error : "")).replace(/[A-Za-z0-9_\-.]{20,}/g, "…").slice(0, 200);
+  if (r.status === 401 || r.status === 403) return `Openapi ha rifiutato la chiave (errore ${r.status}${detto ? `: ${detto}` : ""}). Controlla che sia quella dell'ambiente attivo e che abbia i permessi SDI.`;
   if (r.status === 402) return "Credito Openapi esaurito: va ricaricato.";
   const m = r.dati?.message || r.dati?.error?.message || (typeof r.dati?.error === "string" ? r.dati.error : "") || (r.dati ? "" : r.testo.slice(0, 300));
   return pulito(m) || `Openapi ha risposto con errore ${r.status}.`;
@@ -328,7 +330,7 @@ Deno.serve(async (req) => {
           if (!r.ok) return json({ error: motivoOpenapi(r) }, 502);
         }
         const r = await openapi(admin, amb, `/business_registry_configurations/${fiscale}`);
-        if (r.status !== 404 && !r.ok) return json({ ok: false, error: motivoOpenapi(r) }, r.status === 401 || r.status === 403 ? 200 : 502);
+        if (r.status !== 404 && !r.ok) return json({ ok: false, error: `${motivoOpenapi(r)} Ambiente attivo: ${amb === "prova" ? "di prova (test.sdi.openapi.it)" : "vero (sdi.openapi.it)"}.` }, r.status === 401 || r.status === 403 ? 200 : 502);
         const d = r.status === 404 ? null : (r.dati?.data ?? {});
         return json({ ambiente: amb, partita_iva: fiscale, registrata: Boolean(d), pec: d?.email ?? null, scaduta: false, scadenza: null,
           descrizione: d ? `Azienda registrata presso Openapi${d.apply_signature ? ", con firma" : ", senza firma"}${d.apply_legal_storage ? ", con conservazione a norma" : ", senza conservazione a norma"}` : "La chiave funziona; l'azienda è ancora da registrare presso Openapi" });

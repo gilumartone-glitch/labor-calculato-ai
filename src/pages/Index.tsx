@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Calculator, Scissors, Printer, Hammer, Wrench, Sigma, Users, User, RotateCcw, Warehouse } from "lucide-react";
+import { Calculator, Scissors, Printer, Hammer, Wrench, Sigma, Users, User, RotateCcw, Warehouse, Box } from "lucide-react";
 import { toast } from "sonner";
 import { useSearchParams } from "react-router-dom";
 import { DepartmentView } from "@/components/calculator/DepartmentView";
@@ -23,11 +23,12 @@ import { CustomerType, priceMultiplier } from "@/lib/pricing";
 import Falegnameria from "./Falegnameria";
 import Montaggi from "./Montaggi";
 import MagazzinoCalc from "./MagazzinoCalc";
+import { Stampa3dView } from "@/components/calculator/Stampa3dView";
 import { HubLink } from "@/components/HubLink";
 import { DraftTabsBar } from "@/components/design/DraftTabsBar";
 import { NotificationsBell } from "@/components/produzione/NotificationsBell";
 
-type TabKey = DepartmentKey | "magazzino" | "montaggi" | "riepilogo";
+type TabKey = DepartmentKey | "magazzino" | "stampa3d" | "montaggi" | "riepilogo";
 
 const TABS: {
   key: TabKey;
@@ -65,6 +66,13 @@ const TABS: {
     template: { url: "", name: "" },
   },
   {
+    key: "stampa3d",
+    label: "Stampa 3D",
+    icon: Box,
+    description: "Prezzi dei pezzi in stampa 3D dai costi del programma e dalle ore macchina.",
+    template: { url: "", name: "" },
+  },
+  {
     key: "montaggi",
     label: "Montaggi",
     icon: Wrench,
@@ -99,13 +107,13 @@ const Index = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = (() => {
     const t = searchParams.get("tab") as TabKey | null;
-    const valid: TabKey[] = ["tappezzeria", "stampa", "falegnameria", "magazzino", "montaggi", "riepilogo"];
+    const valid: TabKey[] = ["tappezzeria", "stampa", "falegnameria", "magazzino", "stampa3d", "montaggi", "riepilogo"];
     return t && valid.includes(t) ? t : "stampa";
   })();
   const [activeTab, setActiveTab] = useState<TabKey>(initialTab);
   useEffect(() => {
     const t = searchParams.get("tab") as TabKey | null;
-    const valid: TabKey[] = ["tappezzeria", "stampa", "falegnameria", "magazzino", "montaggi", "riepilogo"];
+    const valid: TabKey[] = ["tappezzeria", "stampa", "falegnameria", "magazzino", "stampa3d", "montaggi", "riepilogo"];
     if (t && valid.includes(t) && t !== activeTab) setActiveTab(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
@@ -277,7 +285,16 @@ const Index = () => {
     if (serialized === lastAppliedRef.current) return;
     lastAppliedRef.current = serialized;
     try {
-      localStorage.setItem(STATE_KEY, serialized);
+      // I carrelli (Vendite, Stampa 3D) li scrivono i loro componenti nello stesso
+      // stato: vanno conservati, altrimenti una modifica qui li cancellerebbe.
+      let toWrite = serialized;
+      try {
+        const prev = JSON.parse(localStorage.getItem(STATE_KEY) || "null");
+        if (prev?.salesCarts && typeof prev.salesCarts === "object") {
+          toWrite = JSON.stringify({ ...snap, salesCarts: prev.salesCarts });
+        }
+      } catch { /* stato precedente illeggibile: si scrive quello nuovo */ }
+      localStorage.setItem(STATE_KEY, toWrite);
       window.dispatchEvent(new Event("officina:draft-state-changed"));
     } catch { /* ignore */ }
   }, [departments, jobName, quantity, margin, vat, applyVat, customerType, subProjects, activeSubProjectId, ppQuote, ppOrder]);
@@ -773,7 +790,7 @@ const Index = () => {
       <main className="mx-auto w-full max-w-7xl px-3 sm:px-6 lg:px-8 py-4 md:py-8 pb-20">
         {/* Barra prodotti finiti (sub-progetti): raggruppa le lavorazioni dei reparti
             per prodotto finito all'interno dello stesso progetto madre. */}
-        {activeTab !== "riepilogo" && activeTab !== "magazzino" && (
+        {activeTab !== "riepilogo" && activeTab !== "magazzino" && activeTab !== "stampa3d" && (
           <div className="mb-4">
             <SubProjectBar
               subProjects={subProjects}
@@ -877,6 +894,8 @@ const Index = () => {
 
             ) : activeTab === "magazzino" ? (
               <MagazzinoCalc scopeKey={`${(typeof window !== "undefined" ? localStorage.getItem("officina:active-draft") : "") || "default"}::${activeSubProjectId ?? "_none"}`} />
+            ) : activeTab === "stampa3d" ? (
+              <Stampa3dView />
             ) : activeTab === "montaggi" ? (
               <Montaggi embedded />
             ) : (

@@ -121,6 +121,12 @@
     --dept-foreground: 0 0% 100%;
     --dept-soft: 225 48% 94%;
   }
+
+  [data-dept="stampa3d"] {
+    --dept: 270 50% 45%;
+    --dept-foreground: 0 0% 100%;
+    --dept-soft: 270 45% 94%;
+  }
 }
 
 @layer base {

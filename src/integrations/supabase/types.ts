@@ -2424,6 +2424,67 @@ export type Database = {
           },
         ]
       }
+      gest_sdi_invii: {
+        Row: {
+          aggiornata_il: string
+          ambiente: string
+          autofattura_id: string | null
+          documento_id: string | null
+          id: string
+          inviata_da: string | null
+          inviata_il: string
+          messaggio: string | null
+          nome_file: string
+          notifiche: NonNullable<Json>
+          stato: string
+          uuid_esterno: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          aggiornata_il?: string
+          ambiente: string
+          autofattura_id?: string | null
+          documento_id?: string | null
+          id?: string
+          inviata_da?: string | null
+          inviata_il?: string
+          messaggio?: string | null
+          nome_file: string
+          notifiche?: NonNullable<Json>
+          stato: string
+          uuid_esterno?: string | null
+        }
+        Update: {
+          aggiornata_il?: string
+          ambiente?: string
+          autofattura_id?: string | null
+          documento_id?: string | null
+          id?: string
+          inviata_da?: string | null
+          inviata_il?: string
+          messaggio?: string | null
+          nome_file?: string
+          notifiche?: NonNullable<Json>
+          stato?: string
+          uuid_esterno?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gest_sdi_invii_autofattura_id_fkey"
+            columns: ["autofattura_id"]
+            isOneToOne: false
+            referencedRelation: "gest_autofatture"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gest_sdi_invii_documento_id_fkey"
+            columns: ["documento_id"]
+            isOneToOne: false
+            referencedRelation: "gest_documenti"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       gest_segreti: {
         Row: {
           aggiornato_da: string | null

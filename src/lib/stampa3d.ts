@@ -142,7 +142,7 @@ export const idrataParametri3d = (raw: unknown): Parametri3d => {
   if (daV1) {
     // aggiorna solo i valori mai toccati: una modifica fatta a mano resta
     stampanti = stampanti.map((s) => {
-      const vecchi = (V1 as Record<string, { tariffaOra: number; minimo: number; riservaPct: number }>)[s.id];
+      const vecchi = s.id === "bambu" || s.id === "grande" ? V1[s.id] : undefined;
       const nuovi = d.stampanti.find((x) => x.id === s.id);
       if (!vecchi || !nuovi) return s;
       return {

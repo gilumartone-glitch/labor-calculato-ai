@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invioCorrente, provaSdi, siPuoInviare, type InvioSdi } from "./sdi";
 import { avvisiCredenzialiAruba, codiceAccessoAruba } from "../../../supabase/functions/gestionale-sdi/accesso-esito";
+import { ErroreConfigurazioneSdi, esitoConfigurazioneSdi, partitaIvaDaImpostazioni, partitaIvaSdi } from "../../../supabase/functions/gestionale-sdi/azienda-config";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
@@ -23,6 +24,17 @@ describe("invio allo SDI", () => {
   it("mantiene il motivo dei rifiuti HTTP delle versioni precedenti", async () => {
     invoke.mockResolvedValue({ data: null, error: { message: "HTTP 502", context: { json: async () => ({ error: "Credenziali rifiutate" }) } } });
     await expect(provaSdi()).rejects.toThrow("Credenziali rifiutate");
+  });
+  it("blocca la prova senza scambiarla per un successo quando mancano i dati aziendali", async () => {
+    let esito;
+    try { partitaIvaDaImpostazioni(null); } catch (e) {
+      if (!(e instanceof ErroreConfigurazioneSdi)) throw e;
+      esito = esitoConfigurazioneSdi(e);
+    }
+    expect(esito).toMatchObject({ ok: false, codice: "azienda_partita_iva_mancante" });
+    invoke.mockResolvedValue({ data: esito, error: null });
+    await expect(provaSdi()).rejects.toThrow(/Impostazioni › Dati azienda/);
+    expect(invoke).toHaveBeenCalledTimes(1);
   });
   it("restituisce i dati dell'utenza solo quando la prova riesce", async () => {
     const utenza = { ambiente: "prova", descrizione: "Utenza di test", scaduta: false };
@@ -55,5 +67,18 @@ describe("avvisiCredenzialiAruba", () => {
     const avvisi = avvisiCredenzialiAruba("aruba\u200B123", " Segreta1");
     expect(avvisi).toHaveLength(3);
     expect(avvisi.join(" ")).not.toContain("Segreta1");
+  });
+});
+
+describe("partita IVA SDI", () => {
+  it("legge il formato salvato dalle impostazioni e normalizza il prefisso italiano", () => {
+    expect(partitaIvaDaImpostazioni(JSON.stringify({ partita_iva: "IT 01234567890" }))).toBe("01234567890");
+    expect(partitaIvaDaImpostazioni({ partita_iva: "01234567890" })).toBe("01234567890");
+    expect(partitaIvaSdi("it 012.345.67890")).toBe("01234567890");
+  });
+  it("non inventa una partita IVA quando i dati sono assenti, incompleti o illeggibili", () => {
+    for (const valore of [undefined, null, "", "{", "{}", '{"partita_iva":"123"}', { partita_iva: 1234567890 }]) {
+      expect(() => partitaIvaDaImpostazioni(valore)).toThrow(ErroreConfigurazioneSdi);
+    }
   });
 });

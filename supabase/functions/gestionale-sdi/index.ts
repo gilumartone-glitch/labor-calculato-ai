@@ -4,6 +4,7 @@
 // Più il controllo automatico delle ricevute, chiamato ogni ora dal database con una parola d'ordine.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { avvisiCredenzialiAruba, codiceAccessoAruba } from "./accesso-esito.ts";
+import { ErroreConfigurazioneSdi, esitoConfigurazioneSdi, partitaIvaDaImpostazioni, partitaIvaSdi } from "./azienda-config.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -176,13 +177,9 @@ export function statoDaNotifiche(tipi: string[]): "inviata" | "consegnata" | "ma
   return "inviata";
 }
 const partitaIvaAzienda = async (admin: Db): Promise<string> => {
-  const { data: az } = await admin.from("gest_impostazioni").select("valore").eq("chiave", "azienda").maybeSingle();
-  // i dati azienda sono salvati come testo JSON
-  let dati: any = az?.valore ?? null;
-  if (typeof dati === "string") { try { dati = JSON.parse(dati); } catch { dati = null; } }
-  const fiscale = String(dati?.partita_iva ?? "").replace(/[\s.]+/g, "").toUpperCase().replace(/^IT/, "");
-  if (!/^\d{11}$/.test(fiscale)) throw new Errore("Partita IVA dell'azienda mancante in Impostazioni › Dati azienda.", 400);
-  return fiscale;
+  const { data: az, error } = await admin.from("gest_impostazioni").select("valore").eq("chiave", "azienda").maybeSingle();
+  if (error) throw new Errore("Non riesco a leggere i dati aziendali: riprova tra poco.", 503);
+  return partitaIvaDaImpostazioni(az?.valore);
 };
 
 /** Dallo stato della fattura in Aruba (nome o codice) allo stato dell'invio. */
@@ -448,8 +445,7 @@ Deno.serve(async (req) => {
       const ambiente = await ambienteAttivo(admin);
       if (!(await pronto(ambiente))) return json({ error: mancano(chiE, ambiente) }, 400);
       if (azione === "ricevute_elenco") {
-        const fiscale = String(corpo.partita_iva ?? "").replace(/\s+/g, "").toUpperCase().replace(/^IT/, "");
-        if (!/^\d{11}$/.test(fiscale)) return json({ error: "Partita IVA dell'azienda non valida: compila Impostazioni › Dati azienda." }, 400);
+        const fiscale = partitaIvaSdi(corpo.partita_iva);
         const dal = String(corpo.dal ?? "");
         if (!/^\d{4}-\d{2}-\d{2}$/.test(dal)) return json({ error: "Data non valida." }, 400);
         const pagina = Math.max(1, Math.min(500, Number(corpo.pagina) || 1));
@@ -468,6 +464,7 @@ Deno.serve(async (req) => {
 
     return json({ error: "Azione non prevista." }, 400);
   } catch (e) {
+    if (e instanceof ErroreConfigurazioneSdi) return json(esitoConfigurazioneSdi(e));
     // Un rifiuto delle credenziali è un esito previsto, non un guasto del server.
     // Il client mostra il motivo senza considerare il collegamento riuscito.
     if (e instanceof Errore && e.codice === "aruba_accesso_rifiutato") return json({ ok: false, codice: e.codice, error: e.message });

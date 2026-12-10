@@ -7,6 +7,8 @@
  *        − sconto quantità (sulla sola stampa)
  *        + finitura a pezzo + preparazione file una volta per lavoro,
  *        mai sotto il minimo d'ordine della stampante.
+ * La progettazione/modellazione 3D (una volta per lavoro, a tariffa propria) è a parte:
+ * non entra nel minimo né negli sconti quantità e va sul preventivo come voce separata.
  *
  * Il risultato è già prezzo di vendita: nel riepilogo passa come "Vendite",
  * quindi senza margine sopra.
@@ -62,6 +64,8 @@ export type Parametri3d = {
   rilevati: PrezzoRilevato[];
   /** €/ora di manodopera (preparazione file e finitura) */
   manodoperaOra: number;
+  /** €/ora di progettazione / modellazione 3D */
+  progettazioneOra: number;
   /** moltiplicatore per i materiali non in listino ("Altro") */
   moltiplicatoreMateriali: number;
   /** soglie in ore e sconti sulla tariffa oraria */
@@ -99,6 +103,7 @@ export const PARAMETRI_3D_DEFAULT: Parametri3d = {
   materiali: MATERIALI_3D_DEFAULT,
   rilevati: [],
   manodoperaOra: 35,
+  progettazioneOra: 40,
   moltiplicatoreMateriali: 1.3,
   soglia1Ore: 10,
   sconto1Pct: 20,
@@ -206,6 +211,7 @@ export const idrataParametri3d = (raw: unknown): Parametri3d => {
     materiali,
     rilevati,
     manodoperaOra: k("manodoperaOra"),
+    progettazioneOra: k("progettazioneOra"),
     moltiplicatoreMateriali: kStorico("moltiplicatoreMateriali"),
     soglia1Ore: k("soglia1Ore"),
     sconto1Pct: k("sconto1Pct"),
@@ -233,6 +239,8 @@ export type Lavoro3d = {
   quantita: number;
   /** ore di preparazione file, una volta per lavoro */
   orePreparazione: number;
+  /** ore di progettazione / modellazione 3D, una volta per lavoro */
+  oreProgettazione?: number;
   /** ore di finitura a pezzo */
   oreFinitura: number;
 };
@@ -253,6 +261,10 @@ export type Calcolo3d = {
   stampaPezzo: number;
   finituraPezzo: number;
   preparazione: number;
+  /** progettazione / modellazione 3D: voce a parte, una volta per lavoro */
+  progettazione: number;
+  /** stampa + progettazione */
+  totaleLavoro: number;
   totaleCalcolato: number;
   minimo: number;
   /** true se il prezzo è stato alzato al minimo d'ordine */
@@ -315,8 +327,10 @@ export const calcolaLavoro3d = (l: Lavoro3d, p: Parametri3d): Calcolo3d => {
   const prezzoPezzo = cent(Math.max(totaleCalcolato, minimo) / qta);
   const prezzo = cent(prezzoPezzo * qta);
   const costoVivo = costoBase * qta + finituraPezzo * qta + preparazione;
+  const progettazione = cent(Math.max(0, n(l.oreProgettazione)) * p.progettazioneOra);
+  const totaleLavoro = cent(prezzo + progettazione);
   return {
     stampante, materiale, costoBase, costoDaPeso, moltiplicatore, tariffaOra: tariffa, riservaPct, materiali, oreMacchina, riserva, scontoQtaPct, stampaPezzo,
-    finituraPezzo, preparazione, totaleCalcolato, minimo, alMinimo, prezzo, prezzoPezzo, costoVivo,
+    finituraPezzo, preparazione, progettazione, totaleLavoro, totaleCalcolato, minimo, alMinimo, prezzo, prezzoPezzo, costoVivo,
   };
 };

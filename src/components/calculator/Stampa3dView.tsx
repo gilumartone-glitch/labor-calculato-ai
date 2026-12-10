@@ -59,6 +59,8 @@ type Riga = {
   oreStampa: string;
   quantita: string;
   orePreparazione: string;
+  /** progettazione / modellazione 3D, una volta per lavoro */
+  oreProgettazione?: string;
   oreFinitura: string;
 };
 
@@ -83,6 +85,7 @@ const rigaVuota = (stampanteId: string): Riga => ({
   oreStampa: "",
   quantita: "1",
   orePreparazione: "0,25",
+  oreProgettazione: "0",
   oreFinitura: "0",
 });
 
@@ -121,6 +124,7 @@ const comeLavoro = (r: Riga, p: Parametri3d): Lavoro3d => ({
   oreStampa: num0(r.oreStampa),
   quantita: Math.max(1, Math.floor(num0(r.quantita) || 1)),
   orePreparazione: num0(r.orePreparazione),
+  oreProgettazione: num0(r.oreProgettazione ?? "0"),
   oreFinitura: num0(r.oreFinitura),
 });
 
@@ -131,7 +135,7 @@ const leggiRighe = (): Riga[] => {
     if (!Array.isArray(list)) return [];
     return list
       .map((l: any) => (l?.lavoro3d && typeof l.lavoro3d === "object"
-        ? { ...rigaVuota(String(l.lavoro3d.stampanteId ?? "bambu")), ...l.lavoro3d, id: l.id || uid() }
+        ? { ...rigaVuota(String(l.lavoro3d.stampanteId ?? "bambu")), ...l.lavoro3d, id: l.lavoro3d.id || l.id || uid() }
         : null))
       .filter(Boolean) as Riga[];
   } catch { return []; }
@@ -141,15 +145,31 @@ const scriviCarrello = (righe: Riga[], p: Parametri3d) => {
   try {
     const raw = window.localStorage.getItem(DRAFT_STATE_KEY);
     const parsed = raw ? JSON.parse(raw) : {};
-    const cart = righe
-      .filter((r) => num0(r.oreStampa) > 0 || num0(r.costoProgramma) > 0)
-      .map((r) => {
+    const cart = righe.flatMap((r) => {
         const l = comeLavoro(r, p);
         const c = calcolaLavoro3d(l, p);
-        const nome = r.descrizione.trim() ? `Stampa 3D · ${r.descrizione.trim()}` : "Stampa 3D";
+        const descr = r.descrizione.trim();
+        const righeCarrello: any[] = [];
+        // Progettazione / modellazione: voce separata del preventivo, una volta per lavoro.
+        // Se nel progetto c'è solo la progettazione, la riga di stampa non c'è.
+        if (c.progettazione > 0) {
+          righeCarrello.push({
+            id: `${r.id}-prog`,
+            materialId: "",
+            qty: 1,
+            name: descr ? `Progettazione 3D · ${descr}` : "Progettazione 3D",
+            variant: "modellazione e preparazione del file di stampa",
+            unit: "pz",
+            priceSell: c.progettazione,
+            pricePurchase: 0,
+            category: CART_KEY_3D,
+          });
+        }
+        if (!(num0(r.oreStampa) > 0 || num0(r.costoProgramma) > 0)) return righeCarrello;
+        const nome = descr ? `Stampa 3D · ${descr}` : "Stampa 3D";
         // Va sul preventivo del cliente: niente ore né stampante, solo cosa riceve.
         const dettagli = [nomeMateriale(r, p), l.oreFinitura > 0 ? "finitura inclusa" : "senza finitura"].filter(Boolean).join(" · ");
-        return {
+        righeCarrello.unshift({
           id: r.id,
           materialId: "",
           qty: l.quantita,
@@ -160,7 +180,10 @@ const scriviCarrello = (righe: Riga[], p: Parametri3d) => {
           pricePurchase: 0,
           category: CART_KEY_3D,
           lavoro3d: r,
-        };
+        });
+        // le righe di sola progettazione portano comunque i dati del pezzo, per ricaricarli
+        if (righeCarrello.length > 0 && !righeCarrello.some((x) => x.lavoro3d)) righeCarrello[0].lavoro3d = r;
+        return righeCarrello;
       });
     const salesCarts = { ...(parsed?.salesCarts || {}) };
     if (cart.length === 0) delete salesCarts[CART_KEY_3D];
@@ -300,7 +323,7 @@ export function Stampa3dView() {
   const setMateriale = (id: string, patch: Partial<Materiale3d>) =>
     setP({ materiali: parametri.materiali.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
   const totale = calcoli.reduce((s, c, i) =>
-    s + (num0(righe[i].oreStampa) > 0 || num0(righe[i].costoProgramma) > 0 ? c.prezzo : 0), 0);
+    s + (num0(righe[i].oreStampa) > 0 || num0(righe[i].costoProgramma) > 0 ? c.prezzo : 0) + c.progettazione, 0);
 
   return (
     <div className="space-y-6">
@@ -384,6 +407,7 @@ export function Stampa3dView() {
               <Campo label="Quantità" suffix="pz" value={r.quantita} onChange={(v) => upd(r.id, { quantita: v })} />
               <Campo label="Preparazione file (una volta)" suffix="h" value={r.orePreparazione} onChange={(v) => upd(r.id, { orePreparazione: v })} />
               <Campo label="Finitura a pezzo" suffix="h" value={r.oreFinitura} onChange={(v) => upd(r.id, { oreFinitura: v })} />
+              <Campo label="Progettazione / modellazione 3D (una volta)" suffix="h" value={r.oreProgettazione ?? "0"} onChange={(v) => upd(r.id, { oreProgettazione: v })} />
             </div>
 
             <div className="grid md:grid-cols-[1fr_260px] gap-4 items-start">
@@ -398,12 +422,21 @@ export function Stampa3dView() {
                   <tr><td>Preparazione file</td><td>{eur(c.preparazione)}</td></tr>
                   <tr className="border-t"><td>Totale calcolato ({qta} pz)</td><td>{eur(c.totaleCalcolato)}</td></tr>
                   <tr><td className="text-muted-foreground">Costo vivo (programma + manodopera)</td><td className="text-muted-foreground">{eur(c.costoVivo)}</td></tr>
+                  {c.progettazione > 0 && (
+                    <tr className="border-t"><td>Progettazione 3D ({num(num0(r.oreProgettazione ?? "0"), 2)} h × {eur(parametri.progettazioneOra)}/h) · voce a parte nel preventivo</td><td>{eur(c.progettazione)}</td></tr>
+                  )}
                 </tbody>
               </table>
               <div className="border-2 border-dept bg-dept-soft/40 rounded-sm p-4 text-right">
                 <div className="text-[10px] uppercase tracking-widest text-muted-foreground">Prezzo al cliente</div>
                 <div className="font-display text-3xl font-semibold">{eur(c.prezzo)}</div>
                 <div className="text-xs text-muted-foreground">+ IVA · {eur(c.prezzoPezzo)} a pezzo</div>
+                {c.progettazione > 0 && (
+                  <div className="mt-2 text-xs">
+                    + progettazione {eur(c.progettazione)}<br />
+                    <b>Totale lavoro {eur(c.totaleLavoro)}</b> + IVA
+                  </div>
+                )}
                 {c.alMinimo && (
                   <div className="mt-2 text-xs font-semibold text-amber-700">Portato al minimo d'ordine ({eur(c.minimo)})</div>
                 )}
@@ -497,6 +530,7 @@ export function Stampa3dView() {
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <CampoNumero label="Manodopera" suffix="€/h" value={parametri.manodoperaOra} onChange={(v) => setP({ manodoperaOra: v })} />
+              <CampoNumero label="Progettazione / modellazione 3D" suffix="€/h" value={parametri.progettazioneOra} onChange={(v) => setP({ progettazioneOra: v })} />
               <CampoNumero label="Moltiplicatore per «Altro»" suffix="×" value={parametri.moltiplicatoreMateriali} onChange={(v) => setP({ moltiplicatoreMateriali: v })} />
             </div>
 

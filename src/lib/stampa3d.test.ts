@@ -116,6 +116,13 @@ describe("stampa 3D", () => {
     expect(grande.prezzo).toBeCloseTo(536.6, 1);
   });
 
+  it("progettazione: voce a parte, fuori da minimo e sconti", () => {
+    const c = calcolaLavoro3d({ ...base, stampanteId: "bambu", costoProgramma: 3, oreStampa: 4, orePreparazione: 0.25, oreProgettazione: 2 }, P);
+    expect(c.prezzo).toBe(30);
+    expect(c.progettazione).toBe(80);
+    expect(c.totaleLavoro).toBe(110);
+  });
+
   it("parametri salvati incompleti prendono i valori di partenza", () => {
     const p = idrataParametri3d({ manodoperaOra: "40" });
     expect(p.manodoperaOra).toBe(40);

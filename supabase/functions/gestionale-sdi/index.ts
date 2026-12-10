@@ -177,7 +177,10 @@ export function statoDaNotifiche(tipi: string[]): "inviata" | "consegnata" | "ma
 }
 const partitaIvaAzienda = async (admin: Db): Promise<string> => {
   const { data: az } = await admin.from("gest_impostazioni").select("valore").eq("chiave", "azienda").maybeSingle();
-  const fiscale = String(az?.valore?.partita_iva ?? "").replace(/\s+/g, "").toUpperCase().replace(/^IT/, "");
+  // i dati azienda sono salvati come testo JSON
+  let dati: any = az?.valore ?? null;
+  if (typeof dati === "string") { try { dati = JSON.parse(dati); } catch { dati = null; } }
+  const fiscale = String(dati?.partita_iva ?? "").replace(/[\s.]+/g, "").toUpperCase().replace(/^IT/, "");
   if (!/^\d{11}$/.test(fiscale)) throw new Errore("Partita IVA dell'azienda mancante in Impostazioni › Dati azienda.", 400);
   return fiscale;
 };

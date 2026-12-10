@@ -54,7 +54,7 @@ export type PrezzoRilevato = {
 };
 
 export type Parametri3d = {
-  /** 2 = valori rivisti il 10/12/2026 con listino materiali */
+  /** 2 = listino materiali (10/12/2026); 3 = margini più bassi per conquistare clienti (10/12/2026) */
   versione: number;
   stampanti: Stampante3d[];
   materiali: Materiale3d[];
@@ -80,26 +80,26 @@ const B = ["bambu"];
 const G = ["grande"];
 /** Listino di partenza: €/kg indicativi, da sostituire con i prezzi d'acquisto veri. */
 export const MATERIALI_3D_DEFAULT: Materiale3d[] = [
-  { id: "pla", nome: "PLA", stampanti: B, euroKg: 20, moltiplicatore: 1.5, maggiorazioneOraPct: 0, rischioExtraPct: 0 },
-  { id: "petg", nome: "PETG", stampanti: B, euroKg: 22, moltiplicatore: 1.5, maggiorazioneOraPct: 10, rischioExtraPct: 3 },
-  { id: "abs-asa", nome: "ABS / ASA", stampanti: B, euroKg: 25, moltiplicatore: 1.6, maggiorazioneOraPct: 20, rischioExtraPct: 5 },
-  { id: "tpu", nome: "TPU (flessibile)", stampanti: B, euroKg: 35, moltiplicatore: 1.6, maggiorazioneOraPct: 30, rischioExtraPct: 5 },
-  { id: "cf", nome: "PLA/PETG caricato carbonio", stampanti: B, euroKg: 45, moltiplicatore: 1.6, maggiorazioneOraPct: 15, rischioExtraPct: 5 },
-  { id: "pla-pellet", nome: "PLA pellet", stampanti: G, euroKg: 6, moltiplicatore: 1.4, maggiorazioneOraPct: 0, rischioExtraPct: 0 },
-  { id: "petg-pellet", nome: "PETG pellet", stampanti: G, euroKg: 6, moltiplicatore: 1.4, maggiorazioneOraPct: 10, rischioExtraPct: 3 },
-  { id: "abs-pellet", nome: "ABS / ASA pellet", stampanti: G, euroKg: 5, moltiplicatore: 1.5, maggiorazioneOraPct: 20, rischioExtraPct: 5 },
+  { id: "pla", nome: "PLA", stampanti: B, euroKg: 20, moltiplicatore: 1.3, maggiorazioneOraPct: 0, rischioExtraPct: 0 },
+  { id: "petg", nome: "PETG", stampanti: B, euroKg: 22, moltiplicatore: 1.3, maggiorazioneOraPct: 10, rischioExtraPct: 3 },
+  { id: "abs-asa", nome: "ABS / ASA", stampanti: B, euroKg: 25, moltiplicatore: 1.4, maggiorazioneOraPct: 20, rischioExtraPct: 5 },
+  { id: "tpu", nome: "TPU (flessibile)", stampanti: B, euroKg: 35, moltiplicatore: 1.4, maggiorazioneOraPct: 30, rischioExtraPct: 5 },
+  { id: "cf", nome: "PLA/PETG caricato carbonio", stampanti: B, euroKg: 45, moltiplicatore: 1.4, maggiorazioneOraPct: 15, rischioExtraPct: 5 },
+  { id: "pla-pellet", nome: "PLA pellet", stampanti: G, euroKg: 6, moltiplicatore: 1.25, maggiorazioneOraPct: 0, rischioExtraPct: 0 },
+  { id: "petg-pellet", nome: "PETG pellet", stampanti: G, euroKg: 6, moltiplicatore: 1.25, maggiorazioneOraPct: 10, rischioExtraPct: 3 },
+  { id: "abs-pellet", nome: "ABS / ASA pellet", stampanti: G, euroKg: 5, moltiplicatore: 1.3, maggiorazioneOraPct: 20, rischioExtraPct: 5 },
 ];
 
 export const PARAMETRI_3D_DEFAULT: Parametri3d = {
-  versione: 2,
+  versione: 3,
   stampanti: [
-    { id: "bambu", nome: "Bambu Lab 30×30×30", tariffaOra: 4, minimo: 25, riservaPct: 5 },
-    { id: "grande", nome: "Grande formato 100×100×100", tariffaOra: 12, minimo: 120, riservaPct: 15 },
+    { id: "bambu", nome: "Bambu Lab 30×30×30", tariffaOra: 2.5, minimo: 20, riservaPct: 5 },
+    { id: "grande", nome: "Grande formato 100×100×100", tariffaOra: 9, minimo: 100, riservaPct: 10 },
   ],
   materiali: MATERIALI_3D_DEFAULT,
   rilevati: [],
   manodoperaOra: 35,
-  moltiplicatoreMateriali: 1.5,
+  moltiplicatoreMateriali: 1.3,
   soglia1Ore: 10,
   sconto1Pct: 20,
   soglia2Ore: 50,
@@ -110,13 +110,27 @@ export const PARAMETRI_3D_DEFAULT: Parametri3d = {
   scontoQta2Pct: 25,
 };
 
-/** Valori della prima versione: dove sono rimasti tali, passano a quelli rivisti. */
-const V1 = {
-  bambu: { tariffaOra: 3, minimo: 30, riservaPct: 0 },
-  grande: { tariffaOra: 12, minimo: 100, riservaPct: 12 },
-  scontoQta1Pct: 15,
-  scontoQta2Pct: 30,
-} as const;
+type Storico = {
+  stampanti: Record<string, { tariffaOra: number; minimo: number; riservaPct: number }>;
+  scontoQta1Pct: number;
+  scontoQta2Pct: number;
+  moltiplicatoreMateriali: number;
+  /** moltiplicatore dei materiali del listino di partenza */
+  materiali: Record<string, number>;
+};
+/** Valori di partenza delle versioni precedenti: dove sono rimasti tali, passano a quelli attuali.
+ *  Quello che è stato cambiato a mano resta com'è. */
+const STORICO: Record<number, Storico> = {
+  1: {
+    stampanti: { bambu: { tariffaOra: 3, minimo: 30, riservaPct: 0 }, grande: { tariffaOra: 12, minimo: 100, riservaPct: 12 } },
+    scontoQta1Pct: 15, scontoQta2Pct: 30, moltiplicatoreMateriali: 1.5, materiali: {},
+  },
+  2: {
+    stampanti: { bambu: { tariffaOra: 4, minimo: 25, riservaPct: 5 }, grande: { tariffaOra: 12, minimo: 120, riservaPct: 15 } },
+    scontoQta1Pct: 10, scontoQta2Pct: 25, moltiplicatoreMateriali: 1.5,
+    materiali: { pla: 1.5, petg: 1.5, "abs-asa": 1.6, tpu: 1.6, cf: 1.6, "pla-pellet": 1.4, "petg-pellet": 1.4, "abs-pellet": 1.5 },
+  },
+};
 
 const n = (v: unknown, fallback = 0): number => {
   const x = typeof v === "string" ? Number(v.replace(",", ".")) : Number(v);
@@ -127,7 +141,9 @@ const n = (v: unknown, fallback = 0): number => {
 export const idrataParametri3d = (raw: unknown): Parametri3d => {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<Parametri3d>;
   const d = PARAMETRI_3D_DEFAULT;
-  const daV1 = n(r.versione) < 2;
+  const vecchia = STORICO[Math.max(1, Math.floor(n(r.versione, 1)) || 1)] ?? null;
+  const aggiorna = (valore: number, prima: number | undefined, ora: number) =>
+    vecchia && prima !== undefined && valore === prima ? ora : valore;
   let stampanti = Array.isArray(r.stampanti) && r.stampanti.length > 0
     ? r.stampanti
         .filter((s) => s && typeof s === "object" && s.id)
@@ -139,25 +155,22 @@ export const idrataParametri3d = (raw: unknown): Parametri3d => {
           riservaPct: n(s.riservaPct),
         }))
     : d.stampanti;
-  if (daV1) {
-    // aggiorna solo i valori mai toccati: una modifica fatta a mano resta
-    stampanti = stampanti.map((s) => {
-      const vecchi = s.id === "bambu" || s.id === "grande" ? V1[s.id] : undefined;
-      const nuovi = d.stampanti.find((x) => x.id === s.id);
-      if (!vecchi || !nuovi) return s;
+  if (vecchia) {
+    stampanti = stampanti.map((st) => {
+      const prima = vecchia.stampanti[st.id];
+      const ora = d.stampanti.find((x) => x.id === st.id);
+      if (!prima || !ora) return st;
       return {
-        ...s,
-        tariffaOra: s.tariffaOra === vecchi.tariffaOra ? nuovi.tariffaOra : s.tariffaOra,
-        minimo: s.minimo === vecchi.minimo ? nuovi.minimo : s.minimo,
-        riservaPct: s.riservaPct === vecchi.riservaPct ? nuovi.riservaPct : s.riservaPct,
+        ...st,
+        tariffaOra: aggiorna(st.tariffaOra, prima.tariffaOra, ora.tariffaOra),
+        minimo: aggiorna(st.minimo, prima.minimo, ora.minimo),
+        riservaPct: aggiorna(st.riservaPct, prima.riservaPct, ora.riservaPct),
       };
     });
   }
   const k = <K extends keyof Parametri3d>(key: K) => n(r[key], d[key] as number);
-  const kV1 = (key: "scontoQta1Pct" | "scontoQta2Pct") => {
-    const v = k(key);
-    return daV1 && v === V1[key] ? (d[key] as number) : v;
-  };
+  const kStorico = (key: "scontoQta1Pct" | "scontoQta2Pct" | "moltiplicatoreMateriali") =>
+    aggiorna(k(key), vecchia?.[key], d[key]);
   const materiali = Array.isArray(r.materiali)
     ? r.materiali
         .filter((m) => m && typeof m === "object" && m.id)
@@ -166,7 +179,8 @@ export const idrataParametri3d = (raw: unknown): Parametri3d => {
           nome: String(m.nome ?? "Materiale"),
           stampanti: Array.isArray(m.stampanti) ? m.stampanti.map(String) : [],
           euroKg: n(m.euroKg),
-          moltiplicatore: n(m.moltiplicatore, 1.5) || 1,
+          moltiplicatore: aggiorna(n(m.moltiplicatore, 1.5) || 1, vecchia?.materiali[String(m.id)],
+            d.materiali.find((x) => x.id === String(m.id))?.moltiplicatore ?? (n(m.moltiplicatore, 1.5) || 1)),
           maggiorazioneOraPct: n(m.maggiorazioneOraPct),
           rischioExtraPct: n(m.rischioExtraPct),
         }))
@@ -187,20 +201,20 @@ export const idrataParametri3d = (raw: unknown): Parametri3d => {
         }))
     : [];
   return {
-    versione: 2,
+    versione: 3,
     stampanti: stampanti.length > 0 ? stampanti : d.stampanti,
     materiali,
     rilevati,
     manodoperaOra: k("manodoperaOra"),
-    moltiplicatoreMateriali: k("moltiplicatoreMateriali"),
+    moltiplicatoreMateriali: kStorico("moltiplicatoreMateriali"),
     soglia1Ore: k("soglia1Ore"),
     sconto1Pct: k("sconto1Pct"),
     soglia2Ore: k("soglia2Ore"),
     sconto2Pct: k("sconto2Pct"),
     qta1: k("qta1"),
-    scontoQta1Pct: kV1("scontoQta1Pct"),
+    scontoQta1Pct: kStorico("scontoQta1Pct"),
     qta2: k("qta2"),
-    scontoQta2Pct: kV1("scontoQta2Pct"),
+    scontoQta2Pct: kStorico("scontoQta2Pct"),
   };
 };
 

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invioCorrente, provaSdi, siPuoInviare, type InvioSdi } from "./sdi";
 import { avvisiCredenzialiAruba, codiceAccessoAruba } from "../../../supabase/functions/gestionale-sdi/accesso-esito";
 import { ErroreConfigurazioneSdi, esitoConfigurazioneSdi, partitaIvaDaImpostazioni, partitaIvaSdi } from "../../../supabase/functions/gestionale-sdi/azienda-config";
+import { intermediarioAttivo, intermediarioDellInvio } from "../../../supabase/functions/gestionale-sdi/intermediario";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
@@ -9,6 +10,14 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invo
 const invio = (p: Partial<InvioSdi>): InvioSdi => ({ id: "1", ambiente: "produzione", documento_id: "d", autofattura_id: null, nome_file: "IT1_1.xml", uuid_esterno: "u", stato: "inviata", messaggio: null, notifiche: [], inviata_il: "2027-01-10T10:00:00Z", aggiornata_il: "2027-01-10T10:00:00Z", ...p });
 
 describe("invio allo SDI", () => {
+  it("usa solo Openapi per le nuove operazioni anche con una vecchia scelta Aruba", () => {
+    for (const precedente of [undefined, null, "aruba", "openapi"]) expect(intermediarioAttivo(precedente)).toBe("openapi");
+  });
+  it("mantiene il provider originale per aggiornare gli invii storici", () => {
+    expect(intermediarioDellInvio("IT01234567890_1.xml")).toBe("aruba");
+    expect(intermediarioDellInvio("IT01234567890_1.xml.p7m")).toBe("aruba");
+    expect(intermediarioDellInvio("abc-123-uuid")).toBe("openapi");
+  });
   beforeEach(() => invoke.mockReset());
   it("distingue i codici noti di rifiuto senza restituire dettagli riservati", () => {
     expect(codiceAccessoAruba({ error: "invalid_grant", error_description: "dettaglio riservato" })).toBe("invalid_grant");

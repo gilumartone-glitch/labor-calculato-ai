@@ -4,6 +4,7 @@
 // Più il controllo automatico delle ricevute, chiamato ogni ora dal database con una parola d'ordine.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { avvisiCredenzialiAruba, codiceAccessoAruba } from "./accesso-esito.ts";
+import { intermediarioAttivo, intermediarioDellInvio } from "./intermediario.ts";
 import { ErroreConfigurazioneSdi, esitoConfigurazioneSdi, partitaIvaDaImpostazioni, partitaIvaSdi } from "./azienda-config.ts";
 
 const corsHeaders = {
@@ -28,7 +29,6 @@ const kPassword = (a: Ambiente) => `aruba_sdi_password${SUFFISSO[a]}`;
 const kSessione = (a: Ambiente) => `aruba_sdi_sessione${SUFFISSO[a]}`;
 const CHIAVE_AMBIENTE = "aruba_sdi_ambiente";
 type Intermediario = "aruba" | "openapi";
-const CHIAVE_INTERMEDIARIO = "sdi_intermediario";
 const OPENAPI: Record<Ambiente, string> = { prova: env("GESTIONALE_SDI_URL_PROVA", "https://test.sdi.openapi.it"), produzione: env("GESTIONALE_SDI_URL", "https://sdi.openapi.it") };
 const kToken = (a: Ambiente) => `openapi_sdi_token${SUFFISSO[a]}`;
 /** Con la firma automatica di Aruba il trasmittente nel file deve essere Aruba PEC. */
@@ -66,16 +66,12 @@ async function ambienteAttivo(admin: Db): Promise<Ambiente> {
 }
 
 
-async function intermediarioAttivo(admin: Db): Promise<Intermediario> {
-  return (await segreto(admin, CHIAVE_INTERMEDIARIO)) === "openapi" ? "openapi" : "aruba";
-}
 /** Le credenziali dell'intermediario per quell'ambiente ci sono? */
 async function credenzialiPresenti(admin: Db, chi: Intermediario, a: Ambiente): Promise<boolean> {
   return chi === "openapi" ? Boolean(await segreto(admin, kToken(a))) : Boolean((await segreto(admin, kUtente(a))) && (await segreto(admin, kPassword(a))));
 }
 const mancano = (chi: Intermediario, a: Ambiente) => `${chi === "openapi" ? "Manca la chiave di Openapi" : "Mancano nome utente e password di Aruba"} per l'ambiente di ${a}: si ${chi === "openapi" ? "inserisce" : "inseriscono"} in Impostazioni › Servizi.`;
 /** Un invio registrato è di Aruba se il suo identificativo è un nome di file, di Openapi se è un codice. */
-const intermediarioDellInvio = (idEsterno: string): Intermediario => (/\.(xml|p7m)$/i.test(idEsterno) ? "aruba" : "openapi");
 
 class Errore extends Error { constructor(msg: string, public status = 502, public codice?: string) { super(msg); } }
 const pulito = (t: unknown) => String(t ?? "").replace(/Bearer\s+\S+/gi, "Bearer …").replace(/\s+/g, " ").trim().slice(0, 500);
@@ -305,10 +301,8 @@ Deno.serve(async (req) => {
       if (!(await eAdmin())) return json({ error: "Lo SDI lo configura solo l'amministratore." }, 403);
       const quale: Ambiente = corpo.ambiente === "produzione" ? "produzione" : "prova";
       if (azione === "intermediario") {
-        const nuovo: Intermediario = corpo.intermediario === "openapi" ? "openapi" : "aruba";
-        const { error } = await salvaSegreto(admin, CHIAVE_INTERMEDIARIO, nuovo, io);
-        if (error) return json({ error: "Scelta non salvata." }, 503);
-        return json({ intermediario: nuovo });
+        if (corpo.intermediario !== "openapi") return json({ ok: false, error: "Openapi è l'unico intermediario disponibile." });
+        return json({ intermediario: "openapi" });
       }
       if (azione === "chiave") {
         const token = typeof corpo.chiave === "string" ? corpo.chiave.trim() : "";
@@ -336,14 +330,7 @@ Deno.serve(async (req) => {
           descrizione: d ? `Azienda registrata presso Openapi${d.apply_signature ? ", con firma" : ", senza firma"}${d.apply_legal_storage ? ", con conservazione a norma" : ", senza conservazione a norma"}` : "La chiave funziona; l'azienda è ancora da registrare presso Openapi" });
       }
       if (azione === "credenziali") {
-        const nome = typeof corpo.utente === "string" ? corpo.utente.trim() : "";
-        const password = typeof corpo.password === "string" ? corpo.password : "";
-        if (!nome || !password || nome.length > 200 || password.length > 500 || /\s/.test(nome)) return json({ error: "Servono nome utente e password di Aruba." }, 400);
-        for (const [k, v] of [[kUtente(quale), nome], [kPassword(quale), password], [kSessione(quale), "null"]] as const) {
-          const { error } = await salvaSegreto(admin, k, v, io);
-          if (error) { console.error("credenziali SDI non salvate", error.message); return json({ error: "Credenziali non salvate." }, 503); }
-        }
-        return json({ salvate: true });
+        return json({ ok: false, error: "Openapi è l'unico intermediario disponibile: inserisci la chiave in Impostazioni › Servizi." });
       }
       if (azione === "ambiente") {
         const { error } = await salvaSegreto(admin, CHIAVE_AMBIENTE, quale, io);

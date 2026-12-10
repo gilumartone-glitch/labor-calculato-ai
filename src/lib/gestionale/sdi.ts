@@ -13,7 +13,7 @@ export type InvioSdi = {
   id: string; ambiente: AmbienteSdi; documento_id: string | null; autofattura_id: string | null; nome_file: string;
   uuid_esterno: string | null; stato: StatoInvioSdi; messaggio: string | null; notifiche: NotificaSdi[]; inviata_il: string; aggiornata_il: string;
 };
-export type IntermediarioSdi = "aruba" | "openapi";
+export type IntermediarioSdi = "openapi";
 export type StatoSdi = { disponibile: boolean; intermediario: IntermediarioSdi; ambiente: AmbienteSdi; chiave_prova: boolean; chiave_produzione: boolean; pronto: boolean; motivo?: string };
 export type Riferimento = { documento_id: string } | { autofattura_id: string };
 
@@ -51,9 +51,10 @@ export async function statoSdi(): Promise<StatoSdi> {
   try {
     const s = await chiama<Partial<StatoSdi>>({ azione: "stato" });
     if (typeof s?.pronto !== "boolean") throw new Error("La funzione sul server non è aggiornata.");
-    return { disponibile: true, intermediario: s.intermediario === "openapi" ? "openapi" : "aruba", ambiente: s.ambiente === "produzione" ? "produzione" : "prova", chiave_prova: Boolean(s.chiave_prova), chiave_produzione: Boolean(s.chiave_produzione), pronto: s.pronto };
+    if (s.intermediario !== "openapi") throw new Error("Il collegamento Openapi non è ancora aggiornato sul server.");
+    return { disponibile: true, intermediario: "openapi", ambiente: s.ambiente === "produzione" ? "produzione" : "prova", chiave_prova: Boolean(s.chiave_prova), chiave_produzione: Boolean(s.chiave_produzione), pronto: s.pronto };
   } catch (e) {
-    return { disponibile: false, intermediario: "aruba", ambiente: "prova", chiave_prova: false, chiave_produzione: false, pronto: false, motivo: e instanceof Error ? e.message : String(e) };
+    return { disponibile: false, intermediario: "openapi", ambiente: "prova", chiave_prova: false, chiave_produzione: false, pronto: false, motivo: e instanceof Error ? e.message : String(e) };
   }
 }
 export const salvaCredenzialiSdi = (ambiente: AmbienteSdi, utente: string, password: string) => chiama<{ salvate: boolean }>({ azione: "credenziali", ambiente, utente, password });

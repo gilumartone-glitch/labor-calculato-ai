@@ -383,7 +383,6 @@
   var bsTimer = null;
   function bannerScena() {
     if (!home) return;
-    if (!/[?&]anteprima-banner/.test(location.search)) return; // TEMP: attivo solo in anteprima finché non viene approvato
     var banner = [].filter.call(document.querySelectorAll('.promo-banner'), function (b) {
       return b.querySelector('a[href*="in-scena-realizzazioni-scenografiche"]') && b.offsetHeight > b.offsetWidth * 1.4;
     })[0];

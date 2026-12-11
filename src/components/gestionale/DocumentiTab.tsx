@@ -3,7 +3,7 @@ import { AutofatturaDialog } from "./AutofatturaDialog";
 import { FatturaMexalDialog, RigaFatturaMexal, SceltaPeriodo } from "./FattureMexal";
 import { fattureDaMexal, nelPeriodo, type FatturaDaMexal, type Periodo } from "@/lib/gestionale/prima-nota-storica";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Workflow, ArrowLeft, Plus, Loader2, Trash2, Check, Ban, ArrowRight, ChevronDown, ChevronsUpDown, Save, ArrowUp, ArrowDown, UserPlus, FileCode2, Printer, Search, Mail, PencilRuler, Hammer } from "lucide-react";
+import { Workflow, MessageCircle, ArrowLeft, Plus, Loader2, Trash2, Check, Ban, ArrowRight, ChevronDown, ChevronsUpDown, Save, ArrowUp, ArrowDown, UserPlus, FileCode2, Printer, Search, Mail, PencilRuler, Hammer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -30,6 +30,7 @@ import type { PezzaGiacenza } from "@/lib/gestionale/types";
 import { AnagraficaDialog } from "./AnagraficheTab";
 import { FatturaElettronicaDialog } from "./FatturaElettronica";
 import { PercorsoDocumenti } from "./PercorsoDocumenti";
+import { InviaWhatsAppDialog, type DaInviareWhatsApp } from "./InviaWhatsAppDialog";
 import { InviaEmailDialog, type EmailDaInviare } from "./InviaEmailDialog";
 import { SchedeTecnicheRiga } from "./SchedeTecnicheRiga";
 import { contenutoScheda, creaPdfSchedaLavorazione, nomeFileSchedaLavorazione } from "@/lib/gestionale/scheda-lavorazione-pdf";
@@ -222,6 +223,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   const [fatturaElettronica, setFatturaElettronica] = useState(false);
   const [autofattura, setAutofattura] = useState(false);
   const [email, setEmail] = useState<EmailDaInviare | null>(null);
+  const [whatsapp, setWhatsapp] = useState<DaInviareWhatsApp | null>(null);
   /** Riga su cui portare il cursore dopo un'aggiunta o una cancellazione da tastiera. */
   const rigaDaFocalizzare = useRef<number | null>(null);
   const azioneTastiera = useRef<(a: AzioneTastiera) => void>(() => {});
@@ -339,6 +341,18 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
     const [azienda, logo] = await Promise.all([leggiAzienda(), logoAzienda()]);
     return new Uint8Array(creaPdfDocumento(azienda, datiStampa(), logo).output("arraybuffer"));
   };
+  /** Manda il documento su WhatsApp: il PDF si carica e nel messaggio ci va il link. */
+  const preparaWhatsApp = () => {
+    const dati = datiStampa();
+    setWhatsapp({
+      documento: { tipo: documento.tipo, numero: documento.numero, anno: documento.anno, serie: documento.serie,
+        data_documento: testata.data ?? null, oggetto: testata.oggetto ?? null },
+      telefono: anagrafica?.telefono ?? null,
+      nomeFile: nomeFilePdf(dati),
+      creaPdf: pdfPerEmail,
+    });
+  };
+
   /** Torna alla scheda di Progettazione da cui è nato il preventivo, per modificarla. */
   const apriProgettazione = async () => {
     if (!documento?.design_draft_id) return;
@@ -571,6 +585,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
             </Button>
           )}
           {!passivo && <Button size="sm" variant="outline" data-email disabled={occupato} onClick={preparaEmail}><Mail className="w-4 h-4 mr-1" /> Invia per email</Button>}
+          {!passivo && <Button size="sm" variant="outline" disabled={occupato} onClick={preparaWhatsApp} title="Carica il PDF e apre WhatsApp con il messaggio già scritto"><MessageCircle className="w-4 h-4 mr-1" /> WhatsApp</Button>}
           {eFattura && documento.stato !== "annullato" && (
             <Button size="sm" variant="outline" onClick={() => setFatturaElettronica(true)}><FileCode2 className="w-4 h-4 mr-1" /> Fattura elettronica</Button>
           )}
@@ -958,6 +973,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
         onSaved={(a) => { onAnagraficheChanged(); setTestata((p) => (p ? { ...p, anagrafica_id: a.id, pagamento: p.pagamento ?? a.pagamento } : p)); setModificato(true); }}
       />
       <InviaEmailDialog email={email} onClose={() => setEmail(null)} creaPdf={pdfPerEmail} />
+      <InviaWhatsAppDialog invio={whatsapp} onClose={() => setWhatsapp(null)} />
       <AutofatturaDialog
         onClose={() => setAutofattura(false)}
         fattura={autofattura ? {

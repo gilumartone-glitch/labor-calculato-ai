@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { linkWhatsApp, numeroInternazionale, numeroLeggibile, percorsoPdf, testoWhatsApp } from "./whatsapp";
+
+describe("numeroInternazionale", () => {
+  it("accetta il numero già internazionale", () => {
+    expect(numeroInternazionale("+39 081 759 4411")).toBe("390817594411");
+    expect(numeroInternazionale("0039 333 1234567")).toBe("393331234567");
+    expect(numeroInternazionale("+49 30 1234567")).toBe("49301234567");
+  });
+
+  it("mette il 39 ai numeri italiani scritti come si compongono", () => {
+    expect(numeroInternazionale("081/7594411")).toBe("390817594411");
+    expect(numeroInternazionale("333 123 45 67")).toBe("393331234567");
+    expect(numeroInternazionale("081.759.4411")).toBe("390817594411");
+  });
+
+  it("di più numeri prende il primo", () => {
+    expect(numeroInternazionale("333 1234567 / 081 7594411")).toBe("393331234567");
+    expect(numeroInternazionale("3331234567 e 0817594411")).toBe("393331234567");
+  });
+
+  it("torna null quando non c'è un numero da leggere", () => {
+    expect(numeroInternazionale(null)).toBeNull();
+    expect(numeroInternazionale("")).toBeNull();
+    expect(numeroInternazionale("da richiedere")).toBeNull();
+    expect(numeroInternazionale("12")).toBeNull();
+  });
+
+  it("non confonde il prefisso 39 con un numero che comincia per 39", () => {
+    // 391… scritto senza + è un cellulare italiano: il 39 va aggiunto
+    expect(numeroLeggibile(numeroInternazionale("+39 391 1234567")!)).toBe("+39 3911234567");
+  });
+});
+
+describe("testoWhatsApp", () => {
+  const azienda = { denominazione: "Prova Scene S.r.l.s." };
+  const doc = { tipo: "preventivo" as const, numero: 345, anno: 2026, serie: null, data_documento: "2026-12-11", oggetto: "Fondale dipinto" };
+
+  it("scrive riferimento, link e oggetto", () => {
+    const t = testoWhatsApp(doc, azienda, "https://esempio/file.pdf");
+    expect(t).toContain("il preventivo n. 345/2026 del 11/12/2026");
+    expect(t).toContain("https://esempio/file.pdf");
+    expect(t).toContain("Oggetto: Fondale dipinto");
+    expect(t).toContain("Prova Scene S.r.l.s.");
+  });
+
+  it("usa l'articolo giusto per la conferma d'ordine", () => {
+    expect(testoWhatsApp({ ...doc, tipo: "ordine" }, azienda, "x")).toContain("la conferma d'ordine n. 345/2026");
+  });
+
+  it("sta in piedi anche senza numero, data e oggetto", () => {
+    const t = testoWhatsApp({ tipo: "preventivo", numero: null, anno: null, serie: null }, azienda, "x");
+    expect(t).toContain("il preventivo si scarica da qui");
+    expect(t).not.toContain("n. bozza");
+    expect(t).not.toContain("undefined");
+  });
+});
+
+describe("linkWhatsApp", () => {
+  it("mette il messaggio nel collegamento senza rovinarlo", () => {
+    const url = new URL(linkWhatsApp("393331234567", "Riga uno\nhttps://x/y.pdf?a=1&b=2"));
+    expect(url.pathname).toBe("/393331234567");
+    expect(url.searchParams.get("text")).toBe("Riga uno\nhttps://x/y.pdf?a=1&b=2");
+  });
+});
+
+describe("percorsoPdf", () => {
+  it("divide per anno e non sovrascrive", () => {
+    const p = percorsoPdf("Preventivo 345-2026.pdf", new Date("2026-12-11T10:00:00Z"));
+    expect(p.startsWith("2026/")).toBe(true);
+    expect(p.endsWith("_Preventivo_345-2026.pdf")).toBe(true);
+    expect(p).not.toContain(" ");
+  });
+});

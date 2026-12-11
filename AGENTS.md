@@ -56,6 +56,10 @@
 - Quale casella può spedire quale documento lo decide `documenti` e lo fa rispettare il server. Una casella non si cancella: si disattiva.
 - Ogni invio (riuscito o no) finisce in `gest_email_inviate`, registro di sola aggiunta scritto solo dalla funzione. Non usare l'email transazionale di Lovable per i documenti.
 
+### Gestionale — invio su WhatsApp
+- WhatsApp non allega file da un collegamento: il PDF del documento si carica nel bucket PRIVATO `gest-documenti` e nel messaggio va un link firmato valido 30 giorni (`src/lib/gestionale/whatsapp.ts`). Non rendere pubblico il bucket; i file non si sostituiscono e non si cancellano (nessuna policy di UPDATE o DELETE).
+- Il messaggio lo invia la persona da WhatsApp (link `wa.me`), l'app non spedisce nulla: parte dall'account aperto sul dispositivo, che deve essere quello aziendale (`NUMERO_AZIENDA`). Il numero del destinatario si legge dal telefono dell'anagrafica con `numeroInternazionale` e si può correggere a mano prima di aprire la chat.
+
 ### Gestionale — dati aziendali dalla partita IVA
 - La scheda di clienti e fornitori si compila dalla partita IVA con la funzione `supabase/functions/gestionale-cerca-azienda`: Openapi (Registro imprese, a pagamento, solo Italia) se in Impostazioni > Servizi c'è la chiave, altrimenti VIES (gratuito: solo denominazione e sede).
 - La chiave sta cifrata in `gest_segreti` (nessun permesso per gli utenti, RLS senza policy): mai nel codice, nei log, nella copia di sicurezza o restituita al browser. Stessa regola per ogni altra chiave di servizi esterni: va in `gest_segreti`, si inserisce da un modulo in Impostazioni.

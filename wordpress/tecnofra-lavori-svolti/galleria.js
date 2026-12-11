@@ -38,6 +38,7 @@
     '.tfl-card-testo{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:18px 20px;color:#fff}',
     '.tfl-card-cat{display:block;font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:#7fe3e8;margin-bottom:6px;font-weight:700}',
     '.tfl-card h3{color:#fff;font-size:21px;line-height:1.15;margin:0;font-weight:800}',
+    '.tfl-card-luogo{display:block;color:rgba(255,255,255,.8);font-size:13px;margin-top:5px;line-height:1.3}',
     '.tfl-card-sub{display:block;color:rgba(255,255,255,.82);font-size:13.5px;margin:6px 0 0;line-height:1.4;max-height:0;overflow:hidden;opacity:0;transition:max-height .45s ease,opacity .45s ease}',
     '.tfl-card:hover .tfl-card-sub,.tfl-card:focus-visible .tfl-card-sub{max-height:80px;opacity:1}',
     '.tfl-card-n{position:absolute;top:14px;right:14px;z-index:2;background:rgba(6,12,15,.6);backdrop-filter:blur(6px);color:#fff;font-size:11.5px;font-weight:700;padding:5px 10px;border-radius:30px}',
@@ -130,6 +131,7 @@
     '.tfl-bs-s:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(6,12,15,.85) 0%,rgba(6,12,15,0) 45%)}',
     '.tfl-bs-t{position:absolute;left:18px;right:18px;bottom:16px;z-index:2;color:#fff;font-size:17px;font-weight:800;line-height:1.15}',
     '.tfl-bs-t small{display:block;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#7fe3e8;font-weight:700;margin-bottom:5px}',
+    '.tfl-bs-l{display:block;font-size:12.5px;font-weight:500;color:rgba(255,255,255,.8);margin-top:4px}',
     '.tfl-bs-p{position:absolute;right:16px;top:16px;z-index:3;display:flex;gap:4px}',
     '.tfl-bs-p i{display:block;width:14px;height:3px;border-radius:2px;background:rgba(255,255,255,.4);transition:background .3s,width .3s}',
     '.tfl-bs-p i.on{background:#fff;width:22px}',
@@ -267,7 +269,7 @@
     elenco.forEach(function (l, i) {
       var f = l.foto[0];
       var alto = !home && f.h > f.w * 1.15;
-      var sotto = l.lavorazioni || meta(l);
+      var sotto = l.lavorazioni || [l.committente, l.anno].filter(Boolean).join(' · ');
       griglia.appendChild(el('button', {
         type: 'button', class: 'tfl-card' + (alto ? ' alto' : ''), 'data-slug': l.slug,
         style: 'animation-delay:' + Math.min(i * 60, 600) + 'ms', 'aria-label': l.spettacolo + ' — apri le foto'
@@ -277,6 +279,7 @@
         el('span', { class: 'tfl-card-testo' }, [
           l.categoria ? el('span', { class: 'tfl-card-cat', text: l.categoria }) : null,
           el('h3', { text: l.spettacolo }),
+          l.luogo ? el('span', { class: 'tfl-card-luogo', text: l.luogo }) : null,
           sotto ? el('span', { class: 'tfl-card-sub', text: sotto }) : null
         ])
       ]));
@@ -399,7 +402,8 @@
       var f = l.foto[0];
       return el('div', { class: 'tfl-bs-s' + (i ? '' : ' on') }, [
         el('img', { src: i < 2 ? urlMini(f) : null, 'data-src': urlMini(f), alt: l.spettacolo, decoding: 'async' }),
-        el('div', { class: 'tfl-bs-t' }, [l.categoria ? el('small', { text: l.categoria }) : null, l.spettacolo])
+        el('div', { class: 'tfl-bs-t' }, [l.categoria ? el('small', { text: l.categoria }) : null, l.spettacolo,
+          l.luogo ? el('span', { class: 'tfl-bs-l', text: l.luogo }) : null])
       ]);
     });
     slides.forEach(function (s) { box.appendChild(s); });

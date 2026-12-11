@@ -22,21 +22,26 @@ Deno.serve(async (req) => {
   const p = new URL(req.url).searchParams.get('p') ?? '';
   if (!PERCORSO.test(p)) return errore(400, 'Percorso non valido');
 
-  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+  const url = Deno.env.get('SUPABASE_URL');
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !serviceKey) return errore(500, 'Errore lettura');
+  const supabase = createClient(url, serviceKey, {
     auth: { persistSession: false },
   });
 
   // La foto deve appartenere a un lavoro pubblicato (come originale o come miniatura).
-  const campo = p.endsWith('-mini.jpg') ? 'thumb' : 'path';
-  const { data: lavoro, error: errLavoro } = await supabase
+  const { data: lavori, error: errLavoro } = await supabase
     .from('marketing_lavori')
     .select('id')
     .eq('pubblicato', true)
-    .contains('foto', [{ [campo]: p }])
-    .limit(1)
-    .maybeSingle();
-  if (errLavoro) return errore(500, 'Errore lettura');
-  if (!lavoro) return errore(404, 'Foto non trovata');
+    .or(`foto.cs.${JSON.stringify([{ path: p }])},foto.cs.${JSON.stringify([{ thumb: p }])}`)
+    .limit(1);
+  if (errLavoro) {
+    const codice = /^[A-Z0-9_]{1,32}$/.test(errLavoro.code ?? '') ? errLavoro.code : 'non_specificato';
+    console.error('lavori-foto: lettura fallita', codice);
+    return errore(500, 'Errore lettura');
+  }
+  if (!lavori?.length) return errore(404, 'Foto non trovata');
 
   const { data: file, error } = await supabase.storage.from(BUCKET).download(p);
   if (error || !file) return errore(404, 'Foto non trovata');

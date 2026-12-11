@@ -221,7 +221,6 @@ export const generateQuotePdf = (input: QuoteInput, mode: QuoteMode) => {
   doc.setFont("helvetica", "normal");
   if (!isCliente) {
     doc.text(`Costo totale interno: ${eurStr(subtotalCost)}`, 14, cursorY); cursorY += 5;
-    doc.text(`Margine (${num(input.margin, 1)}% base): ${eurStr(subtotalWithMargin - subtotalCost)}`, 14, cursorY); cursorY += 5;
   }
   doc.text(`Imponibile: ${eurStr(net)}`, pageW - 14, cursorY, { align: "right" }); cursorY += 5;
   if (input.applyVat) {

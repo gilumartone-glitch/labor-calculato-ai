@@ -165,7 +165,7 @@ const scriviCarrello = (righe: Riga[], p: Parametri3d) => {
             category: CART_KEY_3D,
           });
         }
-        if (!(num0(r.oreStampa) > 0 || num0(r.costoProgramma) > 0)) {
+        if (!(num0(r.oreStampa) > 0 || num0(r.pesoGrammi) > 0 || num0(r.costoProgramma) > 0)) {
           // Anche la sola progettazione deve conservare i dati per la riapertura.
           if (righeCarrello[0]) righeCarrello[0].lavoro3d = r;
           return righeCarrello;
@@ -325,7 +325,7 @@ export function Stampa3dView() {
   const setMateriale = (id: string, patch: Partial<Materiale3d>) =>
     setP({ materiali: parametri.materiali.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
   const totale = calcoli.reduce((s, c, i) =>
-    s + (num0(righe[i].oreStampa) > 0 || num0(righe[i].costoProgramma) > 0 ? c.prezzo : 0) + c.progettazione, 0);
+    s + c.prezzo + c.progettazione, 0);
 
   return (
     <div className="space-y-6">
@@ -335,7 +335,7 @@ export function Stampa3dView() {
             <Box className="w-7 h-7" /> Stampa 3D
           </h2>
           <p className="text-sm text-muted-foreground mt-2">
-            Inserisci i costi che dà il programma e le ore: il prezzo esce già di vendita (+ IVA) e va nel Riepilogo tra le Vendite, senza margine sopra. Il confronto con la concorrenza lo fa Claude.
+            Inserisci i grammi e le ore che dà il programma: il costo è quello reale della macchina (materiale, energia, ammortamento, fallimenti), poi il margine di profitto; il prezzo va nel Riepilogo tra le Vendite, senza altro margine sopra. Il confronto con la concorrenza lo fa Claude.
           </p>
         </div>
         <div className="text-right">
@@ -403,9 +403,8 @@ export function Stampa3dView() {
                   ) : null;
                 })()}
               </div>
-              <Campo label="Peso a pezzo (dal programma)" suffix="g" value={r.pesoGrammi} onChange={(v) => upd(r.id, { pesoGrammi: v })} />
-              <Campo label="Costi dal programma (vuoto: peso × €/kg)" suffix="€" value={r.costoProgramma} onChange={(v) => upd(r.id, { costoProgramma: v })} />
-              <Campo label="Ore di stampa a pezzo" suffix="h" value={r.oreStampa} onChange={(v) => upd(r.id, { oreStampa: v })} />
+              <Campo label="Materiale a pezzo (dal programma)" suffix="g" value={r.pesoGrammi} onChange={(v) => upd(r.id, { pesoGrammi: v })} />
+              <Campo label="Tempo di stampa a pezzo (dal programma)" suffix="h" value={r.oreStampa} onChange={(v) => upd(r.id, { oreStampa: v })} />
               <Campo label="Quantità" suffix="pz" value={r.quantita} onChange={(v) => upd(r.id, { quantita: v })} />
               <Campo label="Preparazione file (una volta)" suffix="h" value={r.orePreparazione} onChange={(v) => upd(r.id, { orePreparazione: v })} />
               <Campo label="Finitura a pezzo" suffix="h" value={r.oreFinitura} onChange={(v) => upd(r.id, { oreFinitura: v })} />
@@ -415,15 +414,23 @@ export function Stampa3dView() {
             <div className="grid md:grid-cols-[1fr_260px] gap-4 items-start">
               <table className="w-full text-sm">
                 <tbody className="[&_td]:py-1 [&_td:last-child]:text-right [&_td:last-child]:font-mono">
-                  <tr><td>Materiali con scarti ({c.costoDaPeso ? `${num(num0(r.pesoGrammi), 0)} g × ${eur(c.materiale?.euroKg ?? 0)}/kg` : "dal programma"}, ×{num(c.moltiplicatore, 2)})</td><td>{eur(c.materiali)}</td></tr>
-                  <tr><td>Ore macchina, scala decrescente ({eur(c.tariffaOra)}/h piena{(c.materiale?.maggiorazioneOraPct ?? 0) > 0 ? `, +${num(c.materiale!.maggiorazioneOraPct, 0)}% per ${c.materiale!.nome}` : ""})</td><td>{eur(c.oreMacchina)}</td></tr>
-                  {c.riserva > 0 && <tr><td>Riserva rischio ({num(c.riservaPct, 0)}%)</td><td>{eur(c.riserva)}</td></tr>}
-                  {c.scontoQtaPct > 0 && <tr><td>Sconto quantità sulla stampa</td><td>−{num(c.scontoQtaPct, 0)}%</td></tr>}
-                  <tr><td>Stampa a pezzo</td><td>{eur(c.stampaPezzo)}</td></tr>
-                  {c.finituraPezzo > 0 && <tr><td>Finitura a pezzo</td><td>{eur(c.finituraPezzo)}</td></tr>}
-                  <tr><td>Preparazione file</td><td>{eur(c.preparazione)}</td></tr>
+                  <tr><td>Materiale ({c.materialeDaCosto ? "costo scritto a mano" : `${num(num0(r.pesoGrammi) * qta, 0)} g × ${eur(c.materiale?.euroKg ?? 0)}/kg`})</td><td>{eur(c.materialeCosto)}</td></tr>
+                  <tr><td>Energia ({num(c.oreReali, 1)} h reali × {num(c.stampante?.consumoKw ?? 0, 2)} kW × {eur(parametri.costoKwh)}/kWh)</td><td>{eur(c.energia)}</td></tr>
+                  <tr><td>Ammortamento macchina ({num(c.oreReali, 1)} h × {eur(c.stampante?.ammortamentoOra ?? 0)}/h)</td><td>{eur(c.ammortamento)}</td></tr>
+                  <tr><td>Attrezzaggio (una volta per lavoro)</td><td>{eur(c.attrezzaggio)}</td></tr>
+                  <tr><td>Incidenza fallimenti ({num(c.fallimentiPct, 0)}%)</td><td>{eur(c.fallimenti)}</td></tr>
+                  <tr className="border-t font-semibold"><td>Costo reale della stampa</td><td>{eur(c.costoStampa)}</td></tr>
+                  <tr><td>Margine ({num(c.marginePct, 0)}%)</td><td>{eur(c.margine)}</td></tr>
+                  {c.sconto > 0 && <tr><td>Sconto quantità ({num(c.scontoQtaPct, 0)}%)</td><td>−{eur(c.sconto)}</td></tr>}
+                  {c.finitura > 0 && <tr><td>Finitura ({qta} pz × {num(num0(r.oreFinitura), 2)} h × {eur(parametri.manodoperaOra)}/h)</td><td>{eur(c.finitura)}</td></tr>}
+                  {c.preparazione > 0 && <tr><td>Preparazione file</td><td>{eur(c.preparazione)}</td></tr>}
                   <tr className="border-t"><td>Totale calcolato ({qta} pz)</td><td>{eur(c.totaleCalcolato)}</td></tr>
-                  <tr><td className="text-muted-foreground">Costo vivo (programma + manodopera)</td><td className="text-muted-foreground">{eur(c.costoVivo)}</td></tr>
+                  {(c.oreReali > 0 && Math.abs(c.oreReali - num0(r.oreStampa) * qta) > 0.01) && (
+                    <tr><td colSpan={2} className="text-xs text-muted-foreground !text-left !font-sans">
+                      Ore reali = {num(num0(r.oreStampa), 2)} h del programma × {num(c.stampante?.correttoreTempo ?? 1, 2)} correttore
+                      {(c.materiale?.maggiorazioneTempoPct ?? 0) > 0 ? ` × ${num(1 + c.materiale!.maggiorazioneTempoPct / 100, 2)} (${c.materiale!.nome})` : ""}{qta > 1 ? ` × ${qta} pz` : ""}
+                    </td></tr>
+                  )}
                   {c.progettazione > 0 && (
                     <tr className="border-t"><td>Progettazione 3D ({num(num0(r.oreProgettazione ?? "0"), 2)} h × {eur(parametri.progettazioneOra)}/h) · voce a parte nel preventivo</td><td>{eur(c.progettazione)}</td></tr>
                   )}
@@ -442,9 +449,11 @@ export function Stampa3dView() {
                 {c.alMinimo && (
                   <div className="mt-2 text-xs font-semibold text-amber-700">Portato al minimo d'ordine ({eur(c.minimo)})</div>
                 )}
-                <div className="mt-2 text-xs text-muted-foreground">
-                  Ricarico sulle spese del programma: ×{num(num0(r.costoProgramma) > 0 ? c.prezzoPezzo / num0(r.costoProgramma) : 0, 1)}
-                </div>
+                {c.prezzo > 0 && (
+                  <div className="mt-2 text-xs text-muted-foreground">
+                    Guadagno sulla stampa: <b className="text-ink">{eur(c.guadagnoStampa)}</b> ({num(c.prezzo > 0 ? c.guadagnoStampa / c.prezzo * 100 : 0, 0)}% del prezzo)
+                  </div>
+                )}
                 <button type="button" onClick={() => confronta(r)} disabled={inConfronto[r.id] || c.prezzoPezzo <= 0}
                   className="mt-3 w-full inline-flex items-center justify-center gap-2 px-3 py-2 border-2 border-ink rounded-sm text-[11px] uppercase tracking-wider font-semibold bg-background hover:bg-ink hover:text-paper disabled:opacity-50">
                   {inConfronto[r.id] ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
@@ -508,23 +517,31 @@ export function Stampa3dView() {
             <div className="space-y-3">
               <div className="text-[11px] uppercase tracking-widest font-semibold">Stampanti</div>
               {parametri.stampanti.map((s) => (
-                <div key={s.id} className="grid grid-cols-2 md:grid-cols-[2fr_1fr_1fr_1fr_auto] gap-3 items-end">
-                  <label className="flex flex-col gap-1 col-span-2 md:col-span-1">
-                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Nome</span>
-                    <input className={inputCls} value={s.nome} onChange={(e) => setStampante(s.id, { nome: e.target.value })} />
-                  </label>
-                  <CampoNumero label="Tariffa oraria piena" suffix="€/h" value={s.tariffaOra} onChange={(v) => setStampante(s.id, { tariffaOra: v })} />
-                  <CampoNumero label="Minimo d'ordine" suffix="€" value={s.minimo} onChange={(v) => setStampante(s.id, { minimo: v })} />
-                  <CampoNumero label="Riserva rischio" suffix="%" value={s.riservaPct} onChange={(v) => setStampante(s.id, { riservaPct: v })} />
-                  <button type="button" title="Togli stampante" disabled={parametri.stampanti.length <= 1}
-                    onClick={() => setP({ stampanti: parametri.stampanti.filter((x) => x.id !== s.id) })}
-                    className="h-9 px-2 border-2 border-ink/30 rounded-sm text-ink/60 hover:bg-destructive hover:text-destructive-foreground disabled:opacity-30">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                <div key={s.id} className="border-2 border-ink/15 rounded-sm p-3 space-y-3">
+                  <div className="flex items-end gap-3">
+                    <label className="flex flex-col gap-1 flex-1">
+                      <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Nome</span>
+                      <input className={inputCls} value={s.nome} onChange={(e) => setStampante(s.id, { nome: e.target.value })} />
+                    </label>
+                    <button type="button" title="Togli stampante" disabled={parametri.stampanti.length <= 1}
+                      onClick={() => setP({ stampanti: parametri.stampanti.filter((x) => x.id !== s.id) })}
+                      className="h-9 px-2 border-2 border-ink/30 rounded-sm text-ink/60 hover:bg-destructive hover:text-destructive-foreground disabled:opacity-30">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <CampoNumero label="Correttore tempo di stampa" suffix="×" value={s.correttoreTempo} onChange={(v) => setStampante(s.id, { correttoreTempo: v || 1 })} />
+                    <CampoNumero label="Consumo medio" suffix="kW" value={s.consumoKw} onChange={(v) => setStampante(s.id, { consumoKw: v })} />
+                    <CampoNumero label="Ammortamento macchina" suffix="€/h" value={s.ammortamentoOra} onChange={(v) => setStampante(s.id, { ammortamentoOra: v })} />
+                    <CampoNumero label="Attrezzaggio per lavoro" suffix="€" value={s.attrezzaggioJob} onChange={(v) => setStampante(s.id, { attrezzaggioJob: v })} />
+                    <CampoNumero label="Incidenza fallimenti" suffix="%" value={s.fallimentiPct} onChange={(v) => setStampante(s.id, { fallimentiPct: v })} />
+                    <CampoNumero label="Margine di profitto" suffix="%" value={s.marginePct} onChange={(v) => setStampante(s.id, { marginePct: v })} />
+                    <CampoNumero label="Minimo d'ordine" suffix="€" value={s.minimo} onChange={(v) => setStampante(s.id, { minimo: v })} />
+                  </div>
                 </div>
               ))}
               <button type="button"
-                onClick={() => setP({ stampanti: [...parametri.stampanti, { id: uid(), nome: "Nuova stampante", tariffaOra: 3, minimo: 30, riservaPct: 0 }] })}
+                onClick={() => setP({ stampanti: [...parametri.stampanti, { id: uid(), nome: "Nuova stampante", correttoreTempo: 1.1, consumoKw: 0.2, ammortamentoOra: 0.5, attrezzaggioJob: 1, fallimentiPct: 5, marginePct: 30, minimo: 20 }] })}
                 className="inline-flex items-center gap-2 px-3 py-1.5 border-2 border-ink/40 rounded-sm text-[11px] uppercase tracking-wider font-semibold">
                 <Plus className="w-3.5 h-3.5" /> Aggiungi stampante
               </button>
@@ -533,19 +550,19 @@ export function Stampa3dView() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <CampoNumero label="Manodopera" suffix="€/h" value={parametri.manodoperaOra} onChange={(v) => setP({ manodoperaOra: v })} />
               <CampoNumero label="Progettazione / modellazione 3D" suffix="€/h" value={parametri.progettazioneOra} onChange={(v) => setP({ progettazioneOra: v })} />
-              <CampoNumero label="Moltiplicatore per «Altro»" suffix="×" value={parametri.moltiplicatoreMateriali} onChange={(v) => setP({ moltiplicatoreMateriali: v })} />
+              <CampoNumero label="Costo energia elettrica" suffix="€/kWh" value={parametri.costoKwh} onChange={(v) => setP({ costoKwh: v })} />
             </div>
 
             <div className="space-y-3">
               <div className="text-[11px] uppercase tracking-widest font-semibold">Listino materiali</div>
               <p className="text-xs text-muted-foreground">
-                Per ogni materiale: su quali stampanti si usa, il prezzo al kg (serve solo se nel pezzo non metti il costo dato dal programma),
-                il moltiplicatore per scarti e prove, quanto in più costa l'ora macchina (materiali lenti o delicati) e il rischio in più di stampe fallite.
+                Per ogni materiale: su quali stampanti si usa, il prezzo d'acquisto al kg, quanto tempo in più richiede
+                (materiali da stampare più piano) e quante stampe in più falliscono rispetto alla media della stampante.
               </p>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm min-w-[820px]">
                   <thead className="text-[10px] uppercase tracking-wider text-muted-foreground text-left">
-                    <tr><th>Materiale</th><th>Stampanti</th><th>€/kg</th><th>Moltiplicatore</th><th>+% ora</th><th>+% rischio</th><th></th></tr>
+                    <tr><th>Materiale</th><th>Stampanti</th><th>€/kg</th><th>+% tempo</th><th>+% fallimenti</th><th></th></tr>
                   </thead>
                   <tbody className="[&_td]:pr-2 [&_td]:py-1 align-middle">
                     {parametri.materiali.map((m) => (
@@ -563,9 +580,8 @@ export function Stampa3dView() {
                           </div>
                         </td>
                         <td className="w-24"><input className={inputCls} inputMode="decimal" defaultValue={String(m.euroKg).replace(".", ",")} onChange={(e) => setMateriale(m.id, { euroKg: num0(e.target.value) })} /></td>
-                        <td className="w-24"><input className={inputCls} inputMode="decimal" defaultValue={String(m.moltiplicatore).replace(".", ",")} onChange={(e) => setMateriale(m.id, { moltiplicatore: num0(e.target.value) || 1 })} /></td>
-                        <td className="w-20"><input className={inputCls} inputMode="decimal" defaultValue={String(m.maggiorazioneOraPct)} onChange={(e) => setMateriale(m.id, { maggiorazioneOraPct: num0(e.target.value) })} /></td>
-                        <td className="w-20"><input className={inputCls} inputMode="decimal" defaultValue={String(m.rischioExtraPct)} onChange={(e) => setMateriale(m.id, { rischioExtraPct: num0(e.target.value) })} /></td>
+                        <td className="w-24"><input className={inputCls} inputMode="decimal" defaultValue={String(m.maggiorazioneTempoPct)} onChange={(e) => setMateriale(m.id, { maggiorazioneTempoPct: num0(e.target.value) })} /></td>
+                        <td className="w-24"><input className={inputCls} inputMode="decimal" defaultValue={String(m.fallimentiExtraPct)} onChange={(e) => setMateriale(m.id, { fallimentiExtraPct: num0(e.target.value) })} /></td>
                         <td>
                           <button type="button" title="Togli materiale" onClick={() => setP({ materiali: parametri.materiali.filter((x) => x.id !== m.id) })}
                             className="h-9 px-2 border-2 border-ink/30 rounded-sm text-ink/60 hover:bg-destructive hover:text-destructive-foreground">
@@ -580,21 +596,11 @@ export function Stampa3dView() {
               <button type="button"
                 onClick={() => setP({ materiali: [...parametri.materiali, {
                   id: uid(), nome: "Nuovo materiale", stampanti: parametri.stampanti.map((x) => x.id),
-                  euroKg: 0, moltiplicatore: 1.5, maggiorazioneOraPct: 0, rischioExtraPct: 0,
+                  euroKg: 0, maggiorazioneTempoPct: 0, fallimentiExtraPct: 0,
                 }] })}
                 className="inline-flex items-center gap-2 px-3 py-1.5 border-2 border-ink/40 rounded-sm text-[11px] uppercase tracking-wider font-semibold">
                 <Plus className="w-3.5 h-3.5" /> Aggiungi materiale
               </button>
-            </div>
-
-            <div>
-              <div className="text-[11px] uppercase tracking-widest font-semibold mb-2">Scala ore macchina</div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <CampoNumero label="Tariffa piena fino a" suffix="h" value={parametri.soglia1Ore} onChange={(v) => setP({ soglia1Ore: v })} />
-                <CampoNumero label="Poi sconto" suffix="%" value={parametri.sconto1Pct} onChange={(v) => setP({ sconto1Pct: v })} />
-                <CampoNumero label="Oltre" suffix="h" value={parametri.soglia2Ore} onChange={(v) => setP({ soglia2Ore: v })} />
-                <CampoNumero label="Sconto" suffix="%" value={parametri.sconto2Pct} onChange={(v) => setP({ sconto2Pct: v })} />
-              </div>
             </div>
 
             <div>

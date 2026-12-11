@@ -165,7 +165,11 @@ const scriviCarrello = (righe: Riga[], p: Parametri3d) => {
             category: CART_KEY_3D,
           });
         }
-        if (!(num0(r.oreStampa) > 0 || num0(r.costoProgramma) > 0)) return righeCarrello;
+        if (!(num0(r.oreStampa) > 0 || num0(r.costoProgramma) > 0)) {
+          // Anche la sola progettazione deve conservare i dati per la riapertura.
+          if (righeCarrello[0]) righeCarrello[0].lavoro3d = r;
+          return righeCarrello;
+        }
         const nome = descr ? `Stampa 3D · ${descr}` : "Stampa 3D";
         // Va sul preventivo del cliente: niente ore né stampante, solo cosa riceve.
         const dettagli = [nomeMateriale(r, p), l.oreFinitura > 0 ? "finitura inclusa" : "senza finitura"].filter(Boolean).join(" · ");
@@ -181,8 +185,6 @@ const scriviCarrello = (righe: Riga[], p: Parametri3d) => {
           category: CART_KEY_3D,
           lavoro3d: r,
         });
-        // le righe di sola progettazione portano comunque i dati del pezzo, per ricaricarli
-        if (righeCarrello.length > 0 && !righeCarrello.some((x) => x.lavoro3d)) righeCarrello[0].lavoro3d = r;
         return righeCarrello;
       });
     const salesCarts = { ...(parsed?.salesCarts || {}) };

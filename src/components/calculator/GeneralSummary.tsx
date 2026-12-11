@@ -75,7 +75,7 @@ export const GeneralSummary = ({
   // Margine per reparto: ogni reparto può avere la sua % oppure usa il margine globale.
   // Persistito in localStorage per non perdere le scelte tra refresh.
   const STORAGE = "officina:summary:deptMargins";
-  const [deptMargins, setDeptMargins] = useState<Record<string, number>>(() => {
+  const [deptMargins] = useState<Record<string, number>>(() => {
     try {
       if (typeof window === "undefined") return {};
       const raw = localStorage.getItem(STORAGE);
@@ -90,13 +90,9 @@ export const GeneralSummary = ({
   const marginFor = (k: string) => (k === SENZA_MARGINE ? 0 : deptMargins[k] ?? margin);
   /** I margini per reparto come li ricevono stampe e preventivo: Vendite sempre a zero. */
   const marginiReparti = { ...deptMargins, [SENZA_MARGINE]: 0 };
-  const setMarginFor = (k: string, v: number) => setDeptMargins((prev) => ({ ...prev, [k]: v }));
-  const resetMarginFor = (k: string) => setDeptMargins((prev) => { const next = { ...prev }; delete next[k]; return next; });
   // Base margine = costo senza trasferte e trasporti (che passano a costo)
   const marginBaseFor = (d: GeneralSummaryProps["departments"][number]) =>
     Math.max(0, d.totals.total - (d.totals.transports ?? 0));
-  const deptTotalWithMargin = (d: GeneralSummaryProps["departments"][number]) =>
-    d.totals.total + marginBaseFor(d) * (marginFor(d.key) / 100);
 
   const marginAmount =
     departments.reduce((s, d) => s + marginBaseFor(d) * (marginFor(d.key) / 100), 0)
@@ -241,10 +237,7 @@ export const GeneralSummary = ({
         />
 
         <dl className="space-y-3 font-mono text-sm">
-          {departments.map((d) => {
-            const m = marginFor(d.key);
-            const hasOverride = deptMargins[d.key] !== undefined;
-            return (
+          {departments.map((d) => (
               <div key={d.key} className="text-paper/80">
                 <div className="flex justify-between items-center">
                   <dt className="text-xs uppercase tracking-wider">{d.label}</dt>
@@ -252,34 +245,9 @@ export const GeneralSummary = ({
                 </div>
                 {d.key === SENZA_MARGINE ? (
                   <div className="mt-1 text-[10px] text-paper/50 uppercase tracking-wider">Prezzi di vendita · senza margine</div>
-                ) : (
-                <div className="flex justify-between items-center mt-1 text-[10px] text-paper/50">
-                  <div className="flex items-center gap-1">
-                    <span className="uppercase tracking-wider">Margine</span>
-                    <input
-                      type="number"
-                      step={0.5}
-                      value={m}
-                      onChange={(e) => setMarginFor(d.key, parseFloat(e.target.value) || 0)}
-                      className="w-12 bg-transparent border-b border-paper/30 text-center font-mono focus:outline-none focus:border-primary text-paper"
-                      title={hasOverride ? "Margine personalizzato per questo reparto" : "Usa il margine globale (clic per modificare)"}
-                    />
-                    <span>%</span>
-                    {hasOverride && (
-                      <button
-                        type="button"
-                        onClick={() => resetMarginFor(d.key)}
-                        className="ml-1 text-paper/40 hover:text-primary"
-                        title="Torna al margine globale"
-                      >↺</button>
-                    )}
-                  </div>
-                  <span className="tabular-nums text-paper/70">→ {eur(deptTotalWithMargin(d))}</span>
-                </div>
-                )}
+                ) : null}
               </div>
-            );
-          })}
+          ))}
           <div className="h-px bg-paper/20 my-3" />
           <div className="flex justify-between items-center">
             <dt className="text-xs uppercase tracking-wider text-paper/60">Subtotale costi</dt>

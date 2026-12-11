@@ -15,6 +15,7 @@ import { DepartmentAccess } from "@/components/DepartmentAccess";
 import { FloatingHubButton } from "@/components/HubLink";
 import Index from "./pages/Index";
 import { NotificationDelivery } from "@/components/NotificationDelivery";
+import DocumentoPubblico from "./pages/DocumentoPubblico";
 
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 const Auth = lazy(() => import("./pages/Auth.tsx"));
@@ -71,6 +72,7 @@ const App = () => (
             <Route path="/vendite" element={<Navigate to="/preventivi?tab=magazzino" replace />} />
             <Route path="/tappeti-danza" element={<Navigate to="/preventivi?tab=magazzino&sub=danza" replace />} />
             <Route path="/vernici-ignifughe" element={<Navigate to="/preventivi?tab=magazzino&sub=ignifugo" replace />} />
+            <Route path="/d/:codice" element={<DocumentoPubblico />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/eb-callback" element={<BankCallback />} />

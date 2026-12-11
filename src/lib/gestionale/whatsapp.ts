@@ -126,15 +126,30 @@ export function percorsoPdf(nomeFile: string, adesso = new Date()): string {
   return `${adesso.getFullYear()}/${adesso.getTime()}_${pulito}`;
 }
 
+/** Il sito da cui il cliente scarica: il collegamento che riceve è di casa, non del magazzino. */
+export const SITO = "https://flow.tecnofra.it";
+
+/** Un codice che non si indovina, per il collegamento pubblico. */
+function codiceCollegamento(): string {
+  const b = crypto.getRandomValues(new Uint8Array(18));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
 /**
- * Carica il PDF e restituisce il link per scaricarlo. Il magazzino non è pubblico: il link
- * porta una firma che scade, e nessun altro file è raggiungibile senza la propria.
+ * Carica il PDF e restituisce il collegamento da mandare al cliente.
+ * Il magazzino non è pubblico: il file si raggiunge solo passando per il sito, che chiede alla
+ * funzione un indirizzo firmato di pochi minuti. Il collegamento del cliente scade da solo.
  */
-export async function caricaPdf(nomeFile: string, pdf: Uint8Array): Promise<string> {
+export async function caricaPdf(nomeFile: string, pdf: Uint8Array, documentoId?: string | null): Promise<string> {
   const percorso = percorsoPdf(nomeFile);
   const su = await db.storage.from(BUCKET).upload(percorso, pdf, { contentType: "application/pdf", upsert: false });
   if (su.error) throw new Error(`Non riesco a caricare il PDF: ${su.error.message}`);
-  const firma = await db.storage.from(BUCKET).createSignedUrl(percorso, GIORNI_LINK * 24 * 60 * 60);
-  if (firma.error || !firma.data?.signedUrl) throw new Error(`Non riesco a creare il link: ${firma.error?.message ?? "link mancante"}`);
-  return firma.data.signedUrl as string;
+
+  const codice = codiceCollegamento();
+  const scade = new Date(Date.now() + GIORNI_LINK * 24 * 60 * 60 * 1000).toISOString();
+  const riga = await db.from("gest_link_documenti").insert({
+    codice, percorso, nome_file: nomeFile, documento_id: documentoId ?? null, scade_il: scade,
+  });
+  if (riga.error) throw new Error(`Non riesco a creare il collegamento: ${riga.error.message}`);
+  return `${SITO}/d/${codice}`;
 }

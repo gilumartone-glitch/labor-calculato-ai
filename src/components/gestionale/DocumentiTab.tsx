@@ -355,6 +355,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
         data_documento: testata.data ?? null, oggetto: testata.oggetto ?? null },
       telefono: anagrafica?.telefono ?? null,
       nomeFile: nomeFilePdf(dati),
+      documentoId: documento.id,
       creaPdf: pdfPerEmail,
     });
   };

@@ -17,6 +17,7 @@ export type DaInviareWhatsApp = {
   /** Il telefono dell'anagrafica, da cui si parte per il numero del destinatario. */
   telefono: string | null;
   nomeFile: string;
+  documentoId: string;
   creaPdf: () => Promise<Uint8Array>;
 };
 
@@ -47,7 +48,7 @@ export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsA
     setOccupato(true);
     try {
       const [azienda, pdf] = await Promise.all([leggiAzienda(), invio.creaPdf()]);
-      const url = await caricaPdf(invio.nomeFile, pdf);
+      const url = await caricaPdf(invio.nomeFile, pdf, invio.documentoId);
       setLink(url);
       setTesto(testoWhatsApp(invio.documento, azienda, url));
     } catch (e) {

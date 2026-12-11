@@ -32,3 +32,6 @@ verify_jwt = false
 
 [functions.lavori-importa]
 verify_jwt = true
+
+[functions.gestionale-documento]
+verify_jwt = false

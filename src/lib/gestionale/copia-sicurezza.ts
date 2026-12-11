@@ -40,6 +40,7 @@ export const TABELLE_COPIA: { nome: string; ordine: string[]; facoltativa?: bool
   { nome: "gest_fatture_storiche", ordine: ["id"], facoltativa: true, pagina: 100 },
   { nome: "gest_registrazioni_storiche", ordine: ["id"], facoltativa: true, pagina: 500 },
   { nome: "gest_autofatture", ordine: ["anno", "numero"], facoltativa: true },
+  { nome: "gest_link_documenti", ordine: ["creato_il", "codice"], facoltativa: true },
   { nome: "gest_sdi_invii", ordine: ["inviata_il", "id"], facoltativa: true },
   // i file arrivati dallo SDI in attesa di archivio (con il contenuto) e il registro dei controlli; la parola d'ordine del pianificatore resta fuori
   { nome: "gest_sdi_ricevute", ordine: ["id"], facoltativa: true, pagina: 100 },

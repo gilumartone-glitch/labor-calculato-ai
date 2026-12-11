@@ -442,6 +442,13 @@
       "when": 1796906189969,
       "tag": "0062_gestionale_sdi_ricevute_automatiche",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796982894540,
+      "tag": "0063_department_permission_controls",
+      "breakpoints": true
     }
   ]
 }

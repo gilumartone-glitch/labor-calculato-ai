@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { departmentAllowed, type DepartmentScope } from "@/lib/department-permissions";
 
 export type PageKey = "preventivi" | "flow" | "contabilita" | "falegnameria" | "montaggi" | "produzione" | "logistica" | "pianificazione" | "dipendenti" | "gestionale" | "admin";
 export type Level = "none" | "read" | "write";
@@ -68,5 +69,11 @@ export const usePermissions = () => {
   /** Responsabile di un settore (es. "stampa_3d"): l'amministratore lo è sempre. */
   const isResponsabile = (settore: string) => state.isAdmin || (state.responsabileSettori ?? []).includes(settore);
 
-  return { ...state, can, isAmministrazione, isResponsabile };
+  const canDepartment = (scope: DepartmentScope, department: string, required: Level = "read") =>
+    !state.loading && departmentAllowed(state.perms, state.isAdmin, scope, department, required,
+      scope === "progettazione" ? can("preventivi", required) ||
+        (department === "falegnameria" && can("falegnameria", required)) ||
+        (department === "montaggi" && can("montaggi", required)) : true);
+
+  return { ...state, can, canDepartment, isAmministrazione, isResponsabile };
 };

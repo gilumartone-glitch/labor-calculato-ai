@@ -4468,6 +4468,19 @@ export type Database = {
         Args: { message_id: number; queue_name: string }
         Returns: boolean
       }
+      department_permission_allows: {
+        Args: {
+          _dept: string
+          _required: Database["public"]["Enums"]["permission_level"]
+          _scope: string
+          _user: string
+        }
+        Returns: boolean
+      }
+      department_snapshot_part: {
+        Args: { _dept: string; _snapshot: Json }
+        Returns: Json
+      }
       dispatch_bank_schedule: {
         Args: Record<PropertyKey, never>
         Returns: undefined

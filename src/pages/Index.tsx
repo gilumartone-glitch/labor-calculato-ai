@@ -27,6 +27,7 @@ import { Stampa3dView } from "@/components/calculator/Stampa3dView";
 import { HubLink } from "@/components/HubLink";
 import { DraftTabsBar } from "@/components/design/DraftTabsBar";
 import { NotificationsBell } from "@/components/produzione/NotificationsBell";
+import { usePermissions } from "@/hooks/usePermissions";
 
 type TabKey = DepartmentKey | "magazzino" | "stampa3d" | "montaggi" | "riepilogo";
 
@@ -104,6 +105,7 @@ const initialDept = (): DepartmentState => ({
 });
 
 const Index = () => {
+  const { canDepartment, loading: permissionsLoading } = usePermissions();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = (() => {
     const t = searchParams.get("tab") as TabKey | null;
@@ -766,7 +768,7 @@ const Index = () => {
       <DraftTabsBar
         secondaryRow={
           <nav className="flex items-center gap-1 bg-background border-2 border-dept rounded-sm p-1 overflow-x-auto">
-            {TABS.map((t) => {
+            {TABS.filter((t) => t.key === "riepilogo" || canDepartment("progettazione", t.key)).map((t) => {
               const Icon = t.icon;
               const isActive = t.key === activeTab;
               return (
@@ -788,6 +790,11 @@ const Index = () => {
 
       {/* Body */}
       <main className="mx-auto w-full max-w-7xl px-3 sm:px-6 lg:px-8 py-4 md:py-8 pb-20">
+        {permissionsLoading ? <p>Caricamento…</p> : activeTab !== "riepilogo" && !canDepartment("progettazione", activeTab) ? (
+          <p role="alert" className="text-muted-foreground">Non hai accesso a questo reparto.</p>
+        ) : (
+        <fieldset className="min-w-0 border-0 p-0 m-0" disabled={activeTab !== "riepilogo" && !canDepartment("progettazione", activeTab, "write")}>
+        {activeTab !== "riepilogo" && !canDepartment("progettazione", activeTab, "write") && <p className="mb-4 text-muted-foreground">Reparto in sola lettura</p>}
         {/* Barra prodotti finiti (sub-progetti): raggruppa le lavorazioni dei reparti
             per prodotto finito all'interno dello stesso progetto madre. */}
         {activeTab !== "riepilogo" && activeTab !== "magazzino" && activeTab !== "stampa3d" && (
@@ -900,7 +907,8 @@ const Index = () => {
               <Montaggi embedded />
             ) : (
               (() => {
-                const tab = TABS.find((t) => t.key === activeTab)!;
+                const tab = TABS.find((t) => t.key === activeTab);
+                if (!tab) return null;
                 const key = activeTab as DepartmentKey;
                 return (
                   <DepartmentView
@@ -924,6 +932,8 @@ const Index = () => {
             )}
           </motion.div>
         </AnimatePresence>
+        </fieldset>
+        )}
       </main>
 
       <footer className="border-t-2 border-ink bg-paper">

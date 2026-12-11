@@ -97,7 +97,7 @@ const ORDER_PALETTE: { bg: string; border: string; chip: string }[] = [
 
 const ProdBoard = () => {
   const { user } = useAuth();
-  const { isAdmin, roles } = usePermissions();
+  const { isAdmin, roles, canDepartment, perms } = usePermissions();
   const { orders, subs, profiles, refreshOrders } = useProdStore();
   const [launch, setLaunch] = useState(false);
   const [launchWarehouse, setLaunchWarehouse] = useState(false);
@@ -116,7 +116,7 @@ const ProdBoard = () => {
     const subId = searchParams.get("sub");
     if (!subId || subs.length === 0) return;
     const target = subs.find((s) => s.id === subId);
-    if (target) {
+    if (target && canDepartment("produzione", target.dept)) {
       setDetail(target);
       // pulisci l'URL così il dialog non si riapre al refresh
       const next = new URLSearchParams(searchParams);
@@ -176,15 +176,16 @@ const ProdBoard = () => {
 
   const displaySubsByOrder = useMemo(() => {
     const m: Record<string, ProdSubOrder[]> = {};
-    const visibleSubs = isCoordinator ? subs : subs.filter((s) => operatorDeptSet.has(s.dept));
+    const visibleSubs = subs.filter((s) => canDepartment("produzione", s.dept) && (isCoordinator || operatorDeptSet.has(s.dept)));
     for (const s of visibleSubs) (m[s.order_id] ??= []).push(s);
     return m;
-  }, [subs, isCoordinator, operatorDeptSet]);
+  }, [subs, isCoordinator, operatorDeptSet, perms]);
 
   const visibleOrders = useMemo(() => {
-    if (!isCoordinator) return orders.filter((o) => (displaySubsByOrder[o.id] ?? []).length > 0);
-    if (filterDept === "all") return orders;
-    return orders.filter((o) => (subsByOrder[o.id] ?? []).some((s) => s.dept === filterDept));
+    const readable = orders.filter((o) => (displaySubsByOrder[o.id] ?? []).length > 0);
+    if (!isCoordinator) return readable;
+    if (filterDept === "all") return readable;
+    return readable.filter((o) => (displaySubsByOrder[o.id] ?? []).some((s) => s.dept === filterDept));
   }, [orders, subsByOrder, displaySubsByOrder, filterDept, isCoordinator]);
 
   /** Assegna un colore stabile a ogni commessa ANCORA attiva sul board.
@@ -208,6 +209,10 @@ const ProdBoard = () => {
 
   const setSubStatus = async (sub: ProdSubOrder, status: ProdSubStatus) => {
     if (!user) return;
+    if (!canDepartment("produzione", sub.dept, "write")) {
+      toast.error("Questo reparto è in sola lettura");
+      return;
+    }
     if (!isCoordinator && !operatorDeptSet.has(sub.dept)) {
       toast.error("Puoi aggiornare solo le attività assegnate al tuo settore");
       return;
@@ -447,7 +452,7 @@ const ProdBoard = () => {
         </div>
 
         {view === "calendar" && (
-          <ProdCalendar orders={orders} subs={isCoordinator ? subs : Object.values(displaySubsByOrder).flat()} profiles={profiles} onOpenSub={setDetail} />
+          <ProdCalendar orders={visibleOrders} subs={Object.values(displaySubsByOrder).flat()} profiles={profiles} onOpenSub={setDetail} />
         )}
 
         {/* Tab pillole mobile per selezionare la fase */}
@@ -580,6 +585,7 @@ const ProdBoard = () => {
                               <div className="p-2 space-y-2">
                                 <select
                                   value={s.status}
+                                  disabled={!canDepartment("produzione", s.dept, "write")}
                                   onChange={(e) => setSubStatus(s, e.target.value as ProdSubStatus)}
                                   onClick={(e) => e.stopPropagation()}
                                   className="w-full text-[15px] font-bold border-2 border-ink/30 rounded-sm bg-background px-3 py-3 cursor-pointer hover:border-ink/60 transition-colors"

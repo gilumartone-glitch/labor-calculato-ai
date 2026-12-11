@@ -11,6 +11,7 @@ loadRepartiConfig();
 loadMaterialDependencies();
 
 import { RouteGuard } from "@/components/RouteGuard";
+import { DepartmentAccess } from "@/components/DepartmentAccess";
 import { FloatingHubButton } from "@/components/HubLink";
 import Index from "./pages/Index";
 import { NotificationDelivery } from "@/components/NotificationDelivery";
@@ -80,8 +81,8 @@ const App = () => (
             <Route path="/dipendenti" element={<RouteGuard page="dipendenti"><Dipendenti /></RouteGuard>} />
             <Route path="/gestionale" element={<RouteGuard page="gestionale"><Gestionale /></RouteGuard>} />
             <Route path="/flow" element={<RouteGuard page="flow"><Flow /></RouteGuard>} />
-            <Route path="/falegnameria" element={<RouteGuard page="falegnameria"><Falegnameria /></RouteGuard>} />
-            <Route path="/montaggi" element={<RouteGuard page="montaggi"><Montaggi /></RouteGuard>} />
+            <Route path="/falegnameria" element={<RouteGuard page="falegnameria"><DepartmentAccess department="falegnameria"><Falegnameria /></DepartmentAccess></RouteGuard>} />
+            <Route path="/montaggi" element={<RouteGuard page="montaggi"><DepartmentAccess department="montaggi"><Montaggi /></DepartmentAccess></RouteGuard>} />
             <Route path="/montaggi-pianificazione" element={<RouteGuard page="pianificazione"><MontaggiPianificazione /></RouteGuard>} />
             <Route path="/contabilita" element={<RouteGuard page="contabilita"><Contabilita /></RouteGuard>} />
             <Route path="/produzione" element={<RouteGuard page="produzione"><ProdDashboard /></RouteGuard>} />

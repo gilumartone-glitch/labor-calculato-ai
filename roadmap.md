@@ -1,6 +1,6 @@
 # Tasks
 
-- [ ] Extend Nessuno / Vedi / Modifica permissions to departments like Falegnameria; waiting for the scope choice between Progettazione, Produzione, or both.
+- [x] Extend Nessuno / Vedi / Modifica permissions to both Progettazione and Produzione with independent controls, legacy access for unconfigured departments and database write protection; nine tests passed, temporary-user UI save/reload, read-only design, blocked draft/catalog writes and production read/write/none verified; temporary rows and permissions removed.
 
 - [x] Show project contents in planning popups and save descriptions for manual activities; real Umbria fabric pieces/measurements verified, temporary multiline description saved and read back through calendar and editor, mobile display checked, test data removed.
 

@@ -29,6 +29,7 @@ const LEVEL_OPTIONS: { value: Level; label: string; cls: string }[] = [
 ];
 
 const levelCls = (l: Level) => LEVEL_OPTIONS.find(o => o.value === l)?.cls ?? LEVEL_OPTIONS[0].cls;
+const isDepartmentPage = (key: string) => key.startsWith("progettazione_") || key.startsWith("produzione_");
 
 const Inner = () => {
   const [pages, setPages] = useState<AppPage[]>([]);
@@ -107,7 +108,7 @@ const Inner = () => {
     if (!nuEmail || !nuPwd || nuPwd.length < 8) { toast.error("Email e password (min 8 caratteri) obbligatori"); return; }
     setCreating(true);
     try {
-      const permissions = Object.entries(nuPerms).filter(([, lvl]) => lvl !== "none").map(([page_key, level]) => ({ page_key, level }));
+      const permissions = Object.entries(nuPerms).filter(([key, lvl]) => lvl !== "none" || isDepartmentPage(key)).map(([page_key, level]) => ({ page_key, level }));
       const { data, error } = await supabase.functions.invoke("admin-create-user", {
         body: { email: nuEmail, password: nuPwd, display_name: nuName || undefined, approved: true, roles: nuRoles, permissions },
       });
@@ -208,12 +209,13 @@ const Inner = () => {
                   <div key={p.key} className="flex items-center justify-between gap-3 border-2 border-ink/15 rounded-sm px-3 py-2.5 hover:border-ink/40">
                     <div className="min-w-0">
                       <div className="text-sm font-semibold">{p.label}</div>
+                      {isDepartmentPage(p.key) && nuPerms[p.key] === undefined && <div className="text-xs text-muted-foreground">Non impostato · accesso precedente</div>}
                       {p.description && <div className="text-xs text-muted-foreground truncate">{p.description}</div>}
                     </div>
                     <div className="flex gap-1">
                       {LEVEL_OPTIONS.map((o) => (
                         <button key={o.value} type="button" onClick={() => setNuPerms((cur) => ({ ...cur, [p.key]: o.value }))}
-                          className={`px-2.5 py-1 text-xs font-semibold rounded-sm border-2 ${(nuPerms[p.key] ?? "none") === o.value ? o.cls : "border-ink/20 text-muted-foreground bg-transparent"}`}>
+                          className={`px-2.5 py-1 text-xs font-semibold rounded-sm border-2 ${(isDepartmentPage(p.key) ? nuPerms[p.key] : nuPerms[p.key] ?? "none") === o.value ? o.cls : "border-ink/20 text-muted-foreground bg-transparent"}`}>
                           {o.label}
                         </button>
                       ))}
@@ -341,6 +343,7 @@ const Inner = () => {
                               <div key={p.key} className="flex items-center justify-between gap-3 border-2 border-ink/15 rounded-sm px-3 py-2.5 bg-paper">
                                 <div className="min-w-0">
                                   <div className="text-sm font-semibold">{p.label}</div>
+                                  {isDepartmentPage(p.key) && !perms.some((x) => x.user_id === u.id && x.page_key === p.key) && <div className="text-xs text-muted-foreground">Non impostato · accesso precedente</div>}
                                   {p.description && <div className="text-xs text-muted-foreground truncate">{p.description}</div>}
                                 </div>
                                 <div className="flex gap-1 flex-shrink-0">
@@ -348,7 +351,7 @@ const Inner = () => {
                                     <button
                                       key={o.value}
                                       onClick={() => setPerm(u.id, p.key, o.value)}
-                                      className={`px-2.5 py-1.5 text-xs font-bold rounded-sm border-2 ${lvl === o.value ? o.cls : "border-ink/15 text-muted-foreground hover:border-ink/40"}`}
+                                      className={`px-2.5 py-1.5 text-xs font-bold rounded-sm border-2 ${lvl === o.value && (!isDepartmentPage(p.key) || perms.some((x) => x.user_id === u.id && x.page_key === p.key)) ? o.cls : "border-ink/15 text-muted-foreground hover:border-ink/40"}`}
                                     >
                                       {o.label}
                                     </button>

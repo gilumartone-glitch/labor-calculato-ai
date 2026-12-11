@@ -141,7 +141,7 @@ type Props = {
 
 export const SubOrderDetailDialog = ({ open, onOpenChange, sub, order, predecessor, onStart, onComplete }: Props) => {
   const { user } = useAuth();
-  const { isAdmin } = usePermissions();
+  const { isAdmin, canDepartment } = usePermissions();
   const { inventory, scraps, profiles, refreshOrders } = useProdStore();
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [uploading, setUploading] = useState(false);
@@ -463,11 +463,11 @@ export const SubOrderDetailDialog = ({ open, onOpenChange, sub, order, predecess
     await refreshOrders();
   };
 
-  if (!sub || !order) return null;
+  if (!sub || !order || !canDepartment("produzione", sub.dept)) return null;
 
   const dc = DEPT_COLOR[sub.dept];
   const assignee = sub.assignee_id ? profiles.find((p) => p.id === sub.assignee_id) : null;
-  const canEditAssignee = !!user && !!order && (user.id === order.created_by || isAdmin);
+  const canEditAssignee = !!user && !!order && !!sub && canDepartment("produzione", sub.dept, "write") && (user.id === order.created_by || isAdmin);
   const assigneeOptions = profiles;
 
   const changeAssignee = async (newId: string) => {
@@ -595,6 +595,8 @@ export const SubOrderDetailDialog = ({ open, onOpenChange, sub, order, predecess
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[calc(100vw-1rem)] sm:w-auto max-w-4xl max-h-[95vh] sm:max-h-[92vh] overflow-y-auto p-0">
+        <fieldset className="min-w-0 border-0 p-0 m-0" disabled={!canDepartment("produzione", sub.dept, "write")}>
+        {!canDepartment("produzione", sub.dept, "write") && <p className="p-3 text-muted-foreground">Reparto in sola lettura</p>}
         {/* Banner reparto/ufficio — colorato, BEN VISIBILE: dice immediatamente
             a quale ufficio è destinata la lavorazione e a chi è assegnata. */}
         <div className={`${dc.chip} px-3 sm:px-5 py-3 sm:py-4 rounded-t-lg`}>
@@ -1077,6 +1079,7 @@ export const SubOrderDetailDialog = ({ open, onOpenChange, sub, order, predecess
         </div>
 
         </div>
+        </fieldset>
       </DialogContent>
     </Dialog>
   );

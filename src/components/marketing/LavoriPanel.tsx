@@ -127,14 +127,17 @@ export const LavoriPanel = () => {
     return unito;
   };
 
+  const [unendo, setUnendo] = useState<"no" | "conferma" | "in corso">("no");
   const unisciDoppioni = async () => {
-    const nomi = doppioni.map((g) => `«${g[0].spettacolo}» (${g.length})`).join(", ");
-    if (!confirm(`Unisco i lavori con lo stesso nome: ${nomi}? Le foto finiscono in un solo lavoro, divise per anno.`)) return;
+    if (unendo === "no") { setUnendo("conferma"); return; }
+    setUnendo("in corso");
     try {
       for (const g of doppioni) await unisciGruppo(g);
       toast.success("Lavori uniti");
     } catch (e: unknown) {
       toast.error(messaggio(e, "Unione non riuscita"));
+    } finally {
+      setUnendo("no");
     }
   };
 
@@ -412,7 +415,13 @@ export const LavoriPanel = () => {
             Ci sono lavori con lo stesso nome:{" "}
             {doppioni.map((g) => <b key={g[0].id} className="mr-1">«{g[0].spettacolo}» ({g.length})</b>)}
           </span>
-          <Button size="sm" variant="outline" onClick={unisciDoppioni}>Unisci</Button>
+          <span className="flex items-center gap-2">
+            {unendo === "conferma" && <span className="text-xs text-muted-foreground">Le foto finiscono in un solo lavoro, divise per anno.</span>}
+            {unendo === "conferma" && <Button size="sm" variant="ghost" onClick={() => setUnendo("no")}>Annulla</Button>}
+            <Button size="sm" variant={unendo === "conferma" ? "default" : "outline"} onClick={unisciDoppioni} disabled={unendo === "in corso"}>
+              {unendo === "in corso" ? <Loader2 className="w-4 h-4 animate-spin" /> : unendo === "conferma" ? "Conferma unione" : "Unisci"}
+            </Button>
+          </span>
         </div>
       )}
       <datalist id="lav-spettacoli">{suggerimenti.spettacolo.map((v) => <option key={v} value={v} />)}</datalist>

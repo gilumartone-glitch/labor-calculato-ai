@@ -470,6 +470,13 @@
       "when": 1796988854525,
       "tag": "0066_gestionale_documenti_whatsapp",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796992394976,
+      "tag": "0067_gestionale_link_documenti",
+      "breakpoints": true
     }
   ]
 }

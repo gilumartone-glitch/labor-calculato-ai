@@ -1973,6 +1973,45 @@ export type Database = {
         }
         Relationships: []
       }
+      gest_link_documenti: {
+        Row: {
+          codice: string
+          creato_da: string
+          creato_il: string
+          documento_id: string | null
+          nome_file: string
+          percorso: string
+          scade_il: string
+        }
+        ComputedFields: never
+        Insert: {
+          codice: string
+          creato_da?: string
+          creato_il?: string
+          documento_id?: string | null
+          nome_file: string
+          percorso: string
+          scade_il: string
+        }
+        Update: {
+          codice?: string
+          creato_da?: string
+          creato_il?: string
+          documento_id?: string | null
+          nome_file?: string
+          percorso?: string
+          scade_il?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gest_link_documenti_documento_id_fkey"
+            columns: ["documento_id"]
+            isOneToOne: false
+            referencedRelation: "gest_documenti"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       gest_movimenti: {
         Row: {
           creato_il: string

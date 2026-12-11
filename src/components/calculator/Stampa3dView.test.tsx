@@ -11,6 +11,9 @@ vi.mock("@/hooks/useSharedCloudState", () => ({
   }),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
+vi.mock("@/hooks/usePermissions", () => ({
+  usePermissions: () => ({ loading: false, isResponsabile: () => false }),
+}));
 
 const carrello = () => JSON.parse(localStorage.getItem("officina:state") ?? "{}").salesCarts?.stampa3d ?? [];
 const oreProgettazione = () => screen.getByLabelText(/Progettazione \/ modellazione 3D \(una volta\)/);

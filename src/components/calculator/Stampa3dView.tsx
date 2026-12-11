@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Box, ChevronDown, ChevronUp, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { usePermissions } from "@/hooks/usePermissions";
 import { useSharedCloudState } from "@/hooks/useSharedCloudState";
 import { eur, num, uid } from "@/lib/format";
 import {
@@ -241,9 +242,18 @@ export function Stampa3dView() {
       localStorageKeys: PARAMETRI_LS_KEYS,
     });
   const parametri = useMemo(() => idrataParametri3d(rawParametri), [rawParametri]);
-  const setP = (patch: Partial<Parametri3d>) => setRawParametri({ ...parametri, ...patch });
+  // Parametri e prezzi: li vede e li salva solo il responsabile del settore Stampa 3D.
+  // Le modifiche restano in bozza finché non si preme «Salva».
+  const { isResponsabile, loading: permessiInCaricamento } = usePermissions();
+  const responsabile = !permessiInCaricamento && isResponsabile("stampa_3d");
+  const [bozza, setBozza] = useState<Parametri3d | null>(null);
+  const [versioneEditor, setVersioneEditor] = useState(0);
+  const pv = bozza ?? parametri;
+  const setP = (patch: Partial<Parametri3d>) => { if (responsabile) setBozza({ ...pv, ...patch }); };
+  const salvaParametri = () => { if (responsabile && bozza) { setRawParametri(bozza); setBozza(null); } };
+  const annullaParametri = () => { setBozza(null); setVersioneEditor((v) => v + 1); };
   const setStampante = (id: string, patch: Partial<Stampante3d>) =>
-    setP({ stampanti: parametri.stampanti.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
+    setP({ stampanti: pv.stampanti.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
 
   const primaStampante = parametri.stampanti[0]?.id ?? "bambu";
   const [righe, setRighe] = useState<Riga[]>(() => {
@@ -309,7 +319,7 @@ export function Stampa3dView() {
   };
 
   const setRilevato = (id: string, patch: Partial<PrezzoRilevato>) =>
-    setP({ rilevati: parametri.rilevati.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+    setP({ rilevati: pv.rilevati.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
 
   const calcoli = righe.map((r) => calcolaLavoro3d(comeLavoro(r, parametri), parametri));
 
@@ -323,7 +333,7 @@ export function Stampa3dView() {
   };
 
   const setMateriale = (id: string, patch: Partial<Materiale3d>) =>
-    setP({ materiali: parametri.materiali.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
+    setP({ materiali: pv.materiali.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
   const totale = calcoli.reduce((s, c, i) =>
     s + c.prezzo + c.progettazione, 0);
 
@@ -503,28 +513,29 @@ export function Stampa3dView() {
         <Plus className="w-4 h-4" /> Aggiungi pezzo
       </button>
 
-      <section className="panel">
+      {responsabile && <section className="panel">
         <button type="button" onClick={() => setApriParametri((v) => !v)}
           className="w-full flex items-center justify-between px-4 md:px-6 py-3 text-left">
           <span className="font-display text-lg font-semibold">Parametri e tariffe</span>
           <span className="flex items-center gap-2 text-xs text-muted-foreground">
-            {status === "saving" ? "Salvataggio…" : status === "error" ? "Non salvato" : "Condivisi con tutti"}
+            {bozza ? <span className="font-semibold text-amber-700">Modifiche non salvate</span>
+              : status === "saving" ? "Salvataggio…" : status === "error" ? "Non salvato" : "Solo responsabili Stampa 3D"}
             {apriParametri ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </span>
         </button>
         {apriParametri && (
-          <div className="px-4 md:px-6 pb-6 space-y-6">
+          <div key={versioneEditor} className="px-4 md:px-6 pb-6 space-y-6">
             <div className="space-y-3">
               <div className="text-[11px] uppercase tracking-widest font-semibold">Stampanti</div>
-              {parametri.stampanti.map((s) => (
+              {pv.stampanti.map((s) => (
                 <div key={s.id} className="border-2 border-ink/15 rounded-sm p-3 space-y-3">
                   <div className="flex items-end gap-3">
                     <label className="flex flex-col gap-1 flex-1">
                       <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Nome</span>
                       <input className={inputCls} value={s.nome} onChange={(e) => setStampante(s.id, { nome: e.target.value })} />
                     </label>
-                    <button type="button" title="Togli stampante" disabled={parametri.stampanti.length <= 1}
-                      onClick={() => setP({ stampanti: parametri.stampanti.filter((x) => x.id !== s.id) })}
+                    <button type="button" title="Togli stampante" disabled={pv.stampanti.length <= 1}
+                      onClick={() => setP({ stampanti: pv.stampanti.filter((x) => x.id !== s.id) })}
                       className="h-9 px-2 border-2 border-ink/30 rounded-sm text-ink/60 hover:bg-destructive hover:text-destructive-foreground disabled:opacity-30">
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -541,16 +552,16 @@ export function Stampa3dView() {
                 </div>
               ))}
               <button type="button"
-                onClick={() => setP({ stampanti: [...parametri.stampanti, { id: uid(), nome: "Nuova stampante", correttoreTempo: 1.1, consumoKw: 0.2, ammortamentoOra: 0.5, attrezzaggioJob: 1, fallimentiPct: 5, marginePct: 30, minimo: 20 }] })}
+                onClick={() => setP({ stampanti: [...pv.stampanti, { id: uid(), nome: "Nuova stampante", correttoreTempo: 1.1, consumoKw: 0.2, ammortamentoOra: 0.5, attrezzaggioJob: 1, fallimentiPct: 5, marginePct: 30, minimo: 20 }] })}
                 className="inline-flex items-center gap-2 px-3 py-1.5 border-2 border-ink/40 rounded-sm text-[11px] uppercase tracking-wider font-semibold">
                 <Plus className="w-3.5 h-3.5" /> Aggiungi stampante
               </button>
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <CampoNumero label="Manodopera" suffix="€/h" value={parametri.manodoperaOra} onChange={(v) => setP({ manodoperaOra: v })} />
-              <CampoNumero label="Progettazione / modellazione 3D" suffix="€/h" value={parametri.progettazioneOra} onChange={(v) => setP({ progettazioneOra: v })} />
-              <CampoNumero label="Costo energia elettrica" suffix="€/kWh" value={parametri.costoKwh} onChange={(v) => setP({ costoKwh: v })} />
+              <CampoNumero label="Manodopera" suffix="€/h" value={pv.manodoperaOra} onChange={(v) => setP({ manodoperaOra: v })} />
+              <CampoNumero label="Progettazione / modellazione 3D" suffix="€/h" value={pv.progettazioneOra} onChange={(v) => setP({ progettazioneOra: v })} />
+              <CampoNumero label="Costo energia elettrica" suffix="€/kWh" value={pv.costoKwh} onChange={(v) => setP({ costoKwh: v })} />
             </div>
 
             <div className="space-y-3">
@@ -565,12 +576,12 @@ export function Stampa3dView() {
                     <tr><th>Materiale</th><th>Stampanti</th><th>€/kg</th><th>+% tempo</th><th>+% fallimenti</th><th></th></tr>
                   </thead>
                   <tbody className="[&_td]:pr-2 [&_td]:py-1 align-middle">
-                    {parametri.materiali.map((m) => (
+                    {pv.materiali.map((m) => (
                       <tr key={m.id}>
                         <td><input className={inputCls} value={m.nome} onChange={(e) => setMateriale(m.id, { nome: e.target.value })} /></td>
                         <td>
                           <div className="flex flex-wrap gap-x-3 gap-y-1">
-                            {parametri.stampanti.map((st) => (
+                            {pv.stampanti.map((st) => (
                               <label key={st.id} className="inline-flex items-center gap-1 text-xs whitespace-nowrap">
                                 <input type="checkbox" checked={m.stampanti.includes(st.id)}
                                   onChange={(e) => setMateriale(m.id, { stampanti: e.target.checked ? [...m.stampanti, st.id] : m.stampanti.filter((x) => x !== st.id) })} />
@@ -583,7 +594,7 @@ export function Stampa3dView() {
                         <td className="w-24"><input className={inputCls} inputMode="decimal" defaultValue={String(m.maggiorazioneTempoPct)} onChange={(e) => setMateriale(m.id, { maggiorazioneTempoPct: num0(e.target.value) })} /></td>
                         <td className="w-24"><input className={inputCls} inputMode="decimal" defaultValue={String(m.fallimentiExtraPct)} onChange={(e) => setMateriale(m.id, { fallimentiExtraPct: num0(e.target.value) })} /></td>
                         <td>
-                          <button type="button" title="Togli materiale" onClick={() => setP({ materiali: parametri.materiali.filter((x) => x.id !== m.id) })}
+                          <button type="button" title="Togli materiale" onClick={() => setP({ materiali: pv.materiali.filter((x) => x.id !== m.id) })}
                             className="h-9 px-2 border-2 border-ink/30 rounded-sm text-ink/60 hover:bg-destructive hover:text-destructive-foreground">
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -594,8 +605,8 @@ export function Stampa3dView() {
                 </table>
               </div>
               <button type="button"
-                onClick={() => setP({ materiali: [...parametri.materiali, {
-                  id: uid(), nome: "Nuovo materiale", stampanti: parametri.stampanti.map((x) => x.id),
+                onClick={() => setP({ materiali: [...pv.materiali, {
+                  id: uid(), nome: "Nuovo materiale", stampanti: pv.stampanti.map((x) => x.id),
                   euroKg: 0, maggiorazioneTempoPct: 0, fallimentiExtraPct: 0,
                 }] })}
                 className="inline-flex items-center gap-2 px-3 py-1.5 border-2 border-ink/40 rounded-sm text-[11px] uppercase tracking-wider font-semibold">
@@ -606,10 +617,10 @@ export function Stampa3dView() {
             <div>
               <div className="text-[11px] uppercase tracking-widest font-semibold mb-2">Sconto quantità (sulla sola stampa)</div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <CampoNumero label="Da" suffix="pz" value={parametri.qta1} onChange={(v) => setP({ qta1: v })} />
-                <CampoNumero label="Sconto" suffix="%" value={parametri.scontoQta1Pct} onChange={(v) => setP({ scontoQta1Pct: v })} />
-                <CampoNumero label="Da" suffix="pz" value={parametri.qta2} onChange={(v) => setP({ qta2: v })} />
-                <CampoNumero label="Sconto" suffix="%" value={parametri.scontoQta2Pct} onChange={(v) => setP({ scontoQta2Pct: v })} />
+                <CampoNumero label="Da" suffix="pz" value={pv.qta1} onChange={(v) => setP({ qta1: v })} />
+                <CampoNumero label="Sconto" suffix="%" value={pv.scontoQta1Pct} onChange={(v) => setP({ scontoQta1Pct: v })} />
+                <CampoNumero label="Da" suffix="pz" value={pv.qta2} onChange={(v) => setP({ qta2: v })} />
+                <CampoNumero label="Sconto" suffix="%" value={pv.scontoQta2Pct} onChange={(v) => setP({ scontoQta2Pct: v })} />
               </div>
             </div>
 
@@ -619,14 +630,14 @@ export function Stampa3dView() {
                 Ogni prezzo reale che trovi (preventivo online, richiesta a un concorrente, listino) va qui, IVA esclusa e a pezzo.
                 L'AI li usa per confrontare i tuoi prezzi: più pezzi simili registri, più il confronto è affidabile.
               </p>
-              {parametri.rilevati.length > 0 && (
+              {pv.rilevati.length > 0 && (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm min-w-[900px]">
                     <thead className="text-[10px] uppercase tracking-wider text-muted-foreground text-left">
                       <tr><th>Fonte</th><th>Data</th><th>Descrizione</th><th>Dimensioni cm</th><th>Peso g</th><th>Materiale</th><th>Pz</th><th>€ a pezzo</th><th></th></tr>
                     </thead>
                     <tbody className="[&_td]:pr-2 [&_td]:py-1">
-                      {parametri.rilevati.map((x) => (
+                      {pv.rilevati.map((x) => (
                         <tr key={x.id}>
                           <td><input className={inputCls} value={x.fonte} onChange={(e) => setRilevato(x.id, { fonte: e.target.value })} /></td>
                           <td><input className={inputCls} value={x.data} onChange={(e) => setRilevato(x.id, { data: e.target.value })} /></td>
@@ -637,7 +648,7 @@ export function Stampa3dView() {
                           <td><input className={inputCls} inputMode="numeric" defaultValue={x.quantita} onChange={(e) => setRilevato(x.id, { quantita: Math.max(1, Math.floor(num0(e.target.value)) || 1) })} /></td>
                           <td><input className={inputCls} inputMode="decimal" defaultValue={x.prezzoPezzo || ""} onChange={(e) => setRilevato(x.id, { prezzoPezzo: num0(e.target.value) })} /></td>
                           <td>
-                            <button type="button" title="Togli" onClick={() => setP({ rilevati: parametri.rilevati.filter((y) => y.id !== x.id) })}
+                            <button type="button" title="Togli" onClick={() => setP({ rilevati: pv.rilevati.filter((y) => y.id !== x.id) })}
                               className="h-9 px-2 border-2 border-ink/30 rounded-sm text-ink/60 hover:bg-destructive hover:text-destructive-foreground">
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -649,7 +660,7 @@ export function Stampa3dView() {
                 </div>
               )}
               <button type="button"
-                onClick={() => setP({ rilevati: [...parametri.rilevati, {
+                onClick={() => setP({ rilevati: [...pv.rilevati, {
                   id: uid(), fonte: "", data: new Date().toLocaleDateString("it-IT"), descrizione: "", dimensioni: "",
                   pesoGrammi: 0, materiale: "PLA", quantita: 1, prezzoPezzo: 0,
                 }] })}
@@ -658,13 +669,26 @@ export function Stampa3dView() {
               </button>
             </div>
 
-            <button type="button" onClick={() => setRawParametri({ ...PARAMETRI_3D_DEFAULT, rilevati: parametri.rilevati })}
-              className="text-xs underline text-muted-foreground hover:text-ink">
-              Ripristina i valori di partenza
-            </button>
+            <div className="sticky bottom-0 -mx-4 md:-mx-6 px-4 md:px-6 py-3 bg-background border-t-2 border-ink/15 flex flex-wrap items-center gap-3">
+              <button type="button" onClick={salvaParametri} disabled={!bozza}
+                className="px-4 py-2 border-2 border-ink rounded-sm text-xs uppercase tracking-wider font-semibold bg-ink text-paper disabled:opacity-40">
+                Salva
+              </button>
+              <button type="button" onClick={annullaParametri} disabled={!bozza}
+                className="px-4 py-2 border-2 border-ink/40 rounded-sm text-xs uppercase tracking-wider font-semibold disabled:opacity-40">
+                Annulla modifiche
+              </button>
+              <span className="text-xs text-muted-foreground">
+                {bozza ? "I prezzi cambiano per tutti solo dopo «Salva»." : "Nessuna modifica in sospeso."}
+              </span>
+              <button type="button" onClick={() => { setBozza({ ...PARAMETRI_3D_DEFAULT, rilevati: pv.rilevati }); setVersioneEditor((v) => v + 1); }}
+                className="ml-auto text-xs underline text-muted-foreground hover:text-ink">
+                Ripristina i valori di partenza
+              </button>
+            </div>
           </div>
         )}
-      </section>
+      </section>}
     </div>
   );
 }

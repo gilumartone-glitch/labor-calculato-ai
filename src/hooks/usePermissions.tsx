@@ -12,24 +12,30 @@ type State = {
   roles: string[];
   perms: Record<string, Level>;
   settori: string[];
+  /** settori di cui l'utente è responsabile (profiles.responsabile_settori, se presente) */
+  responsabileSettori: string[];
 };
 
 export const usePermissions = () => {
   const { user, loading: authLoading } = useAuth();
-  const [state, setState] = useState<State>({ loading: true, isAdmin: false, approved: false, roles: [], perms: {}, settori: [] });
+  const [state, setState] = useState<State>({ loading: true, isAdmin: false, approved: false, roles: [], perms: {}, settori: [], responsabileSettori: [] });
 
   useEffect(() => {
     if (authLoading) return;
     if (!user) {
-      setState({ loading: false, isAdmin: false, approved: false, roles: [], perms: {}, settori: [] });
+      setState({ loading: false, isAdmin: false, approved: false, roles: [], perms: {}, settori: [], responsabileSettori: [] });
       return;
     }
     let cancelled = false;
     (async () => {
-      const [{ data: roles }, { data: perms }, { data: profile }] = await Promise.all([
+      const [{ data: roles }, { data: perms }, { data: profile }, responsabili] = await Promise.all([
         supabase.from("user_roles").select("role").eq("user_id", user.id),
         supabase.from("user_permissions").select("page_key, level").eq("user_id", user.id),
         supabase.from("profiles").select("approved, settori").eq("id", user.id).maybeSingle(),
+        // Responsabili di settore: lettura separata, così finché la colonna non esiste
+        // l'errore non tocca gli altri permessi (nessuno risulta responsabile, tranne l'admin).
+        (supabase.from("profiles") as any).select("responsabile_settori").eq("id", user.id).maybeSingle()
+          .then((r: any) => (r?.error ? [] : ((r?.data?.responsabile_settori ?? []) as string[])), () => [] as string[]),
       ]);
       if (cancelled) return;
       const roleList = (roles ?? []).map((r: any) => r.role as string);
@@ -37,7 +43,7 @@ export const usePermissions = () => {
       const map: Record<string, Level> = {};
       (perms ?? []).forEach((p: any) => { map[p.page_key] = p.level as Level; });
       const settori = (((profile as any)?.settori ?? []) as string[]) || [];
-      setState({ loading: false, isAdmin, approved: !!profile?.approved, roles: roleList, perms: map, settori });
+      setState({ loading: false, isAdmin, approved: !!profile?.approved, roles: roleList, perms: map, settori, responsabileSettori: Array.isArray(responsabili) ? responsabili : [] });
     })();
     return () => { cancelled = true; };
   }, [user, authLoading]);
@@ -59,5 +65,8 @@ export const usePermissions = () => {
 
   const isAmministrazione = state.isAdmin || (state.settori ?? []).includes("amministrazione");
 
-  return { ...state, can, isAmministrazione };
+  /** Responsabile di un settore (es. "stampa_3d"): l'amministratore lo è sempre. */
+  const isResponsabile = (settore: string) => state.isAdmin || (state.responsabileSettori ?? []).includes(settore);
+
+  return { ...state, can, isAmministrazione, isResponsabile };
 };

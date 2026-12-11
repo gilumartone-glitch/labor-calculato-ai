@@ -71,6 +71,9 @@ const testataDa = (d: Documento): Testata => ({
 /* ------------------------------------------------------------------ */
 /* Scelta del cliente / fornitore                                      */
 /* ------------------------------------------------------------------ */
+/** Come mandare il documento appena aperto: scelto in Progettazione, arriva nell'indirizzo. */
+export type ModoInvio = "email" | "whatsapp" | "entrambi";
+
 const AnagraficaPicker = ({ anagrafiche, valore, disabled, onSelect }: {
   anagrafiche: Anagrafica[]; valore: string | null; disabled?: boolean; onSelect: (id: string) => void;
 }) => {
@@ -203,7 +206,7 @@ type EditorProps = {
   onApri: (id: string, tipo: TipoDocumento) => void;
   onAnagraficheChanged: () => void;
   /** apre subito l'invio per email (preventivo appena numerato da Progettazione) */
-  inviaSubito?: boolean;
+  inviaSubito?: ModoInvio | null;
 };
 
 const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, articoli, varianti, puoScrivere, onBack, onApri, onAnagraficheChanged, inviaSubito }: EditorProps) => {
@@ -298,10 +301,13 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
 
   // preventivo appena numerato da Progettazione: si apre da solo l'invio per email, una volta
   const invioAperto = useRef(false);
+  const whatsappFatto = useRef(false);
   useEffect(() => {
     if (!inviaSubito || invioAperto.current || loading || !documento || documento.stato !== "confermato") return;
     invioAperto.current = true;
-    const t = setTimeout(() => document.querySelector<HTMLButtonElement>("[data-gestionale] [data-email], [data-email]")?.click(), 150);
+    // con «entrambi» parte l'email; WhatsApp si apre quando si chiude il riquadro dell'email
+    const quale = inviaSubito === "whatsapp" ? "[data-whatsapp]" : "[data-email]";
+    const t = setTimeout(() => document.querySelector<HTMLButtonElement>(`[data-gestionale] ${quale}, ${quale}`)?.click(), 150);
     return () => clearTimeout(t);
   }, [inviaSubito, loading, documento]);
 
@@ -585,7 +591,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
             </Button>
           )}
           {!passivo && <Button size="sm" variant="outline" data-email disabled={occupato} onClick={preparaEmail}><Mail className="w-4 h-4 mr-1" /> Invia per email</Button>}
-          {!passivo && <Button size="sm" variant="outline" disabled={occupato} onClick={preparaWhatsApp} title="Carica il PDF e apre WhatsApp con il messaggio già scritto"><MessageCircle className="w-4 h-4 mr-1" /> WhatsApp</Button>}
+          {!passivo && <Button size="sm" variant="outline" data-whatsapp disabled={occupato} onClick={preparaWhatsApp} title="Carica il PDF e apre WhatsApp con il messaggio già scritto"><MessageCircle className="w-4 h-4 mr-1" /> WhatsApp</Button>}
           {eFattura && documento.stato !== "annullato" && (
             <Button size="sm" variant="outline" onClick={() => setFatturaElettronica(true)}><FileCode2 className="w-4 h-4 mr-1" /> Fattura elettronica</Button>
           )}
@@ -972,7 +978,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
         onOpenChange={setNuovaAnagrafica}
         onSaved={(a) => { onAnagraficheChanged(); setTestata((p) => (p ? { ...p, anagrafica_id: a.id, pagamento: p.pagamento ?? a.pagamento } : p)); setModificato(true); }}
       />
-      <InviaEmailDialog email={email} onClose={() => setEmail(null)} creaPdf={pdfPerEmail} />
+      <InviaEmailDialog email={email} onClose={() => { setEmail(null); if (inviaSubito === "entrambi" && !whatsappFatto.current) { whatsappFatto.current = true; preparaWhatsApp(); } }} creaPdf={pdfPerEmail} />
       <InviaWhatsAppDialog invio={whatsapp} onClose={() => setWhatsapp(null)} />
       <AutofatturaDialog
         onClose={() => setAutofattura(false)}
@@ -1015,7 +1021,7 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
   onAnagraficheChanged: () => void;
   /** Documento da aprire subito (es. arrivando da Progettazione). */
   documentoIniziale?: string | null;
-  inviaSubito?: boolean;
+  inviaSubito?: ModoInvio | null;
 }) => {
   const [tipo, setTipo] = useState<TipoDocumento>("preventivo");
   const [documenti, setDocumenti] = useState<Documento[]>([]);
@@ -1090,7 +1096,7 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
         puoScrivere={puoScrivere}
         onBack={() => setAperto(null)}
         onApri={(id, t) => { setTipo(t); setAperto(id); }}
-        inviaSubito={inviaSubito && aperto === documentoIniziale}
+        inviaSubito={aperto === documentoIniziale ? inviaSubito : null}
         onAnagraficheChanged={onAnagraficheChanged}
       />
     );

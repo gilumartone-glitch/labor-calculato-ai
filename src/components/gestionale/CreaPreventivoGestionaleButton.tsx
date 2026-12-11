@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check, ChevronsUpDown, FilePlus2, FileText, Loader2, RefreshCw, Send } from "lucide-react";
+import { Check, ChevronsUpDown, FilePlus2, FileText, Loader2, Mail, MessageCircle, RefreshCw, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,6 +18,8 @@ import {
 } from "@/lib/gestionale/da-progettazione";
 
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MEZZO_LABEL = { email: "Email", whatsapp: "WhatsApp", entrambi: "Email e WhatsApp", niente: "Non inviare" } as const;
+
 const dataIt = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 const errore = (e: unknown) => toast({ title: "Errore", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
 
@@ -47,6 +49,8 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
   const [scegliCliente, setScegliCliente] = useState(false);
   const [produzione, setProduzione] = useState("");
   const [validita, setValidita] = useState("30");
+  /** Come mandarlo al cliente appena preso il numero. */
+  const [mezzo, setMezzo] = useState<"email" | "whatsapp" | "entrambi" | "niente">("email");
   const [occupato, setOccupato] = useState<"" | "numero" | "bozza" | string>("");
 
   useEffect(() => {
@@ -75,8 +79,8 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
     try {
       const creato = await creaPreventivoDaScheda(richiesta(), conNumero);
       if (conNumero) {
-        toast({ title: `Preventivo n. ${numeroDocumento(creato)}`, description: "Ha preso il numero: ora puoi inviarlo al cliente." });
-        navigate(`/gestionale?doc=${creato.id}&invia=1`);
+        toast({ title: `Preventivo n. ${numeroDocumento(creato)}`, description: mezzo === "niente" ? "Ha preso il numero." : `Ha preso il numero: apro ${MEZZO_LABEL[mezzo]}.` });
+        navigate(mezzo === "niente" ? `/gestionale?doc=${creato.id}` : `/gestionale?doc=${creato.id}&invia=${mezzo}`);
       } else {
         toast({ title: "Preventivo creato in bozza", description: "Ritoccalo nel Gestionale e conferma per dargli il numero." });
         navigate(`/gestionale?doc=${creato.id}`);
@@ -183,6 +187,19 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
                   <div><Label>Produzione (nome dello spettacolo)</Label><Input value={produzione} onChange={(e) => setProduzione(e.target.value)} placeholder="facoltativo" /></div>
                   <div><Label>Validità (giorni)</Label><Input inputMode="numeric" value={validita} onChange={(e) => setValidita(e.target.value.replace(/\D/g, ""))} /></div>
                 </div>
+                <div>
+                  <Label>Come inviarlo al cliente</Label>
+                  <div className="flex flex-wrap gap-2 mt-1">
+                    {(["email", "whatsapp", "entrambi", "niente"] as const).map((m) => (
+                      <Button key={m} type="button" size="sm" variant={mezzo === m ? "default" : "outline"} onClick={() => setMezzo(m)}>
+                        {m === "email" && <Mail className="w-4 h-4 mr-1" />}
+                        {m === "whatsapp" && <MessageCircle className="w-4 h-4 mr-1" />}
+                        {m === "entrambi" && <Send className="w-4 h-4 mr-1" />}
+                        {MEZZO_LABEL[m]}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               <div className="flex flex-wrap justify-end gap-2">
@@ -195,7 +212,7 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground -mt-2">
-                «Dai il numero e invia» assegna al preventivo il numero corrente dei preventivi e apre l'email con il PDF allegato: da quel momento il preventivo non si cancella, al più si annulla.
+                «Dai il numero e invia» assegna al preventivo il numero corrente dei preventivi e apre l'invio che hai scelto qui sopra: da quel momento il preventivo non si cancella, al più si annulla.
                 «Crea in bozza» lo lascia senza numero, da ritoccare nel Gestionale.
               </p>
             </div>

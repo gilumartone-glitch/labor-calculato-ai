@@ -43,6 +43,7 @@ import { CondizioniDialog } from "@/components/gestionale/ScadenzarioTab";
 import { giorniDallUltimaCopia } from "@/lib/gestionale/copia-sicurezza";
 import { elencoCondizioni, type CondizionePagamento } from "@/lib/gestionale/scadenzario";
 import AnagraficheTab from "@/components/gestionale/AnagraficheTab";
+import type { ModoInvio } from "@/components/gestionale/DocumentiTab";
 import {
   CATEGORIA_LABEL, descriviVariante, numeroOppureNull,
   type Articolo, type Variante, type Categoria, type UnitaMisura, type GiacenzaBagno,
@@ -341,7 +342,12 @@ const Gestionale = () => {
   const [parametri] = useSearchParams();
   const [documentoIniziale, setDocumentoIniziale] = useState<string | null>(parametri.get("doc"));
   // arrivando da Progettazione con un preventivo appena numerato si apre subito l'invio per email
-  const inviaSubito = parametri.get("invia") === "1";
+  // «1» è la vecchia forma, valeva solo per l'email
+  const chiesto = parametri.get("invia");
+  const inviaSubito: ModoInvio | null =
+    chiesto === "1" || chiesto === "email" ? "email"
+    : chiesto === "whatsapp" || chiesto === "entrambi" ? chiesto
+    : null;
   const [tab, setTab] = useState("documenti");
   // Banche: gli stessi conti della Contabilità (saldi, movimenti, associazione alle competenze).
   // Li vede solo chi li vede già lì.

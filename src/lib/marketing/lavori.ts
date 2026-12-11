@@ -274,6 +274,8 @@ export const unisciLavori = <T extends Unibile>(base: T, altri: Unibile[]): T =>
     committente: primo("committente"),
     luogo: primo("luogo"),
     caption: primo("caption"),
+    // se uno dei lavori ha un ambito preciso, si preferisce ad «Altro»
+    categoria: tutti.map((l) => l.categoria).find((c) => c && c !== "Altro") || base.categoria,
     anno: anni.length ? anni[anni.length - 1] : base.anno,
     foto,
     pubblicato: tutti.some((l) => l.pubblicato),

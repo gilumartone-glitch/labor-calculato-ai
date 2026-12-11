@@ -40,7 +40,7 @@ describe("salvataggio dei lavori 3D nel preventivo", () => {
   it("ricarica stampa e progettazione come un solo lavoro senza duplicare gli 80 euro", () => {
     const vista = render(<Stampa3dView />);
     fireEvent.change(oreProgettazione(), { target: { value: "2" } });
-    fireEvent.change(screen.getByLabelText(/Tempo di stampa a pezzo/), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText(/Tempo di stampa/), { target: { value: "4" } });
     expect(carrello()).toHaveLength(2);
     const totale = carrello().reduce((s: number, r: { priceSell: number; qty: number }) => s + r.priceSell * r.qty, 0);
     vista.unmount();

@@ -403,8 +403,8 @@ export function Stampa3dView() {
                   ) : null;
                 })()}
               </div>
-              <Campo label="Materiale a pezzo (dal programma)" suffix="g" value={r.pesoGrammi} onChange={(v) => upd(r.id, { pesoGrammi: v })} />
-              <Campo label="Tempo di stampa a pezzo (dal programma)" suffix="h" value={r.oreStampa} onChange={(v) => upd(r.id, { oreStampa: v })} />
+              <Campo label="Peso a pezzo" suffix="g" value={r.pesoGrammi} onChange={(v) => upd(r.id, { pesoGrammi: v })} />
+              <Campo label="Tempo di stampa" suffix="h" value={r.oreStampa} onChange={(v) => upd(r.id, { oreStampa: v })} />
               <Campo label="Quantità" suffix="pz" value={r.quantita} onChange={(v) => upd(r.id, { quantita: v })} />
               <Campo label="Preparazione file (una volta)" suffix="h" value={r.orePreparazione} onChange={(v) => upd(r.id, { orePreparazione: v })} />
               <Campo label="Finitura a pezzo" suffix="h" value={r.oreFinitura} onChange={(v) => upd(r.id, { oreFinitura: v })} />

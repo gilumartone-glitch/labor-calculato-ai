@@ -12,7 +12,7 @@ export const CATEGORIE_LAVORI = [
   "Musica e concerti",
   "Eventi e fiere",
   "Cinema e set",
-  "Musei e mostre",
+  "Musei & Arte",
   "Altro",
 ] as const;
 export type CategoriaLavoro = (typeof CATEGORIE_LAVORI)[number];
@@ -27,7 +27,8 @@ export const COLORI_CATEGORIA: Record<string, string> = {
   "Cinema e set": "#17407a",
   "Eventi e fiere": "#a87600",
   "Musica e concerti": "#d96a0b",
-  "Musei e mostre": "#5b3a7a",
+  "Musei & Arte": "#5b3a7a",
+  "Musei e mostre": "#5b3a7a", // nome precedente
   Altro: "#3c434a",
 };
 export const coloreCategoria = (c?: string | null) => COLORI_CATEGORIA[c || ""] || COLORI_CATEGORIA.Altro;

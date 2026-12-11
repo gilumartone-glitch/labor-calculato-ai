@@ -174,7 +174,7 @@
   function url(p) { return conf.img + String(p || '').split('/').map(encodeURIComponent).join('/'); }
   function urlMini(f) { return url(f.thumb || f.path); }
   // Colori degli ambiti, come i banner «Per il Teatro / la Tv / il Cinema / gli Eventi» del sito.
-  var COLORI = { 'Teatro': '#7a1f1d', 'Televisione': '#0f5837', 'Cinema e set': '#17407a', 'Eventi e fiere': '#a87600', 'Musica e concerti': '#d96a0b', 'Musei e mostre': '#5b3a7a', 'Altro': '#3c434a' };
+  var COLORI = { 'Teatro': '#7a1f1d', 'Televisione': '#0f5837', 'Cinema e set': '#17407a', 'Eventi e fiere': '#a87600', 'Musica e concerti': '#d96a0b', 'Musei & Arte': '#5b3a7a', 'Musei e mostre': '#5b3a7a', 'Altro': '#3c434a' };
   function colore(c) { return COLORI[c] || COLORI.Altro; }
   function annoFoto(f, l) { return typeof f.anno === 'number' ? f.anno : l.anno; }
   function anni(l) {

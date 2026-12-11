@@ -5,7 +5,8 @@ import { componentTagger } from "lovable-tagger";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
-  base: "./",
+  // Web: absolute paths so nested routes like /d/:codice load their scripts. Electron loads files from disk and needs relative paths.
+  base: mode === "electron" ? "./" : "/",
   server: {
     host: "::",
     port: 8080,

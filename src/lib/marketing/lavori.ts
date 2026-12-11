@@ -17,7 +17,20 @@ export const CATEGORIE_LAVORI = [
 ] as const;
 export type CategoriaLavoro = (typeof CATEGORIE_LAVORI)[number];
 
-export type FotoLavoro = { path: string; thumb: string; w: number; h: number; alt?: string };
+/** `anno` vuoto = la foto prende l'anno del lavoro. Serve quando lo stesso spettacolo è stato fatto in più anni. */
+export type FotoLavoro = { path: string; thumb: string; w: number; h: number; alt?: string; anno?: number | null };
+
+/** Colori degli ambiti, ripresi dai banner «Per il Teatro / la Tv / il Cinema / gli Eventi / la Danza» del sito. */
+export const COLORI_CATEGORIA: Record<string, string> = {
+  Teatro: "#7a1f1d",
+  Televisione: "#0f5837",
+  "Cinema e set": "#17407a",
+  "Eventi e fiere": "#a87600",
+  "Musica e concerti": "#d96a0b",
+  "Musei e mostre": "#5b3a7a",
+  Altro: "#3c434a",
+};
+export const coloreCategoria = (c?: string | null) => COLORI_CATEGORIA[c || ""] || COLORI_CATEGORIA.Altro;
 
 export type Lavoro = {
   id: string;
@@ -221,3 +234,55 @@ export const componiSlide = async (
   }
   return canvas.toDataURL("image/jpeg", 0.9);
 };
+
+// ---- stesso spettacolo, più lavori / più anni
+
+/** Chiave per riconoscere lo stesso spettacolo scritto in modi leggermente diversi. */
+export const chiaveSpettacolo = (s: string) => slugify(s);
+
+export const annoFoto = (f: FotoLavoro, l: { anno: number | null }) => (typeof f.anno === "number" ? f.anno : l.anno ?? null);
+
+/** Anni distinti delle foto di un lavoro, in ordine. */
+export const anniLavoro = (l: { anno: number | null; foto: FotoLavoro[] }): number[] => {
+  const anni = new Set<number>();
+  (l.foto || []).forEach((f) => { const a = annoFoto(f, l); if (typeof a === "number") anni.add(a); });
+  if (!anni.size && typeof l.anno === "number") anni.add(l.anno);
+  return [...anni].sort((a, b) => a - b);
+};
+
+export const etichettaAnni = (anni: number[]) =>
+  !anni.length ? "" : anni.length <= 3 ? anni.join(", ") : `${anni[0]}–${anni[anni.length - 1]}`;
+
+type Unibile = Pick<Lavoro, "spettacolo" | "lavorazioni" | "descrizione" | "committente" | "mostra_committente" | "luogo" | "anno" | "categoria" | "foto" | "pubblicato" | "in_evidenza" | "ordine" | "caption" | "hashtags">;
+
+/**
+ * Unisce in `base` le foto e i dati di altri lavori dello stesso spettacolo.
+ * Ogni foto conserva l'anno del lavoro da cui arriva; i campi vuoti di `base` si riempiono con quelli degli altri.
+ */
+export const unisciLavori = <T extends Unibile>(base: T, altri: Unibile[]): T => {
+  const tutti = [base, ...altri];
+  const conAnno = (l: Unibile) => (l.foto || []).map((f) => ({ ...f, anno: annoFoto(f, l) }));
+  const visti = new Set<string>();
+  const foto = tutti.flatMap(conAnno).filter((f) => (visti.has(f.path) ? false : (visti.add(f.path), true)));
+  const primo = <K extends keyof Unibile>(k: K) => tutti.map((l) => l[k]).find((v) => typeof v === "string" ? v.trim() !== "" : v !== null && v !== undefined) ?? base[k];
+  const anni = anniLavoro({ anno: null, foto });
+  const ordini = tutti.map((l) => l.ordine || 0).filter((o) => o > 0);
+  return {
+    ...base,
+    lavorazioni: primo("lavorazioni"),
+    descrizione: primo("descrizione"),
+    committente: primo("committente"),
+    luogo: primo("luogo"),
+    caption: primo("caption"),
+    anno: anni.length ? anni[anni.length - 1] : base.anno,
+    foto,
+    pubblicato: tutti.some((l) => l.pubblicato),
+    in_evidenza: tutti.some((l) => l.in_evidenza),
+    ordine: ordini.length ? Math.min(...ordini) : base.ordine,
+    hashtags: [...new Set(tutti.flatMap((l) => l.hashtags || []))],
+  };
+};
+
+/** Valori già usati in un campo (per suggerirli quando si inserisce un nuovo lavoro). */
+export const valoriUsati = (lavori: Pick<Lavoro, "spettacolo" | "luogo" | "committente">[], campo: "spettacolo" | "luogo" | "committente") =>
+  [...new Set(lavori.map((l) => (l[campo] || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "it"));

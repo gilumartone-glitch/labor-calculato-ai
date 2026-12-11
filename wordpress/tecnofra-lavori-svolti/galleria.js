@@ -28,6 +28,7 @@
     '.tfl-filtri{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px}',
     '.tfl-filtri button{border:1.5px solid #d6dde0;background:#fff;color:var(--tfl-ink);border-radius:40px;padding:8px 18px;font-size:13px;font-weight:600;cursor:pointer;transition:all .2s}',
     '.tfl-filtri button:hover{border-color:var(--tfl-acc);color:var(--tfl-acc)}',
+    '.tfl-filtri button{display:inline-flex;align-items:center;gap:8px}.tfl-dot{width:9px;height:9px;border-radius:50%;display:inline-block}',
     '.tfl-filtri button.on{background:var(--tfl-ink);border-color:var(--tfl-ink);color:#fff}',
     '.tfl-griglia{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}',
     '.tfl-card{position:relative;display:block;border:0;padding:0;margin:0;background:#0b1114;border-radius:5px;overflow:hidden;aspect-ratio:4/3;cursor:pointer;text-align:left;width:100%;opacity:0;transform:translateY(14px);animation:tflIn .6s ease forwards}',
@@ -36,7 +37,7 @@
     '.tfl-card:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(6,12,15,.9) 0%,rgba(6,12,15,.15) 55%,rgba(6,12,15,0) 75%)}',
     '.tfl-card:hover img,.tfl-card:focus-visible img{transform:scale(1.06)}',
     '.tfl-card-testo{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:18px 20px;color:#fff}',
-    '.tfl-card-cat{display:block;font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:#7fe3e8;margin-bottom:6px;font-weight:700}',
+    '.tfl-card-cat{display:inline-block;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#fff;background:#3c434a;padding:4px 8px;border-radius:3px;margin-bottom:8px;font-weight:700}',
     '.tfl-card h3{color:#fff;font-size:21px;line-height:1.15;margin:0;font-weight:800}',
     '.tfl-card-luogo{display:block;color:rgba(255,255,255,.8);font-size:13px;margin-top:5px;line-height:1.3}',
     '.tfl-card-sub{display:block;color:rgba(255,255,255,.82);font-size:13.5px;margin:6px 0 0;line-height:1.4;max-height:0;overflow:hidden;opacity:0;transition:max-height .45s ease,opacity .45s ease}',
@@ -60,7 +61,9 @@
     '.tfl-m-chiudi{position:absolute;top:12px;right:14px;z-index:3;width:42px;height:42px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:28px;line-height:1;cursor:pointer;padding:0}',
     '.tfl-m-chiudi:hover{background:var(--tfl-acc)}',
     '.tfl-m-info{padding:56px 32px 28px;color:#dfe7ea;overflow-y:auto;display:flex;flex-direction:column;border-left:1px solid rgba(255,255,255,.06)}',
-    '.tfl-m-cat{font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#7fe3e8;font-weight:700;margin-bottom:10px}',
+    '.tfl-m-cat{align-self:flex-start;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:#fff;font-weight:700;margin-bottom:12px;padding:4px 9px;border-radius:3px}',
+    '.tfl-m-cat:empty{display:none}',
+    '.tfl-m-anno{grid-column:1/-1;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,.6);font-weight:700;margin:6px 0 0}',
     '.tfl-m-titolo{color:#fff;font-size:30px;line-height:1.08;margin:0 0 12px;font-weight:800}',
     '.tfl-m-lav{font-size:16px;line-height:1.5;color:#fff;margin:0 0 20px}',
     '.tfl-m-dati{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0 0 20px;font-size:13.5px}',
@@ -131,6 +134,7 @@
     '.tfl-bs-s:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(6,12,15,.85) 0%,rgba(6,12,15,0) 45%)}',
     '.tfl-bs-t{position:absolute;left:18px;right:18px;bottom:16px;z-index:2;color:#fff;font-size:17px;font-weight:800;line-height:1.15}',
     '.tfl-bs-t small{display:block;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#7fe3e8;font-weight:700;margin-bottom:5px}',
+    '.tfl-bs-t small{display:inline-block;color:#fff!important;padding:3px 7px;border-radius:3px;margin-bottom:6px}',
     '.tfl-bs-l{display:block;font-size:12.5px;font-weight:500;color:rgba(255,255,255,.8);margin-top:4px}',
     '.tfl-bs-p{position:absolute;right:16px;top:16px;z-index:3;display:flex;gap:4px}',
     '.tfl-bs-p i{display:block;width:14px;height:3px;border-radius:2px;background:rgba(255,255,255,.4);transition:background .3s,width .3s}',
@@ -169,7 +173,19 @@
   var filtro = 'Tutti', heroTimer = null, heroIdx = 0, evidenza = [];
   function url(p) { return conf.img + String(p || '').split('/').map(encodeURIComponent).join('/'); }
   function urlMini(f) { return url(f.thumb || f.path); }
-  function meta(l) { return [l.committente, l.luogo, l.anno].filter(Boolean).join(' · '); }
+  // Colori degli ambiti, come i banner «Per il Teatro / la Tv / il Cinema / gli Eventi» del sito.
+  var COLORI = { 'Teatro': '#7a1f1d', 'Televisione': '#0f5837', 'Cinema e set': '#17407a', 'Eventi e fiere': '#a87600', 'Musica e concerti': '#d96a0b', 'Musei e mostre': '#5b3a7a', 'Altro': '#3c434a' };
+  function colore(c) { return COLORI[c] || COLORI.Altro; }
+  function annoFoto(f, l) { return typeof f.anno === 'number' ? f.anno : l.anno; }
+  function anni(l) {
+    var a = [];
+    (l.foto || []).forEach(function (f) { var x = annoFoto(f, l); if (x && a.indexOf(x) < 0) a.push(x); });
+    if (!a.length && l.anno) a.push(l.anno);
+    return a.sort(function (x, y) { return x - y; });
+  }
+  function etichettaAnni(l) { var a = anni(l); return a.length <= 3 ? a.join(', ') : a[0] + '–' + a[a.length - 1]; }
+  function luogoAnni(l) { return [l.luogo, etichettaAnni(l)].filter(Boolean).join(' · '); }
+  function meta(l) { return [l.committente, luogoAnni(l)].filter(Boolean).join(' · '); }
 
   var hero = el('div', { class: 'tfl-hero', hidden: true });
   var filtri = el('div', { class: 'tfl-filtri', role: 'tablist', 'aria-label': 'Filtra i lavori', hidden: true });
@@ -249,7 +265,9 @@
     if (filtro !== 'Tutti' && cats.indexOf(filtro) < 0) filtro = 'Tutti';
     filtri.hidden = false;
     ['Tutti'].concat(cats).forEach(function (c) {
-      filtri.appendChild(el('button', { type: 'button', role: 'tab', 'aria-selected': String(c === filtro), class: c === filtro ? 'on' : '', 'data-cat': c, text: c }));
+      filtri.appendChild(el('button', { type: 'button', role: 'tab', 'aria-selected': String(c === filtro), class: c === filtro ? 'on' : '', 'data-cat': c }, [
+        c === 'Tutti' ? null : el('i', { class: 'tfl-dot', style: 'background:' + colore(c), 'aria-hidden': 'true' }), c
+      ]));
     });
   }
   filtri.addEventListener('click', function (e) {
@@ -269,7 +287,7 @@
     elenco.forEach(function (l, i) {
       var f = l.foto[0];
       var alto = !home && f.h > f.w * 1.15;
-      var sotto = l.lavorazioni || [l.committente, l.anno].filter(Boolean).join(' · ');
+      var sotto = l.lavorazioni || l.committente || '';
       griglia.appendChild(el('button', {
         type: 'button', class: 'tfl-card' + (alto ? ' alto' : ''), 'data-slug': l.slug,
         style: 'animation-delay:' + Math.min(i * 60, 600) + 'ms', 'aria-label': l.spettacolo + ' — apri le foto'
@@ -277,9 +295,9 @@
         el('img', { src: urlMini(f), alt: l.spettacolo + (l.lavorazioni ? ' – ' + l.lavorazioni : ''), loading: 'lazy', decoding: 'async', width: f.w || 800, height: f.h || 600 }),
         l.foto.length > 1 ? el('span', { class: 'tfl-card-n', text: l.foto.length + ' foto' }) : null,
         el('span', { class: 'tfl-card-testo' }, [
-          l.categoria ? el('span', { class: 'tfl-card-cat', text: l.categoria }) : null,
+          l.categoria ? el('span', { class: 'tfl-card-cat', text: l.categoria, style: 'background:' + colore(l.categoria) }) : null,
           el('h3', { text: l.spettacolo }),
-          l.luogo ? el('span', { class: 'tfl-card-luogo', text: l.luogo }) : null,
+          luogoAnni(l) ? el('span', { class: 'tfl-card-luogo', text: luogoAnni(l) }) : null,
           sotto ? el('span', { class: 'tfl-card-sub', text: sotto }) : null
         ])
       ]));
@@ -323,7 +341,8 @@
     nuova.addEventListener('load', function () { mFoto.src = nuova.src; mFoto.classList.remove('carica'); });
     nuova.src = url(f.path);
     mFoto.alt = corrente.spettacolo + ' – foto ' + (fIdx + 1);
-    mCont.textContent = (fIdx + 1) + ' / ' + fs.length;
+    var aF = annoFoto(f, corrente);
+    mCont.textContent = (fIdx + 1) + ' / ' + fs.length + (anni(corrente).length > 1 && aF ? ' · ' + aF : '');
     mMini.querySelectorAll('button').forEach(function (b, k) { b.classList.toggle('on', k === fIdx); });
     if (fs[fIdx + 1]) (new Image()).src = url(fs[fIdx + 1].path);
   }
@@ -333,10 +352,20 @@
     corrente = l;
     ultimoFocus = document.activeElement;
     mCat.textContent = l.categoria || '';
+    mCat.style.background = colore(l.categoria);
+    // foto raggruppate per anno, dal più recente
+    var gruppiAnni = anni(l).slice().reverse();
+    if (gruppiAnni.length > 1) {
+      var ordinate = [];
+      gruppiAnni.forEach(function (a) { l.foto.forEach(function (f) { if (annoFoto(f, l) === a) ordinate.push(f); }); });
+      l.foto.forEach(function (f) { if (ordinate.indexOf(f) < 0) ordinate.push(f); });
+      l = Object.assign({}, l, { foto: ordinate });
+      corrente = l;
+    }
     mTit.textContent = l.spettacolo;
     mLav.textContent = l.lavorazioni || '';
     svuota(mDati);
-    [['Committente', l.committente], ['Luogo', l.luogo], ['Anno', l.anno]].forEach(function (r) {
+    [['Committente', l.committente], ['Luogo', l.luogo], [gruppiAnni.length > 1 ? 'Anni' : 'Anno', etichettaAnni(l)]].forEach(function (r) {
       if (!r[1]) return;
       mDati.appendChild(el('dt', { text: r[0] }));
       mDati.appendChild(el('dd', { text: String(r[1]) }));
@@ -344,7 +373,12 @@
     mDesc.textContent = l.descrizione || '';
     svuota(mMini);
     var multi = l.foto.length > 1;
+    var annoPrec = null;
     if (multi) l.foto.forEach(function (f, k) {
+      if (gruppiAnni.length > 1 && annoFoto(f, l) !== annoPrec) {
+        annoPrec = annoFoto(f, l);
+        mMini.appendChild(el('div', { class: 'tfl-m-anno', text: annoPrec ? String(annoPrec) : 'Altre foto' }));
+      }
       mMini.appendChild(el('button', { type: 'button', 'aria-label': 'Foto ' + (k + 1), 'data-foto': k }, [el('img', { src: urlMini(f), alt: '', loading: 'lazy' })]));
     });
     mPrev.hidden = mNext.hidden = mCont.hidden = !multi;
@@ -402,8 +436,8 @@
       var f = l.foto[0];
       return el('div', { class: 'tfl-bs-s' + (i ? '' : ' on') }, [
         el('img', { src: i < 2 ? urlMini(f) : null, 'data-src': urlMini(f), alt: l.spettacolo, decoding: 'async' }),
-        el('div', { class: 'tfl-bs-t' }, [l.categoria ? el('small', { text: l.categoria }) : null, l.spettacolo,
-          l.luogo ? el('span', { class: 'tfl-bs-l', text: l.luogo }) : null])
+        el('div', { class: 'tfl-bs-t' }, [l.categoria ? el('small', { text: l.categoria, style: 'background:' + colore(l.categoria) }) : null, l.spettacolo,
+          luogoAnni(l) ? el('span', { class: 'tfl-bs-l', text: luogoAnni(l) }) : null])
       ]);
     });
     slides.forEach(function (s) { box.appendChild(s); });

@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import {
   CATEGORIE_LAVORI, LAVORI_BUCKET, LAVORI_PAGINA_SITO, type FotoLavoro, type Lavoro,
   captionCompleta, componiSlide, contestoPerCaption, lavoroVuoto, preparaFoto, slugUnico, sposta,
+  annoFoto, anniLavoro, chiaveSpettacolo, coloreCategoria, etichettaAnni, unisciLavori, valoriUsati,
 } from "@/lib/marketing/lavori";
 
 // La tabella non è ancora nei tipi generati: accesso non tipizzato.
@@ -90,6 +91,52 @@ export const LavoriPanel = () => {
   };
 
   useEffect(() => { carica(); }, []);
+
+  // Lavori con lo stesso nome di spettacolo (da unire in uno solo).
+  const doppioni = useMemo(() => {
+    const gruppi = new Map<string, Lavoro[]>();
+    lavori.forEach((l) => { const k = chiaveSpettacolo(l.spettacolo); gruppi.set(k, [...(gruppi.get(k) || []), l]); });
+    return [...gruppi.values()].filter((g) => g.length > 1);
+  }, [lavori]);
+  const suggerimenti = useMemo(() => ({
+    spettacolo: valoriUsati(lavori, "spettacolo"),
+    luogo: valoriUsati(lavori, "luogo"),
+    committente: valoriUsati(lavori, "committente"),
+  }), [lavori]);
+
+  /** Unisce nel primo lavoro (quello in evidenza o il più vecchio) gli altri dello stesso spettacolo e li elimina. */
+  const unisciGruppo = async (gruppo: Lavoro[], baseScelta?: Lavoro): Promise<Lavoro> => {
+    const ordinati = baseScelta
+      ? [baseScelta, ...gruppo.filter((l) => l.id !== baseScelta.id)]
+      : [...gruppo].sort((a, b) => Number(b.in_evidenza) - Number(a.in_evidenza) || a.created_at.localeCompare(b.created_at));
+    const [base, ...altri] = ordinati;
+    const u = unisciLavori(base, altri);
+    const { data, error } = await db().update({
+      lavorazioni: u.lavorazioni, descrizione: u.descrizione, committente: u.committente, luogo: u.luogo, caption: u.caption,
+      anno: u.anno, foto: u.foto, pubblicato: u.pubblicato, in_evidenza: u.in_evidenza, ordine: u.ordine, hashtags: u.hashtags,
+    }).eq("id", base.id).select("*").single();
+    if (error) throw error;
+    // solo i lavori già salvati vanno eliminati (una bozza nuova non è nel database)
+    const ids = altri.map((l) => l.id).filter((id) => lavori.some((x) => x.id === id));
+    if (ids.length) {
+      const { error: e2 } = await db().delete().in("id", ids);
+      if (e2) throw e2;
+    }
+    const unito = data as Lavoro;
+    setLavori((ls) => [unito, ...ls.filter((l) => l.id !== unito.id && !ids.includes(l.id))]);
+    return unito;
+  };
+
+  const unisciDoppioni = async () => {
+    const nomi = doppioni.map((g) => `«${g[0].spettacolo}» (${g.length})`).join(", ");
+    if (!confirm(`Unisco i lavori con lo stesso nome: ${nomi}? Le foto finiscono in un solo lavoro, divise per anno.`)) return;
+    try {
+      for (const g of doppioni) await unisciGruppo(g);
+      toast.success("Lavori uniti");
+    } catch (e: unknown) {
+      toast.error(messaggio(e, "Unione non riuscita"));
+    }
+  };
 
   const elenco = useMemo(() => {
     const q = filtro.trim().toLowerCase();
@@ -168,6 +215,18 @@ export const LavoriPanel = () => {
     try {
       const { data: u } = await supabase.auth.getUser();
       const esistente = lavori.find((l) => l.id === bozza.id);
+      const gemello = lavori.find((l) => l.id !== bozza.id && chiaveSpettacolo(l.spettacolo) === chiaveSpettacolo(bozza.spettacolo));
+      if (gemello && confirm(`Esiste già «${gemello.spettacolo}» con ${gemello.foto.length} foto. Aggiungo queste foto a quel lavoro? Se l'anno è diverso restano divise per anno.`)) {
+        const questo = { ...bozza, anno: bozza.anno ? Number(bozza.anno) : null, hashtags: hashtagDaTesto(hashtagTesto), id: bozza.id || "", created_at: esistente?.created_at || new Date().toISOString() } as Lavoro;
+        // si tiene il lavoro già esistente (indirizzo sul sito invariato) e ci si aggiungono le foto di questo
+        const unito = await unisciGruppo([gemello, questo], gemello);
+        if (fotoTolte.length) await supabase.storage.from(LAVORI_BUCKET).remove(fotoTolte).catch(() => null);
+        setNuoveFoto([]);
+        setFotoTolte([]);
+        setBozza({ ...unito });
+        toast.success(`Foto aggiunte a «${unito.spettacolo}»`);
+        return unito;
+      }
       const slug = esistente?.slug || slugUnico(bozza.spettacolo, lavori.map((l) => l.slug));
       const riga = {
         spettacolo: bozza.spettacolo.trim(),
@@ -347,6 +406,18 @@ export const LavoriPanel = () => {
       )}
 
       {errore && <div className="rounded-sm border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{errore}</div>}
+      {doppioni.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border-2 border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+          <span>
+            Ci sono lavori con lo stesso nome:{" "}
+            {doppioni.map((g) => <b key={g[0].id} className="mr-1">«{g[0].spettacolo}» ({g.length})</b>)}
+          </span>
+          <Button size="sm" variant="outline" onClick={unisciDoppioni}>Unisci</Button>
+        </div>
+      )}
+      <datalist id="lav-spettacoli">{suggerimenti.spettacolo.map((v) => <option key={v} value={v} />)}</datalist>
+      <datalist id="lav-luoghi">{suggerimenti.luogo.map((v) => <option key={v} value={v} />)}</datalist>
+      <datalist id="lav-committenti">{suggerimenti.committente.map((v) => <option key={v} value={v} />)}</datalist>
 
       {caricamento ? (
         <div className="grid place-items-center py-16"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
@@ -368,13 +439,14 @@ export const LavoriPanel = () => {
                     <div className="w-full h-full grid place-items-center text-muted-foreground"><ImageIcon className="w-6 h-6" /></div>
                   )}
                   <div className="absolute top-1.5 left-1.5 flex gap-1">
+                    {l.categoria && <span className="text-white text-[10px] font-bold px-1.5 py-0.5 rounded-sm" style={{ background: coloreCategoria(l.categoria) }}>{l.categoria}</span>}
                     {l.in_evidenza && <span className="bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-sm inline-flex items-center gap-0.5"><Star className="w-3 h-3" /> Evidenza</span>}
                   </div>
                   <div className="absolute bottom-1.5 right-1.5 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded-sm">{l.foto?.length || 0} foto</div>
                 </div>
                 <div className="p-2.5">
                   <div className="font-semibold text-sm leading-tight line-clamp-1">{l.spettacolo}</div>
-                  <div className="text-[11px] text-muted-foreground line-clamp-1">{l.lavorazioni || "—"}</div>
+                  <div className="text-[11px] text-muted-foreground line-clamp-1">{[l.luogo, etichettaAnni(anniLavoro(l))].filter(Boolean).join(" · ") || "—"}</div>
                   <div className="flex flex-wrap gap-1 mt-1.5">
                     <span className={`text-[10px] px-1.5 py-0.5 rounded-sm font-semibold inline-flex items-center gap-1 ${l.pubblicato ? "bg-emerald-600 text-white" : "bg-ink/10 text-muted-foreground"}`}>
                       <Globe className="w-3 h-3" /> {l.pubblicato ? "Sul sito" : "Non sul sito"}
@@ -405,7 +477,7 @@ export const LavoriPanel = () => {
             <div className="space-y-3">
               <div>
                 <Label className="text-xs">Spettacolo / produzione *</Label>
-                <Input value={bozza.spettacolo} onChange={(e) => set("spettacolo", e.target.value)} placeholder="es. L'amica geniale" autoFocus />
+                <Input list="lav-spettacoli" value={bozza.spettacolo} onChange={(e) => set("spettacolo", e.target.value)} placeholder="es. L'amica geniale" autoFocus />
               </div>
               <div>
                 <Label className="text-xs">Cosa abbiamo realizzato</Label>
@@ -414,7 +486,7 @@ export const LavoriPanel = () => {
               <div className="grid grid-cols-[1fr_auto] gap-3 items-end">
                 <div>
                   <Label className="text-xs">Committente (l'azienda che ci ha affidato il lavoro)</Label>
-                  <Input value={bozza.committente} onChange={(e) => set("committente", e.target.value)} placeholder="es. Rai, Fremantle, Teatro San Carlo…" />
+                  <Input list="lav-committenti" value={bozza.committente} onChange={(e) => set("committente", e.target.value)} placeholder="es. Rai, Fremantle, Teatro San Carlo…" />
                 </div>
                 <label className="flex items-center gap-2 text-xs pb-2.5 whitespace-nowrap">
                   <Switch checked={bozza.mostra_committente} onCheckedChange={(v) => set("mostra_committente", v)} />
@@ -424,7 +496,7 @@ export const LavoriPanel = () => {
               <div className="grid grid-cols-[1fr_110px_1fr] gap-3">
                 <div>
                   <Label className="text-xs">Luogo / teatro / emittente</Label>
-                  <Input value={bozza.luogo} onChange={(e) => set("luogo", e.target.value)} placeholder="es. Rai 1, Teatro Bellini" />
+                  <Input list="lav-luoghi" value={bozza.luogo} onChange={(e) => set("luogo", e.target.value)} placeholder="es. Rai 1, Teatro Bellini" />
                 </div>
                 <div>
                   <Label className="text-xs">Anno</Label>
@@ -478,6 +550,20 @@ export const LavoriPanel = () => {
                   <div key={f.path} className={`relative group aspect-square rounded-sm overflow-hidden border-2 ${i === 0 ? "border-amber-500" : "border-transparent"}`}>
                     <img src={src(f.thumb || f.path) || undefined} alt="" className="w-full h-full object-cover" />
                     {i === 0 && <span className="absolute top-1 left-1 bg-amber-500 text-white text-[9px] font-bold px-1 rounded-sm">COPERTINA</span>}
+                    <button
+                      type="button"
+                      title="Anno di questa foto (clic per cambiarlo)"
+                      className={`absolute top-1 right-1 text-[9px] font-bold px-1 rounded-sm ${typeof f.anno === "number" ? "bg-primary text-white" : "bg-black/55 text-white"}`}
+                      onClick={() => {
+                        const v = prompt("Anno di questa foto (vuoto = anno del lavoro)", String(annoFoto(f, bozza) ?? ""));
+                        if (v === null) return;
+                        const n = v.trim() ? Number(v) : null;
+                        if (n !== null && (!Number.isInteger(n) || n < 1900 || n > 2100)) return toast.error("Anno non valido");
+                        set("foto", bozza.foto.map((x, k) => (k === i ? { ...x, anno: n } : x)));
+                      }}
+                    >
+                      {annoFoto(f, bozza) ?? "anno?"}
+                    </button>
                     <div className="absolute inset-x-0 bottom-0 flex justify-between bg-black/65 opacity-0 group-hover:opacity-100 transition">
                       <button title="Sposta a sinistra" className="p-1 text-white disabled:opacity-30" disabled={i === 0} onClick={() => set("foto", sposta(bozza.foto, i, i - 1))}><ArrowLeft className="w-3.5 h-3.5" /></button>
                       <button title="Usa come copertina" className="p-1 text-amber-300 disabled:opacity-30" disabled={i === 0} onClick={() => set("foto", sposta(bozza.foto, i, 0))}><Star className="w-3.5 h-3.5" /></button>

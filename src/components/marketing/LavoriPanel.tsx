@@ -150,6 +150,9 @@ export const LavoriPanel = () => {
 
   const apri = (l?: Lavoro) => {
     const b: Bozza = l ? { ...l, foto: [...(l.foto || [])], hashtags: [...(l.hashtags || [])] } : lavoroVuoto();
+    // ambito con un nome non più in elenco (es. «Musei e mostre» → «Musei & Arte»): si mostra quello attuale
+    if (b.categoria === "Musei e mostre") b.categoria = "Musei & Arte";
+    else if (!(CATEGORIE_LAVORI as readonly string[]).includes(b.categoria)) b.categoria = "Altro";
     setBozza(b);
     setHashtagTesto((b.hashtags || []).map((h) => `#${h}`).join(" "));
     setSlideScelte((b.foto || []).slice(0, 10).map((f) => f.path));

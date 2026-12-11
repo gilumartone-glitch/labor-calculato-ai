@@ -307,23 +307,6 @@ export const GeneralSummary = ({
           </div>
         </motion.div>
 
-        <div className="mt-6 flex items-center justify-between gap-3 text-sm">
-          <div className="flex items-baseline gap-2">
-            <span className="text-paper/60 text-xs uppercase tracking-wider">Pezzi</span>
-            <input
-              type="number"
-              min={1}
-              value={quantity === 0 ? "" : quantity}
-              onChange={(e) => setQuantity(parseInt(e.target.value) || 0)}
-              className="w-14 bg-transparent border-b border-paper/40 text-center font-mono focus:outline-none focus:border-primary"
-            />
-          </div>
-          <div className="text-right">
-            <div className="text-paper/60 text-[10px] uppercase tracking-[0.2em]">Cad.</div>
-            <div className="font-mono font-semibold">{eur(perPiece)}</div>
-          </div>
-        </div>
-
         {/* Stampa preventivo */}
         <div className="mt-6 pt-6 border-t border-paper/20 space-y-2">
           <div className="text-paper/60 text-[10px] uppercase tracking-[0.2em] mb-2">Preventivo</div>

@@ -1,0 +1,36 @@
+[vc_row][vc_column][vc_column_text]<div class="tsc tsc-intro">
+<p class="tsc-occhiello">Le realizzazioni firmate Tecnofra</p>
+<h2>Scenografie che vanno in scena</h2>
+<p>Teatro, televisione, cinema, musei ed eventi: qui trovi i lavori in cui abbiamo curato direttamente ogni fase, dalla progettazione alla messa in opera sul <a href="https://tecnofra.it/il-palcoscenico-struttura-funzioni-differenze/">palcoscenico</a>. Apri un lavoro per vedere tutte le foto.</p>
+</div>[/vc_column_text][vc_column_text][tecnofra_lavori][/vc_column_text][vc_column_text]<div class="tsc">
+<section class="tsc-sez">
+<h2>Dove lavoriamo</h2>
+<p class="tsc-sotto">Le realizzazioni in scena Tecnofra coprono un ampio spettro di ambiti, ognuno con esigenze tecniche e normative diverse.</p>
+<div class="tsc-ambiti">
+<a class="tsc-ambito" href="https://tecnofra.it/teatro/"><h3>Teatro</h3><p>Spettacoli teatrali, musicali e lirici in spazi istituzionali e teatri indipendenti.</p><span>Scopri →</span></a>
+<a class="tsc-ambito" href="https://tecnofra.it/soluzioni-per-televisione/"><h3>Televisione</h3><p>Studi TV e programmi, anche in diretta: scenografie, fondali e rivestimenti pronti per la ripresa.</p><span>Scopri →</span></a>
+<a class="tsc-ambito" href="https://tecnofra.it/soluzioni-per-cinema/"><h3>Cinema e set</h3><p>Set cinematografici e serie, dove il dettaglio e l'inquadratura impongono soluzioni mirate.</p><span>Scopri →</span></a>
+<a class="tsc-ambito" href="https://tecnofra.it/soluzioni-per-musei/"><h3>Musei e mostre</h3><p>Installazioni museali, esposizioni temporanee e percorsi artistici, con materiali adatti ad ambienti delicati.</p><span>Scopri →</span></a>
+<a class="tsc-ambito" href="https://tecnofra.it/soluzioni-per-eventi/"><h3>Eventi e fiere</h3><p>Allestimenti scenografici per eventi, convention e stand, pubblici e aziendali.</p><span>Scopri →</span></a>
+</div>
+</section>
+<section class="tsc-sez">
+<h2>Come lavoriamo</h2>
+<p class="tsc-sotto">In ogni lavoro seguiamo l'intero percorso, con competenze interne e materiali certificati.</p>
+<ol class="tsc-passi">
+<li><h3>Analisi e progetto</h3><p>Partiamo dall'analisi tecnica e dalla <a href="https://tecnofra.it/progettazione-scenografica/">progettazione scenografica</a>, insieme a scenografi e produzioni.</p></li>
+<li><h3>Materiali certificati</h3><p>Scegliamo i materiali scenici (tessuti, teli, ciclorami, PVC, pannelli, meccanismi mobili) con <a href="https://tecnofra.it/soluzioni-certificate-antincendio/">certificazioni antincendio</a>.</p></li>
+<li><h3>Produzione su misura</h3><p>Lavorazione sartoriale o industriale nel nostro capannone di Casalnuovo di Napoli: <a href="https://tecnofra.it/costruzioni-scenografiche-su-misura/">costruzioni scenografiche su misura</a>.</p></li>
+<li><h3>Montaggio in tutta Italia</h3><p><a href="https://tecnofra.it/installazione-e-montaggio-scenografie/">Installazione e montaggio</a> in loco, con squadra e mezzi nostri e staff tecnico qualificato.</p></li>
+</ol>
+<p class="tsc-nota">Ogni elemento scenico è realizzato secondo criteri di sicurezza, resistenza e coerenza estetica, nel rispetto delle normative e delle esigenze artistiche del cliente, forti di oltre cinquant'anni di esperienza nel mondo dello spettacolo.</p>
+</section>
+<div class="tsc-cta">
+<div>
+<h2>Hai un progetto da portare in scena?</h2>
+<p>Raccontaci cosa ti serve: rispondiamo entro 24 ore lavorative.</p>
+<p class="tsc-ig">Segui i nostri allestimenti su <a href="https://www.instagram.com/tecnofra/" target="_blank" rel="noopener">Instagram</a>.</p>
+</div>
+<div class="tsc-bottoni"><a class="tsc-btn" href="https://tecnofra.it/contatti/">Scrivici</a><a class="tsc-btn vuoto" href="tel:+390817594411">Chiama 081 7594411</a></div>
+</div>
+</div>[/vc_column_text][/vc_column][/vc_row]

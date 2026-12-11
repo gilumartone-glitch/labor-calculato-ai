@@ -43,7 +43,7 @@ interface GeneralSummaryProps {
 
 export const GeneralSummary = ({
   jobName, setJobName, quantity, setQuantity,
-  margin, setMargin, vat, setVat, applyVat, setApplyVat,
+  margin, vat, setVat, applyVat, setApplyVat,
   departments, subProjects = [],
 }: GeneralSummaryProps) => {
   const allMaterials = departments.reduce((s, d) => s + d.totals.materials, 0);
@@ -281,19 +281,6 @@ export const GeneralSummary = ({
             );
           })}
           <div className="h-px bg-paper/20 my-3" />
-          <div className="flex justify-between items-center">
-            <dt className="text-xs uppercase tracking-wider text-paper/60">Margine globale (default)</dt>
-            <dd className="flex items-center gap-1">
-              <input
-                type="number"
-                step={0.5}
-                value={margin}
-                onChange={(e) => setMargin(parseFloat(e.target.value) || 0)}
-                className="w-14 bg-transparent border-b border-paper/30 text-center font-mono focus:outline-none focus:border-primary text-paper"
-              />
-              <span className="text-paper/60">%</span>
-            </dd>
-          </div>
           <div className="flex justify-between items-center">
             <dt className="text-xs uppercase tracking-wider text-paper/60">Subtotale costi</dt>
             <dd className="tabular-nums text-paper/70">{eur(cost)}</dd>

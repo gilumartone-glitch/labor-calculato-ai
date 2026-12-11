@@ -121,8 +121,8 @@
     '@media (max-width:1024px){.tsc-ambiti{grid-template-columns:repeat(3,minmax(0,1fr))}.tsc-passi{grid-template-columns:repeat(2,minmax(0,1fr))}.tsc-cta{flex-direction:column;align-items:flex-start;padding:34px 30px}}',
     '@media (max-width:640px){.tsc-ambiti{grid-template-columns:minmax(0,1fr)}.tsc-passi{grid-template-columns:minmax(0,1fr)}.tsc-sez{margin-top:52px}.tsc-cta{padding:28px 22px}.tsc-bottoni{width:100%}.tsc-btn{flex:1;justify-content:center}}',
     // ---- banner «Le Nostre Realizzazioni» in cima alla home: lavori che scorrono uno alla volta
-    '.tfl-bs{position:absolute;left:0;right:0;bottom:0;height:60%;z-index:3;display:block;overflow:hidden;background:#0b1114;text-decoration:none!important}',
-    '.tfl-bs:before{content:"";position:absolute;left:0;right:0;top:0;height:70px;z-index:2;background:linear-gradient(180deg,rgba(9,52,56,1),rgba(9,52,56,0));pointer-events:none}',
+    '.tfl-bs-on .banner-image{background:linear-gradient(165deg,#19434a 0%,#12383f 55%,#0d2d33 100%)}.tfl-bs-on .banner-image img{opacity:0!important}',
+    '.tfl-bs{position:absolute;left:14px;right:14px;bottom:14px;height:54%;z-index:3;display:block;overflow:hidden;border-radius:18px;background:#0b1114;text-decoration:none!important;box-shadow:0 14px 30px -14px rgba(0,0,0,.6)}',
     '.tfl-bs-s{position:absolute;inset:0;opacity:0;transition:opacity 1.1s ease}',
     '.tfl-bs-s.on{opacity:1}',
     '.tfl-bs-s img{width:100%;height:100%;object-fit:cover;display:block;transform:scale(1.08);transition:transform 6s linear}',
@@ -394,6 +394,7 @@
     var lista = dati.slice(0, 10);
     if (!lista.length) return;
     if (getComputedStyle(banner).position === 'static') banner.style.position = 'relative';
+    banner.classList.add('tfl-bs-on');
     var box = el('a', { class: 'tfl-bs', href: PAGINA, 'aria-label': 'Le nostre realizzazioni' });
     var slides = lista.map(function (l, i) {
       var f = l.foto[0];

@@ -172,10 +172,13 @@
   try { dati = JSON.parse(root.getAttribute('data-lavori') || '[]'); } catch (e) {}
   var filtro = 'Tutti', heroTimer = null, heroIdx = 0, evidenza = [];
   // Il nome nel link (n=) è quello con cui la foto viene salvata se la si scarica: «titolo-del-lavoro-01.jpg».
+  function nomeFile(t) {
+    return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'tecnofra';
+  }
   function nomeFoto(p) {
     for (var i = 0; i < dati.length; i++) {
       var fs = dati[i].foto || [];
-      for (var k = 0; k < fs.length; k++) if (fs[k].path === p || fs[k].thumb === p) return dati[i].slug + '-' + (k < 9 ? '0' : '') + (k + 1) + '.jpg';
+      for (var k = 0; k < fs.length; k++) if (fs[k].path === p || fs[k].thumb === p) return nomeFile(dati[i].spettacolo || dati[i].slug) + '-' + (k < 9 ? '0' : '') + (k + 1) + '.jpg';
     }
     return '';
   }

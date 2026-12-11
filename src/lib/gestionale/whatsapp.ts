@@ -128,11 +128,10 @@ export function percorsoPdf(nomeFile: string, adesso = new Date()): string {
 
 /**
  * Il sito da cui il cliente scarica: il collegamento che riceve è quello dell'azienda.
- * Su tecnofra.it lo smista uno snippet WPCode («Documenti Tecnofra»), che chiama la funzione
- * gestionale-documento e rimanda al file. Se un giorno lo snippet non ci fosse, la stessa
- * pagina esiste anche nell'app, su flow.tecnofra.it/d/<codice>.
+ * Risponde la pagina `/d/:codice` dell'app (DocumentoPubblico.tsx), che senza login chiede
+ * alla funzione gestionale-documento un indirizzo firmato e ci porta il cliente.
  */
-export const SITO = "https://tecnofra.it";
+export const SITO = "https://flow.tecnofra.it";
 
 /** Un codice che non si indovina, per il collegamento pubblico. */
 function codiceCollegamento(): string {

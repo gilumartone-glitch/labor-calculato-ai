@@ -88,7 +88,7 @@
     '.tfl-home .tfl-card{aspect-ratio:4/3;box-shadow:0 18px 40px -24px rgba(13,20,24,.55)}',
     '.tfl-home-piede{display:none;margin-top:24px}',
     // ---- pagina «In Scena»: testi intorno alla galleria (classi tsc-*)
-    '.tsc{color:#0d1418}.tsc a:not(.tsc-btn):not(.tsc-ambito){color:#007f86;text-decoration:underline;text-underline-offset:2px}',
+    '.tsc{color:#0d1418}.tsc a:not(.tsc-btn):not(.tsc-scopri){color:#007f86;text-decoration:underline;text-underline-offset:2px}',
     '.tsc-intro{max-width:800px;margin:6px 0 34px}',
     '.tsc-occhiello{display:inline-flex;align-items:center;gap:10px;font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:#007f86;font-weight:700;margin:0 0 14px}',
     '.tsc-occhiello:before{content:"";width:34px;height:3px;background:#00a3ac}',
@@ -98,11 +98,12 @@
     '.tsc-sez>h2,.tsc-cta h2{font-size:clamp(26px,2.8vw,36px);line-height:1.1;font-weight:800;margin:0 0 8px;color:#0d1418}',
     '.tsc-sotto{color:#6b7880;font-size:16px;max-width:720px;margin:0 0 26px}',
     '.tsc-ambiti{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}',
-    '.tsc-ambito{display:flex;flex-direction:column;background:#f3f6f7;border-radius:6px;border-top:3px solid #00a3ac;padding:22px 20px;color:inherit!important;text-decoration:none!important;transition:background .2s,transform .2s}',
+    '.tsc-ambito{position:relative;display:flex;flex-direction:column;background:#f3f6f7;border-radius:6px;border-top:3px solid #00a3ac;padding:22px 20px;transition:background .2s,transform .2s}',
+    '.tsc .tsc-scopri{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#007f86;text-decoration:none!important}',
+    '.tsc-scopri:after{content:"";position:absolute;inset:0}',
     '.tsc-ambito:hover{background:#e7f2f3;transform:translateY(-2px)}',
     '.tsc-ambito h3{font-size:18px;font-weight:800;margin:0 0 8px;color:#0d1418}',
     '.tsc-ambito p{font-size:14px;line-height:1.5;color:#4a575e;margin:0 0 16px;flex:1}',
-    '.tsc-ambito span{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#007f86}',
     '.tsc-passi{list-style:none;counter-reset:tsc;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;margin:0;padding:0}',
     '.tsc-passi li{counter-increment:tsc;position:relative;padding:58px 0 0;margin:0;list-style:none}',
     '.tsc-passi li:before{content:"0" counter(tsc);position:absolute;top:0;left:0;font-size:40px;line-height:1;font-weight:800;color:#00a3ac}',
@@ -119,6 +120,19 @@
     '.tsc-btn.vuoto:hover{background:#0d1418;color:#fff!important}',
     '@media (max-width:1024px){.tsc-ambiti{grid-template-columns:repeat(3,minmax(0,1fr))}.tsc-passi{grid-template-columns:repeat(2,minmax(0,1fr))}.tsc-cta{flex-direction:column;align-items:flex-start;padding:34px 30px}}',
     '@media (max-width:640px){.tsc-ambiti{grid-template-columns:minmax(0,1fr)}.tsc-passi{grid-template-columns:minmax(0,1fr)}.tsc-sez{margin-top:52px}.tsc-cta{padding:28px 22px}.tsc-bottoni{width:100%}.tsc-btn{flex:1;justify-content:center}}',
+    // ---- banner «Le Nostre Realizzazioni» in cima alla home: lavori che scorrono uno alla volta
+    '.tfl-bs{position:absolute;left:0;right:0;bottom:0;height:60%;z-index:3;display:block;overflow:hidden;background:#0b1114;text-decoration:none!important}',
+    '.tfl-bs:before{content:"";position:absolute;left:0;right:0;top:0;height:70px;z-index:2;background:linear-gradient(180deg,rgba(9,52,56,1),rgba(9,52,56,0));pointer-events:none}',
+    '.tfl-bs-s{position:absolute;inset:0;opacity:0;transition:opacity 1.1s ease}',
+    '.tfl-bs-s.on{opacity:1}',
+    '.tfl-bs-s img{width:100%;height:100%;object-fit:cover;display:block;transform:scale(1.08);transition:transform 6s linear}',
+    '.tfl-bs-s.on img{transform:scale(1)}',
+    '.tfl-bs-s:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(6,12,15,.85) 0%,rgba(6,12,15,0) 45%)}',
+    '.tfl-bs-t{position:absolute;left:18px;right:18px;bottom:16px;z-index:2;color:#fff;font-size:17px;font-weight:800;line-height:1.15}',
+    '.tfl-bs-t small{display:block;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#7fe3e8;font-weight:700;margin-bottom:5px}',
+    '.tfl-bs-p{position:absolute;right:16px;top:16px;z-index:3;display:flex;gap:4px}',
+    '.tfl-bs-p i{display:block;width:14px;height:3px;border-radius:2px;background:rgba(255,255,255,.4);transition:background .3s,width .3s}',
+    '.tfl-bs-p i.on{background:#fff;width:22px}',
     '@media (max-width:1024px){.tfl.tfl-home{padding:44px 30px 40px}}',
     '@media (max-width:640px){.tfl.tfl-home{padding:36px 0 32px;border-radius:0;margin:30px 0}.tfl-home-testa{padding:0 20px;margin-bottom:22px}.tfl-home-testa .tfl-btn{display:none}.tfl-home .tfl-griglia{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding:0 20px 6px;scrollbar-width:none}.tfl-home .tfl-griglia::-webkit-scrollbar{display:none}.tfl-home .tfl-card{flex:0 0 82%;scroll-snap-align:center}.tfl-home-piede{display:block;padding:0 20px}.tfl-home-piede .tfl-btn{width:100%;justify-content:center}}',
     '@media (max-width:1024px){.tfl-griglia{grid-template-columns:repeat(2,minmax(0,1fr))}.tfl-m-box{grid-template-columns:1fr;grid-template-rows:minmax(0,58%) auto;height:94vh}.tfl-m-info{padding:22px 22px 24px;border-left:0}.tfl-m-titolo{font-size:24px}.tfl-m-miniature{grid-template-columns:repeat(6,1fr)}}',
@@ -365,7 +379,49 @@
     if (Math.abs(dx) > 45) mostraFoto(fIdx + (dx < 0 ? 1 : -1));
   });
 
-  function render() { if (!home) { renderHero(); renderFiltri(); } renderGriglia(); }
+  // ---- banner della home: una foto alla volta, in automatico
+  var bsTimer = null;
+  function bannerScena() {
+    if (!home) return;
+    var banner = [].filter.call(document.querySelectorAll('.promo-banner'), function (b) {
+      return b.querySelector('a[href*="in-scena-realizzazioni-scenografiche"]') && b.offsetHeight > b.offsetWidth * 1.4;
+    })[0];
+    if (!banner) return;
+    var vecchio = banner.querySelector('.tfl-bs');
+    if (vecchio) vecchio.parentNode.removeChild(vecchio);
+    clearInterval(bsTimer);
+    var lista = dati.slice(0, 10);
+    if (!lista.length) return;
+    if (getComputedStyle(banner).position === 'static') banner.style.position = 'relative';
+    var box = el('a', { class: 'tfl-bs', href: PAGINA, 'aria-label': 'Le nostre realizzazioni' });
+    var slides = lista.map(function (l, i) {
+      var f = l.foto[0];
+      return el('div', { class: 'tfl-bs-s' + (i ? '' : ' on') }, [
+        el('img', { src: i < 2 ? urlMini(f) : null, 'data-src': urlMini(f), alt: l.spettacolo, decoding: 'async' }),
+        el('div', { class: 'tfl-bs-t' }, [l.categoria ? el('small', { text: l.categoria }) : null, l.spettacolo])
+      ]);
+    });
+    slides.forEach(function (s) { box.appendChild(s); });
+    var punti = el('div', { class: 'tfl-bs-p', 'aria-hidden': 'true' }, lista.map(function (_, i) { return el('i', { class: i ? '' : 'on' }); }));
+    if (lista.length > 1) box.appendChild(punti);
+    var i = 0;
+    function vai(n) {
+      slides[i].classList.remove('on'); punti.children[i].classList.remove('on');
+      i = (n + slides.length) % slides.length;
+      [i, (i + 1) % slides.length].forEach(function (k) {
+        var im = slides[k].querySelector('img');
+        if (!im.getAttribute('src')) im.setAttribute('src', im.getAttribute('data-src'));
+      });
+      slides[i].classList.add('on'); punti.children[i].classList.add('on');
+      box.setAttribute('href', PAGINA + '#lavoro-' + lista[i].slug);
+    }
+    box.setAttribute('href', PAGINA + '#lavoro-' + lista[0].slug);
+    banner.appendChild(box);
+    var fermo = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (lista.length > 1 && !fermo) bsTimer = setInterval(function () { if (!document.hidden) vai(i + 1); }, 4000);
+  }
+
+  function render() { if (!home) { renderHero(); renderFiltri(); } renderGriglia(); bannerScena(); }
   function daHash() {
     var m = location.hash.match(/^#lavoro-(.+)$/);
     if (m) apri(decodeURIComponent(m[1]), true);

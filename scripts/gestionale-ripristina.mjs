@@ -8,6 +8,11 @@
  * (le tabelle gest_ devono già esistere). Attenzione: svuota le tabelle gest_ e le riempie con la copia.
  * Non tocca nessun'altra tabella. Serve un utente che possa sospendere i trigger
  * (session_replication_role), cioè il proprietario del database.
+ *
+ * Fuori dalla copia: il magazzino dei PDF mandati su WhatsApp (bucket privato «gest-documenti»).
+ * In un database nuovo va ricreato a mano dallo Storage, non pubblico, con due regole su
+ * storage.objects limitate a quel bucket: SELECT con has_permission(uid,'gestionale','read') e
+ * INSERT con has_permission(uid,'gestionale','write'), e nessuna regola di UPDATE o DELETE.
  */
 import fs from "node:fs";
 import crypto from "node:crypto";

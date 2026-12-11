@@ -57,7 +57,7 @@
 - Ogni invio (riuscito o no) finisce in `gest_email_inviate`, registro di sola aggiunta scritto solo dalla funzione. Non usare l'email transazionale di Lovable per i documenti.
 
 ### Gestionale — invio su WhatsApp
-- WhatsApp non allega file da un collegamento: il PDF del documento si carica nel bucket PRIVATO `gest-documenti` e nel messaggio va un link firmato valido 30 giorni (`src/lib/gestionale/whatsapp.ts`). Non rendere pubblico il bucket; i file non si sostituiscono e non si cancellano (nessuna policy di UPDATE o DELETE).
+- WhatsApp non allega file da un collegamento: il PDF del documento si carica nel bucket PRIVATO `gest-documenti` e nel messaggio va un link firmato valido 30 giorni (`src/lib/gestionale/whatsapp.ts`). Non rendere pubblico il bucket; i file non si sostituiscono e non si cancellano (nessuna policy di UPDATE o DELETE). Il bucket e le sue due regole stanno solo in Supabase (nelle migrazioni non si può inserire in `storage.buckets`): in un database nuovo si ricreano a mano, come ricorda la testa di `scripts/gestionale-ripristina.mjs`.
 - Il messaggio lo invia la persona da WhatsApp (link `wa.me`), l'app non spedisce nulla: parte dall'account aperto sul dispositivo, che deve essere quello aziendale (`NUMERO_AZIENDA`). Il numero del destinatario si legge dal telefono dell'anagrafica con `numeroInternazionale` e si può correggere a mano prima di aprire la chat.
 
 ### Gestionale — dati aziendali dalla partita IVA

@@ -11,6 +11,7 @@ import {
   Facebook, Instagram, ExternalLink, Search, Pencil, Image as ImageIcon, Download,
 } from "lucide-react";
 import { ImportaGalleriaDialog } from "./ImportaGalleriaDialog";
+import { CampoSuggerito } from "./CampoSuggerito";
 import { toast } from "sonner";
 import {
   CATEGORIE_LAVORI, LAVORI_BUCKET, LAVORI_PAGINA_SITO, type FotoLavoro, type Lavoro,
@@ -424,9 +425,6 @@ export const LavoriPanel = () => {
           </span>
         </div>
       )}
-      <datalist id="lav-spettacoli">{suggerimenti.spettacolo.map((v) => <option key={v} value={v} />)}</datalist>
-      <datalist id="lav-luoghi">{suggerimenti.luogo.map((v) => <option key={v} value={v} />)}</datalist>
-      <datalist id="lav-committenti">{suggerimenti.committente.map((v) => <option key={v} value={v} />)}</datalist>
 
       {caricamento ? (
         <div className="grid place-items-center py-16"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
@@ -486,7 +484,7 @@ export const LavoriPanel = () => {
             <div className="space-y-3">
               <div>
                 <Label className="text-xs">Spettacolo / produzione *</Label>
-                <Input list="lav-spettacoli" value={bozza.spettacolo} onChange={(e) => set("spettacolo", e.target.value)} placeholder="es. L'amica geniale" autoFocus />
+                <CampoSuggerito value={bozza.spettacolo} onChange={(v) => set("spettacolo", v)} suggerimenti={suggerimenti.spettacolo} placeholder="es. L'amica geniale" autoFocus />
               </div>
               <div>
                 <Label className="text-xs">Cosa abbiamo realizzato</Label>
@@ -495,7 +493,7 @@ export const LavoriPanel = () => {
               <div className="grid grid-cols-[1fr_auto] gap-3 items-end">
                 <div>
                   <Label className="text-xs">Committente (l'azienda che ci ha affidato il lavoro)</Label>
-                  <Input list="lav-committenti" value={bozza.committente} onChange={(e) => set("committente", e.target.value)} placeholder="es. Rai, Fremantle, Teatro San Carlo…" />
+                  <CampoSuggerito value={bozza.committente} onChange={(v) => set("committente", v)} suggerimenti={suggerimenti.committente} placeholder="es. Rai, Fremantle, Teatro San Carlo…" />
                 </div>
                 <label className="flex items-center gap-2 text-xs pb-2.5 whitespace-nowrap">
                   <Switch checked={bozza.mostra_committente} onCheckedChange={(v) => set("mostra_committente", v)} />
@@ -505,7 +503,7 @@ export const LavoriPanel = () => {
               <div className="grid grid-cols-[1fr_110px_1fr] gap-3">
                 <div>
                   <Label className="text-xs">Luogo / teatro / emittente</Label>
-                  <Input list="lav-luoghi" value={bozza.luogo} onChange={(e) => set("luogo", e.target.value)} placeholder="es. Rai 1, Teatro Bellini" />
+                  <CampoSuggerito value={bozza.luogo} onChange={(v) => set("luogo", v)} suggerimenti={suggerimenti.luogo} placeholder="es. Rai 1, Teatro Bellini" />
                 </div>
                 <div>
                   <Label className="text-xs">Anno</Label>

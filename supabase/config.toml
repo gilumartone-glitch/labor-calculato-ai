@@ -29,3 +29,6 @@ verify_jwt = true
 
 [functions.lavori-foto]
 verify_jwt = false
+
+[functions.lavori-importa]
+verify_jwt = true

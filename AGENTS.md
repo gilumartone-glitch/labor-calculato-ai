@@ -101,3 +101,5 @@
 - Il sito tecnofra.it legge solo la funzione `lavori_pubblici()` (anon): lavori pubblicati con almeno una foto, committente vuoto se `mostra_committente` è falso. Non dare agli anonimi accesso diretto alla tabella.
 - La galleria del sito è lo shortcode WordPress `[tecnofra_lavori]` (snippet WPCode), nella pagina «In Scena» (`/in-scena-realizzazioni-scenografiche/`); il link a un lavoro è `#lavoro-<slug>`. Lo slug non cambia dopo il primo salvataggio.
 - La pubblicazione social riusa `social-generate` (didascalia) e `social-publish` (slide 1080×1350 composte nel browser, la prima col titolo).
+
+- Importazione una tantum della vecchia galleria Envira del sito: pulsante «Importa dal sito» (`ImportaGalleriaDialog`, elenco in `src/lib/marketing/lavoriImport.ts`). Le immagini di tecnofra.it non hanno CORS: le scarica la edge function autenticata `lavori-importa` (solo admin o Marketing in scrittura, solo URL `https://tecnofra.it/wp-content/uploads/…`).

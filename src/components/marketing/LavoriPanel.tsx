@@ -8,8 +8,9 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import {
   Loader2, Plus, Star, Trash2, ArrowLeft, ArrowRight, ImagePlus, Globe, Share2, Sparkles, Send,
-  Facebook, Instagram, ExternalLink, Search, Pencil, Image as ImageIcon,
+  Facebook, Instagram, ExternalLink, Search, Pencil, Image as ImageIcon, Download,
 } from "lucide-react";
+import { ImportaGalleriaDialog } from "./ImportaGalleriaDialog";
 import { toast } from "sonner";
 import {
   CATEGORIE_LAVORI, LAVORI_BUCKET, LAVORI_PAGINA_SITO, type FotoLavoro, type Lavoro,
@@ -52,6 +53,7 @@ export const LavoriPanel = () => {
   const [canali, setCanali] = useState({ fb: true, ig: true });
   const [slideScelte, setSlideScelte] = useState<string[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [importa, setImporta] = useState(false);
   const [firme, setFirme] = useState<Record<string, string>>({});
   const firmeRef = useRef<Record<string, string>>({});
 
@@ -325,9 +327,24 @@ export const LavoriPanel = () => {
             <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <Input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Cerca spettacolo, committente…" className="pl-8 w-64" />
           </div>
+          <Button variant="outline" onClick={() => setImporta(true)} className="gap-2" title="Importa le foto della vecchia galleria «In Scena» del sito">
+            <Download className="w-4 h-4" /> Importa dal sito
+          </Button>
           <Button onClick={() => apri()} className="gap-2"><Plus className="w-4 h-4" /> Nuovo lavoro</Button>
         </div>
       </div>
+
+      {importa && (
+        <ImportaGalleriaDialog
+          open={importa}
+          onOpenChange={setImporta}
+          esistenti={lavori}
+          onImportati={(nuovi) => {
+            setLavori((ls) => [...nuovi, ...ls]);
+            firma(nuovi.map((l) => l.foto?.[0]?.thumb || "").filter(Boolean));
+          }}
+        />
+      )}
 
       {errore && <div className="rounded-sm border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{errore}</div>}
 

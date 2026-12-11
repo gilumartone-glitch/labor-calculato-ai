@@ -15,6 +15,7 @@ export const CATEGORIE_LAVORI = [
   "Musei e mostre",
   "Altro",
 ] as const;
+export type CategoriaLavoro = (typeof CATEGORIE_LAVORI)[number];
 
 export type FotoLavoro = { path: string; thumb: string; w: number; h: number; alt?: string };
 

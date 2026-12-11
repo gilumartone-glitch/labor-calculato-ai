@@ -3045,6 +3045,76 @@ export type Database = {
         }
         Relationships: []
       }
+      marketing_lavori: {
+        Row: {
+          anno: number | null
+          caption: string
+          categoria: string
+          committente: string
+          created_at: string
+          created_by: string | null
+          descrizione: string
+          foto: NonNullable<Json>
+          hashtags: string[]
+          id: string
+          in_evidenza: boolean
+          lavorazioni: string
+          luogo: string
+          mostra_committente: boolean
+          ordine: number
+          pubblicato: boolean
+          slug: string
+          social_pubblicato_at: string | null
+          spettacolo: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          anno?: number | null
+          caption?: string
+          categoria?: string
+          committente?: string
+          created_at?: string
+          created_by?: string | null
+          descrizione?: string
+          foto?: NonNullable<Json>
+          hashtags?: string[]
+          id?: string
+          in_evidenza?: boolean
+          lavorazioni?: string
+          luogo?: string
+          mostra_committente?: boolean
+          ordine?: number
+          pubblicato?: boolean
+          slug: string
+          social_pubblicato_at?: string | null
+          spettacolo: string
+          updated_at?: string
+        }
+        Update: {
+          anno?: number | null
+          caption?: string
+          categoria?: string
+          committente?: string
+          created_at?: string
+          created_by?: string | null
+          descrizione?: string
+          foto?: NonNullable<Json>
+          hashtags?: string[]
+          id?: string
+          in_evidenza?: boolean
+          lavorazioni?: string
+          luogo?: string
+          mostra_committente?: boolean
+          ordine?: number
+          pubblicato?: boolean
+          slug?: string
+          social_pubblicato_at?: string | null
+          spettacolo?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       marketing_newsletters: {
         Row: {
           attachments: NonNullable<Json>
@@ -4810,6 +4880,22 @@ export type Database = {
         Returns: boolean
       }
       is_salary_owner: { Args: { _user_id: string }; Returns: boolean }
+      lavori_pubblici: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          aggiornato: string
+          anno: number
+          categoria: string
+          committente: string
+          descrizione: string
+          foto: Json
+          in_evidenza: boolean
+          lavorazioni: string
+          luogo: string
+          slug: string
+          spettacolo: string
+        }[]
+      }
       log_audit_action: {
         Args: {
           _action: string

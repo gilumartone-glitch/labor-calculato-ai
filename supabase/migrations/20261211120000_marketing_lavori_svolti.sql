@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS public.marketing_lavori (
   caption text NOT NULL DEFAULT '',
   hashtags text[] NOT NULL DEFAULT '{}',
   social_pubblicato_at timestamptz,
-  created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_by uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT marketing_lavori_foto_array CHECK (jsonb_typeof(foto) = 'array')
@@ -109,14 +109,21 @@ $$;
 REVOKE ALL ON FUNCTION public.lavori_pubblici() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.lavori_pubblici() TO anon, authenticated;
 
--- Foto: bucket pubblico (il sito e Meta devono poterle scaricare), scrittura solo da chi gestisce il marketing.
-INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-VALUES ('lavori-svolti', 'lavori-svolti', true, 15728640, ARRAY['image/jpeg', 'image/png', 'image/webp'])
-ON CONFLICT (id) DO UPDATE SET public = true;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.marketing_lavori TO authenticated;
+GRANT ALL ON public.marketing_lavori TO service_role;
 
+-- Foto: bucket PRIVATO `lavori-svolti` (i bucket pubblici sono bloccati nel workspace; il bucket si crea
+-- dallo Storage). Nel Lab si vedono con indirizzi firmati; il sito le riceve dalla funzione `lavori-foto`,
+-- che serve solo le foto dei lavori pubblicati. Lettura e scrittura solo per chi gestisce il marketing.
 DROP POLICY IF EXISTS "lavori-svolti read" ON storage.objects;
 CREATE POLICY "lavori-svolti read" ON storage.objects
-  FOR SELECT USING (bucket_id = 'lavori-svolti');
+  FOR SELECT TO authenticated
+  USING (
+    bucket_id = 'lavori-svolti'
+    AND (public.has_role(auth.uid(), 'admin')
+      OR public.has_permission(auth.uid(), 'marketing', 'read')
+      OR public.has_permission(auth.uid(), 'marketing', 'write'))
+  );
 
 DROP POLICY IF EXISTS "lavori-svolti write" ON storage.objects;
 CREATE POLICY "lavori-svolti write" ON storage.objects

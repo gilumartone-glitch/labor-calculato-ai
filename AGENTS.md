@@ -94,7 +94,8 @@
 - Il confronto con la concorrenza usa Claude (API Anthropic, con ricerca web limitata) nella funzione `stampa3d-concorrenza`; la chiave sta cifrata in `gest_segreti` (`anthropic_api_key`) e si inserisce da Gestionale › Impostazioni › Servizi. Il giudizio sotto/in linea/sopra lo decide il codice confrontando il prezzo con la fascia, non il modello.
 
 ### Marketing — Lavori svolti
-- I lavori realizzati (spettacolo, lavorazioni, committente, foto) stanno in `marketing_lavori`; le foto nel bucket pubblico `lavori-svolti` (versione grande 2000 px + miniatura `-mini.jpg`, ridimensionate nel browser da `src/lib/marketing/lavori.ts`). La prima foto è la copertina.
+- I lavori realizzati (spettacolo, lavorazioni, committente, foto) stanno in `marketing_lavori`; le foto nel bucket PRIVATO `lavori-svolti` (versione grande 2000 px + miniatura `-mini.jpg`, ridimensionate nel browser da `src/lib/marketing/lavori.ts`). La prima foto è la copertina.
+- I bucket pubblici sono bloccati nel workspace: nel Lab le foto si mostrano con `createSignedUrls`; il sito le carica dalla funzione pubblica `lavori-foto?p=<percorso>` (senza login, cache lunga), che serve solo foto di lavori pubblicati. Non rendere pubblico il bucket.
 - Il sito tecnofra.it legge solo la funzione `lavori_pubblici()` (anon): lavori pubblicati con almeno una foto, committente vuoto se `mostra_committente` è falso. Non dare agli anonimi accesso diretto alla tabella.
 - La galleria del sito è lo shortcode WordPress `[tecnofra_lavori]` (snippet WPCode), nella pagina «In Scena» (`/in-scena-realizzazioni-scenografiche/`); il link a un lavoro è `#lavoro-<slug>`. Lo slug non cambia dopo il primo salvataggio.
 - La pubblicazione social riusa `social-generate` (didascalia) e `social-publish` (slide 1080×1350 composte nel browser, la prima col titolo).

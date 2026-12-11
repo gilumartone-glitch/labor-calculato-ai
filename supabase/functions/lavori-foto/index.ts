@@ -1,0 +1,52 @@
+// Foto dei "Lavori svolti" per il sito tecnofra.it.
+// Il bucket `lavori-svolti` è privato: questa funzione pubblica (senza login) restituisce SOLO le foto
+// dei lavori pubblicati, con cache lunga. Uso: GET /functions/v1/lavori-foto?p=<cartella>/<file>.jpg
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const BUCKET = 'lavori-svolti';
+// <uuid>/<uuid>.jpg oppure <uuid>/<uuid>-mini.jpg
+const PERCORSO = /^[0-9a-f-]{36}\/[0-9a-f-]{36}(-mini)?\.jpg$/;
+
+const headersBase = {
+  'Access-Control-Allow-Origin': '*',
+  'X-Content-Type-Options': 'nosniff',
+};
+
+const errore = (status: number, msg: string) =>
+  new Response(msg, { status, headers: { ...headersBase, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response(null, { headers: { ...headersBase, 'Access-Control-Allow-Methods': 'GET' } });
+  if (req.method !== 'GET' && req.method !== 'HEAD') return errore(405, 'Metodo non consentito');
+
+  const p = new URL(req.url).searchParams.get('p') ?? '';
+  if (!PERCORSO.test(p)) return errore(400, 'Percorso non valido');
+
+  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+    auth: { persistSession: false },
+  });
+
+  // La foto deve appartenere a un lavoro pubblicato (come originale o come miniatura).
+  const campo = p.endsWith('-mini.jpg') ? 'thumb' : 'path';
+  const { data: lavoro, error: errLavoro } = await supabase
+    .from('marketing_lavori')
+    .select('id')
+    .eq('pubblicato', true)
+    .contains('foto', [{ [campo]: p }])
+    .limit(1)
+    .maybeSingle();
+  if (errLavoro) return errore(500, 'Errore lettura');
+  if (!lavoro) return errore(404, 'Foto non trovata');
+
+  const { data: file, error } = await supabase.storage.from(BUCKET).download(p);
+  if (error || !file) return errore(404, 'Foto non trovata');
+
+  return new Response(req.method === 'HEAD' ? null : file, {
+    headers: {
+      ...headersBase,
+      'Content-Type': 'image/jpeg',
+      // Il nome del file è univoco e non cambia mai: la foto si può tenere in cache a lungo.
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    },
+  });
+});

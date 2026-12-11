@@ -20,7 +20,8 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = () => (supabase as unknown as { from: (t: string) => any }).from("marketing_lavori");
 const messaggio = (e: unknown, riserva: string) => (e instanceof Error && e.message) || (typeof e === "object" && e && "message" in e && String((e as { message: unknown }).message)) || riserva;
-const urlPubblico = (path: string) => supabase.storage.from(LAVORI_BUCKET).getPublicUrl(path).data.publicUrl;
+// Il bucket è privato: nel Lab le foto si vedono con indirizzi firmati (validi un'ora).
+const DURATA_FIRMA = 60 * 60;
 
 type Bozza = Omit<Lavoro, "id" | "slug" | "created_at" | "updated_at"> & { id?: string; slug?: string };
 
@@ -51,6 +52,21 @@ export const LavoriPanel = () => {
   const [canali, setCanali] = useState({ fb: true, ig: true });
   const [slideScelte, setSlideScelte] = useState<string[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [firme, setFirme] = useState<Record<string, string>>({});
+  const firmeRef = useRef<Record<string, string>>({});
+
+  /** Chiede gli indirizzi firmati delle foto che non li hanno ancora. */
+  const firma = async (percorsi: string[]) => {
+    const mancanti = [...new Set(percorsi.filter((p) => p && !firmeRef.current[p]))];
+    if (!mancanti.length) return firmeRef.current;
+    const { data } = await supabase.storage.from(LAVORI_BUCKET).createSignedUrls(mancanti, DURATA_FIRMA);
+    const nuove = { ...firmeRef.current };
+    (data || []).forEach((d) => { if (d.path && d.signedUrl) nuove[d.path] = d.signedUrl; });
+    firmeRef.current = nuove;
+    setFirme(nuove);
+    return nuove;
+  };
+  const src = (path: string) => firme[path] || "";
 
   const carica = async () => {
     setCaricamento(true);
@@ -63,7 +79,11 @@ export const LavoriPanel = () => {
           : error.message,
       );
       setLavori([]);
-    } else setLavori((data || []) as Lavoro[]);
+    } else {
+      const lista = (data || []) as Lavoro[];
+      setLavori(lista);
+      await firma(lista.map((l) => l.foto?.[0]?.thumb || l.foto?.[0]?.path).filter(Boolean) as string[]);
+    }
     setCaricamento(false);
   };
 
@@ -83,6 +103,7 @@ export const LavoriPanel = () => {
     setNuoveFoto([]);
     setFotoTolte([]);
     setAperto(true);
+    firma((b.foto || []).map((f) => f.thumb || f.path));
   };
 
   const chiudi = async (salvato: boolean) => {
@@ -113,6 +134,7 @@ export const LavoriPanel = () => {
         const up2 = await supabase.storage.from(LAVORI_BUCKET).upload(thumb, mini, { contentType: "image/jpeg", cacheControl: "31536000" });
         if (up2.error) throw up2.error;
         const foto: FotoLavoro = { path, thumb, w, h, alt: "" };
+        await firma([thumb]);
         setNuoveFoto((n) => [...n, path]);
         setBozza((b) => ({ ...b, foto: [...b.foto, foto] }));
         setSlideScelte((s) => (s.length < 10 ? [...s, path] : s));
@@ -252,7 +274,8 @@ export const LavoriPanel = () => {
     try {
       const slides: string[] = [];
       for (let i = 0; i < foto.length; i++) {
-        slides.push(await componiSlide(urlPubblico(foto[i].path), {
+        const firmate = await firma([foto[i].path]);
+        slides.push(await componiSlide(firmate[foto[i].path], {
           conMarchio: i === 0,
           titolo: salvato.spettacolo,
           sottotitolo: salvato.lavorazioni,
@@ -323,7 +346,7 @@ export const LavoriPanel = () => {
               <button key={l.id} onClick={() => apri(l)} className="group text-left border-2 border-ink/15 rounded-sm overflow-hidden bg-paper hover:border-primary transition">
                 <div className="relative aspect-[4/3] bg-muted overflow-hidden">
                   {cop ? (
-                    <img src={urlPubblico(cop.thumb || cop.path)} alt={l.spettacolo} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                    <img src={src(cop.thumb || cop.path) || undefined} alt={l.spettacolo} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                   ) : (
                     <div className="w-full h-full grid place-items-center text-muted-foreground"><ImageIcon className="w-6 h-6" /></div>
                   )}
@@ -436,7 +459,7 @@ export const LavoriPanel = () => {
               >
                 {bozza.foto.map((f, i) => (
                   <div key={f.path} className={`relative group aspect-square rounded-sm overflow-hidden border-2 ${i === 0 ? "border-amber-500" : "border-transparent"}`}>
-                    <img src={urlPubblico(f.thumb || f.path)} alt="" className="w-full h-full object-cover" />
+                    <img src={src(f.thumb || f.path) || undefined} alt="" className="w-full h-full object-cover" />
                     {i === 0 && <span className="absolute top-1 left-1 bg-amber-500 text-white text-[9px] font-bold px-1 rounded-sm">COPERTINA</span>}
                     <div className="absolute inset-x-0 bottom-0 flex justify-between bg-black/65 opacity-0 group-hover:opacity-100 transition">
                       <button title="Sposta a sinistra" className="p-1 text-white disabled:opacity-30" disabled={i === 0} onClick={() => set("foto", sposta(bozza.foto, i, i - 1))}><ArrowLeft className="w-3.5 h-3.5" /></button>
@@ -487,7 +510,7 @@ export const LavoriPanel = () => {
                             onClick={() => setSlideScelte((s) => (scelta ? s.filter((p) => p !== f.path) : s.length >= 10 ? s : [...s, f.path]))}
                             className={`relative shrink-0 w-14 h-14 rounded-sm overflow-hidden border-2 ${scelta ? "border-primary" : "border-transparent opacity-40"}`}
                           >
-                            <img src={urlPubblico(f.thumb || f.path)} alt="" className="w-full h-full object-cover" />
+                            <img src={src(f.thumb || f.path) || undefined} alt="" className="w-full h-full object-cover" />
                           </button>
                         );
                       })}

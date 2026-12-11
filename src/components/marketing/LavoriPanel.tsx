@@ -472,16 +472,16 @@ export const LavoriPanel = () => {
       )}
 
       <Dialog open={aperto} onOpenChange={(o) => { if (!o) chiudi(false); }}>
-        <DialogContent className="max-w-5xl max-h-[92vh] overflow-y-auto">
+        <DialogContent className="w-[96vw] max-w-6xl max-h-[92vh] overflow-y-auto overflow-x-hidden">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Pencil className="w-4 h-4" /> {lavori.some((l) => l.id === bozza.id) ? bozza.spettacolo || "Lavoro" : "Nuovo lavoro"}
             </DialogTitle>
           </DialogHeader>
 
-          <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_1fr] gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] gap-6 min-w-0">
             {/* DATI */}
-            <div className="space-y-3">
+            <div className="space-y-3 min-w-0">
               <div>
                 <Label className="text-xs">Spettacolo / produzione *</Label>
                 <CampoSuggerito value={bozza.spettacolo} onChange={(v) => set("spettacolo", v)} suggerimenti={suggerimenti.spettacolo} placeholder="es. L'amica geniale" autoFocus />
@@ -540,7 +540,7 @@ export const LavoriPanel = () => {
             </div>
 
             {/* FOTO */}
-            <div className="space-y-2">
+            <div className="space-y-2 min-w-0">
               <div className="flex items-center justify-between">
                 <Label className="text-xs">Foto ({bozza.foto.length}) — la prima è la copertina</Label>
                 <Button size="sm" variant="outline" className="gap-1.5" onClick={() => fileRef.current?.click()}>
@@ -551,11 +551,11 @@ export const LavoriPanel = () => {
               <div
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => { e.preventDefault(); aggiungiFoto(e.dataTransfer.files); }}
-                className="grid grid-cols-3 gap-2 min-h-[140px] border-2 border-dashed border-ink/15 rounded-sm p-2"
+                className="grid grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-2 min-h-[140px] max-h-[340px] overflow-y-auto border-2 border-dashed border-ink/15 rounded-sm p-2"
               >
                 {bozza.foto.map((f, i) => (
-                  <div key={f.path} className={`relative group aspect-square rounded-sm overflow-hidden border-2 ${i === 0 ? "border-amber-500" : "border-transparent"}`}>
-                    <img src={src(f.thumb || f.path) || undefined} alt="" className="w-full h-full object-cover" />
+                  <div key={f.path} className={`relative group aspect-square min-w-0 rounded-sm overflow-hidden border-2 ${i === 0 ? "border-amber-500" : "border-transparent"}`}>
+                    <img src={src(f.thumb || f.path) || undefined} alt="" className="absolute inset-0 w-full h-full object-cover" />
                     {i === 0 && <span className="absolute top-1 left-1 bg-amber-500 text-white text-[9px] font-bold px-1 rounded-sm">COPERTINA</span>}
                     <button
                       type="button"
@@ -583,7 +583,7 @@ export const LavoriPanel = () => {
                   <div key={`c${i}`} className="aspect-square rounded-sm bg-muted grid place-items-center"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
                 ))}
                 {!bozza.foto.length && !caricandoFoto && (
-                  <button onClick={() => fileRef.current?.click()} className="col-span-3 text-xs text-muted-foreground py-8 hover:text-primary">
+                  <button onClick={() => fileRef.current?.click()} className="col-span-full text-xs text-muted-foreground py-8 hover:text-primary">
                     Trascina qui le foto o clicca per sceglierle
                   </button>
                 )}

@@ -3,7 +3,7 @@ import { AutofatturaDialog } from "./AutofatturaDialog";
 import { FatturaMexalDialog, RigaFatturaMexal, SceltaPeriodo } from "./FattureMexal";
 import { fattureDaMexal, nelPeriodo, type FatturaDaMexal, type Periodo } from "@/lib/gestionale/prima-nota-storica";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Plus, Loader2, Trash2, Check, Ban, ArrowRight, ChevronDown, ChevronsUpDown, Save, ArrowUp, ArrowDown, UserPlus, FileCode2, Printer, Search, Mail, PencilRuler, Hammer } from "lucide-react";
+import { Workflow, ArrowLeft, Plus, Loader2, Trash2, Check, Ban, ArrowRight, ChevronDown, ChevronsUpDown, Save, ArrowUp, ArrowDown, UserPlus, FileCode2, Printer, Search, Mail, PencilRuler, Hammer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -359,6 +359,21 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
       navigate(`/preventivi?draft=${documento.design_draft_id}`);
     } catch (e) { errore(e); } finally { setOccupato(false); }
   };
+  /** Dalla conferma d'ordine al Flow: si passa dalla scheda di Progettazione, dove si lancia la commessa. */
+  const alFlow = async () => {
+    if (!documento?.design_draft_id) return;
+    setOccupato(true);
+    try {
+      const scheda = await schedaProgettazione(documento.design_draft_id);
+      if (!scheda) {
+        toast({ title: "Scheda non più disponibile", description: "In Progettazione questa scheda non c'è più: può essere già stata inviata al Flow, archiviata o di un altro utente.", variant: "destructive" });
+        return;
+      }
+      toast({ title: `Apro «${scheda.nome}» in Progettazione`, description: "Riepilogo generale › «Trasforma in commessa nel Flow»." });
+      navigate(`/preventivi?draft=${documento.design_draft_id}`);
+    } catch (e) { errore(e); } finally { setOccupato(false); }
+  };
+
   /** La scheda per la produzione: stesso documento, senza prezzi, con i disegni grandi e le caselle da spuntare. */
   const stampaLavorazione = async () => {
     const dati = datiStampa();
@@ -544,7 +559,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
               <Button size="sm" data-f10 disabled={occupato} onClick={conferma}><Check className="w-4 h-4 mr-1" /> Conferma</Button>
             </>
           )}
-          {documento.design_draft_id && documento.tipo === "preventivo" && (
+          {documento.design_draft_id && (documento.tipo === "preventivo" || documento.tipo === "ordine") && (
             <Button size="sm" variant="outline" disabled={occupato} onClick={apriProgettazione} title="Apre la scheda di Progettazione da cui è nato questo preventivo">
               <PencilRuler className="w-4 h-4 mr-1" /> Modifica in Progettazione
             </Button>
@@ -562,6 +577,11 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
           {documento.tipo === "fattura_fornitore" && documento.stato === "confermato" && fornitoreEstero && (
             <Button size="sm" variant="outline" onClick={() => setAutofattura(true)} title="Acquisto dall'estero: crea l'autofattura elettronica (TD17, TD18, TD19) da inviare allo SDI">
               <FileCode2 className="w-4 h-4 mr-1" /> Autofattura
+            </Button>
+          )}
+          {puoScrivere && documento.tipo === "ordine" && documento.stato === "confermato" && documento.design_draft_id && (
+            <Button size="sm" variant="outline" disabled={occupato} onClick={alFlow} title="Apre la scheda di Progettazione di questo ordine, da dove si lancia la commessa nel Flow">
+              <Workflow className="w-4 h-4 mr-1" /> Manda al Flow
             </Button>
           )}
           {puoScrivere && documento.stato === "confermato" && TRASFORMAZIONI[documento.tipo].length > 0 && (

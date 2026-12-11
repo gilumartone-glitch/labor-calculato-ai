@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Loader2, MessageCircle, Upload } from "lucide-react";
+import { Copy, Loader2, MessageCircle, Upload } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,10 +55,14 @@ export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsA
     } finally { setOccupato(false); }
   };
 
-  const apriWhatsApp = () => {
-    if (!cifre) { toast({ title: "Numero non valido", description: "Scrivilo col prefisso, per esempio +39 333 1234567.", variant: "destructive" }); return; }
-    window.open(linkWhatsApp(cifre, testo), "_blank", "noopener,noreferrer");
-    onClose();
+  /** Il messaggio negli appunti: riserva se WhatsApp non si apre o se si preferisce incollarlo. */
+  const copia = async () => {
+    try {
+      await navigator.clipboard.writeText(testo);
+      toast({ title: "Messaggio copiato", description: "Aprilo in WhatsApp e incollalo nella chat del cliente." });
+    } catch {
+      toast({ title: "Non riesco a copiare", description: "Seleziona il testo qui sopra e copialo a mano.", variant: "destructive" });
+    }
   };
 
   return (
@@ -96,17 +100,26 @@ export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsA
               <Textarea value={testo} onChange={(e) => setTesto(e.target.value)} rows={9} className="font-mono text-xs" />
               <p className="text-xs text-muted-foreground mt-1">
                 Si apre WhatsApp col messaggio già scritto: l'invio lo dai tu. Controlla che l'account aperto sia
-                quello dell'azienda, {NUMERO_AZIENDA}.
+                quello dell'azienda, {NUMERO_AZIENDA}. Se WhatsApp non si apre, copia il messaggio e incollalo.
               </p>
             </div>
           )}
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="gap-2 sm:gap-2">
           <Button variant="ghost" onClick={onClose}>Chiudi</Button>
-          <Button disabled={!link || !cifre} onClick={apriWhatsApp}>
-            <MessageCircle className="w-4 h-4 mr-1" /> Apri WhatsApp
-          </Button>
+          {link && (
+            <Button variant="outline" onClick={copia}><Copy className="w-4 h-4 mr-1" /> Copia il messaggio</Button>
+          )}
+          {link && cifre ? (
+            <Button asChild onClick={onClose}>
+              <a href={linkWhatsApp(cifre, testo)} target="_blank" rel="noopener noreferrer">
+                <MessageCircle className="w-4 h-4 mr-1" /> Apri WhatsApp
+              </a>
+            </Button>
+          ) : (
+            <Button disabled><MessageCircle className="w-4 h-4 mr-1" /> Apri WhatsApp</Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

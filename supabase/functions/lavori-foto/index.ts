@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
   // La foto deve appartenere a un lavoro pubblicato (come originale o come miniatura).
   const { data: lavori, error: errLavoro } = await supabase
     .from('marketing_lavori')
-    .select('id')
+    .select('id, slug, foto')
     .eq('pubblicato', true)
     .or(`foto.cs.${JSON.stringify([{ path: p }])},foto.cs.${JSON.stringify([{ thumb: p }])}`)
     .limit(1);
@@ -46,10 +46,17 @@ Deno.serve(async (req) => {
   const { data: file, error } = await supabase.storage.from(BUCKET).download(p);
   if (error || !file) return errore(404, 'Foto non trovata');
 
+  // Nome leggibile per chi scarica la foto: «<titolo-del-lavoro>-<numero>.jpg».
+  const lavoro = lavori[0] as { slug?: string; foto?: { path?: string; thumb?: string }[] };
+  const indice = (lavoro.foto ?? []).findIndex((f) => f.path === p || f.thumb === p);
+  const base = (lavoro.slug ?? 'tecnofra').replace(/[^a-z0-9-]/g, '').slice(0, 80) || 'tecnofra';
+  const nome = `${base}-${String(indice + 1).padStart(2, '0')}${p.endsWith('-mini.jpg') ? '-anteprima' : ''}.jpg`;
+
   return new Response(req.method === 'HEAD' ? null : file, {
     headers: {
       ...headersBase,
       'Content-Type': 'image/jpeg',
+      'Content-Disposition': `inline; filename="${nome}"`,
       // Il nome del file è univoco e non cambia mai: la foto si può tenere in cache a lungo.
       'Cache-Control': 'public, max-age=31536000, immutable',
     },

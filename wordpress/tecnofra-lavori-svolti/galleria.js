@@ -171,7 +171,18 @@
   var dati = [];
   try { dati = JSON.parse(root.getAttribute('data-lavori') || '[]'); } catch (e) {}
   var filtro = 'Tutti', heroTimer = null, heroIdx = 0, evidenza = [];
-  function url(p) { return conf.img + String(p || '').split('/').map(encodeURIComponent).join('/'); }
+  // Il nome nel link (n=) è quello con cui la foto viene salvata se la si scarica: «titolo-del-lavoro-01.jpg».
+  function nomeFoto(p) {
+    for (var i = 0; i < dati.length; i++) {
+      var fs = dati[i].foto || [];
+      for (var k = 0; k < fs.length; k++) if (fs[k].path === p || fs[k].thumb === p) return dati[i].slug + '-' + (k < 9 ? '0' : '') + (k + 1) + '.jpg';
+    }
+    return '';
+  }
+  function url(p) {
+    var n = nomeFoto(p);
+    return conf.img + String(p || '').split('/').map(encodeURIComponent).join('/') + (n ? '&n=' + encodeURIComponent(n) : '');
+  }
   function urlMini(f) { return url(f.thumb || f.path); }
   // Colori degli ambiti, come i banner «Per il Teatro / la Tv / il Cinema / gli Eventi» del sito.
   var COLORI = { 'Teatro': '#7a1f1d', 'Televisione': '#0f5837', 'Cinema e set': '#17407a', 'Eventi e fiere': '#a87600', 'Musica e concerti': '#d96a0b', 'Musei & Arte': '#5b3a7a', 'Musei e mostre': '#5b3a7a', 'Altro': '#3c434a' };

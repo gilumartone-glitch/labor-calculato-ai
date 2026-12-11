@@ -296,6 +296,7 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerQuery, setPickerQuery] = useState("");
+  const [pickerScope, setPickerScope] = useState<"all" | "mine" | "shared">("all");
   const [renameValue, setRenameValue] = useState("");
   const renameInputRef = useRef<HTMLInputElement>(null);
 
@@ -1053,9 +1054,8 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
   const filteredDrafts = pickerQuery.trim()
     ? drafts.filter((d) => d.name.toLowerCase().includes(pickerQuery.trim().toLowerCase()))
     : drafts;
-  const myDrafts = filteredDrafts.filter((d) => d.user_id === user.id);
-  const sharedDrafts = filteredDrafts.filter((d) => d.user_id !== user.id);
-  const visibleDrafts = [...myDrafts, ...sharedDrafts];
+  const visibleDrafts = filteredDrafts.filter((d) => pickerScope === "all" ||
+    (pickerScope === "mine" ? d.user_id === user.id : d.user_id !== user.id));
   const sharedCount = drafts.filter((d) => d.user_id !== user.id).length;
 
   return (
@@ -1134,8 +1134,9 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
               {/* Selettore compatto di tutte le schede */}
               <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
                 <PopoverTrigger asChild>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 border-2 border-ink/25 rounded-sm text-xs uppercase tracking-wider font-bold text-ink/70 hover:border-ink hover:text-ink transition-colors"
                     title="Tutte le schede progetto"
                   >
@@ -1147,9 +1148,22 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
                       </span>
                     )}
                     <ChevronDown className="w-3.5 h-3.5" />
-                  </button>
+                  </Button>
                 </PopoverTrigger>
                 <PopoverContent align="start" className="w-[min(92vw,420px)] p-2">
+                  <div role="group" aria-label="Seleziona schede" className="grid grid-cols-3 gap-1 mb-2">
+                    {([
+                      { key: "all", label: "Tutte", count: drafts.length },
+                      { key: "mine", label: "Le mie", count: drafts.length - sharedCount },
+                      { key: "shared", label: "Condivise", count: sharedCount },
+                    ] as const).map((scope) => (
+                      <Button key={scope.key} size="sm" variant={pickerScope === scope.key ? "default" : "outline"}
+                        aria-pressed={pickerScope === scope.key} onClick={() => setPickerScope(scope.key)} className="gap-1 px-2">
+                        {scope.key === "shared" && <Users2 className="w-3.5 h-3.5 shrink-0" />}
+                        {scope.label} <span className="font-mono text-xs">{scope.count}</span>
+                      </Button>
+                    ))}
+                  </div>
                   <div className="relative mb-2">
                     <Search className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
                     <Input
@@ -1162,11 +1176,6 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
                   <div className="max-h-[300px] overflow-y-auto space-y-1">
                     {visibleDrafts.length === 0 && (
                       <div className="text-sm text-muted-foreground px-2 py-3">Nessun risultato</div>
-                    )}
-                    {sharedDrafts.length > 0 && (
-                      <div className="text-xs font-bold text-muted-foreground px-2 pb-1">
-                        I miei: {myDrafts.length} · Condivisi con me: {sharedDrafts.length} (in fondo alla lista)
-                      </div>
                     )}
                     {visibleDrafts.map((d) => (
                       <div

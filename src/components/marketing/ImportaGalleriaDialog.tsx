@@ -1,11 +1,11 @@
 // Importazione una tantum della vecchia galleria «In Scena» di tecnofra.it nei Lavori svolti.
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
-import { Download, Loader2, Check, AlertTriangle } from "lucide-react";
+import { Download, Loader2, Check, AlertTriangle, FolderOpen } from "lucide-react";
 import { toast } from "sonner";
 import { LAVORI_BUCKET, type FotoLavoro, type Lavoro, preparaFoto, slugify, slugUnico } from "@/lib/marketing/lavori";
 import { GALLERIA_ENVIRA, UPLOADS_SITO, tipoDaNome, type LavoroDaImportare } from "@/lib/marketing/lavoriImport";
@@ -25,7 +25,11 @@ const erroreFunzione = async (e: unknown) => {
   return e instanceof Error ? e.message : "download non riuscito";
 };
 
-const scaricaFoto = async (percorso: string): Promise<File> => {
+/** Il file scelto dal computer con lo stesso nome, altrimenti lo scarica dal sito tramite la funzione. */
+const scaricaFoto = async (percorso: string, locali: Map<string, File>): Promise<File> => {
+  const nomeFile = percorso.split("/").pop() || "";
+  const locale = locali.get(nomeFile.toLowerCase());
+  if (locale) return new File([locale], nomeFile, { type: tipoDaNome(nomeFile) });
   const { data, error } = await supabase.functions.invoke("lavori-importa", { body: { url: UPLOADS_SITO + percorso } });
   if (error) throw new Error(await erroreFunzione(error));
   if (!(data instanceof Blob)) throw new Error("risposta inattesa");
@@ -48,6 +52,14 @@ export const ImportaGalleriaDialog = ({
   const [pubblica, setPubblica] = useState(true);
   const [stato, setStato] = useState<Stato | null>(null);
   const [esito, setEsito] = useState<Esito>({});
+  const [locali, setLocali] = useState<Map<string, File>>(new Map());
+  const fileRef = useRef<HTMLInputElement>(null);
+  const nomiAttesi = useMemo(() => new Set(GALLERIA_ENVIRA.flatMap((v) => v.foto.map((f) => (f.split("/").pop() || "").toLowerCase()))), []);
+  const aggiungiLocali = (files: FileList | null) => {
+    const n = new Map(locali);
+    Array.from(files || []).forEach((f) => { if (nomiAttesi.has(f.name.toLowerCase())) n.set(f.name.toLowerCase(), f); });
+    setLocali(n);
+  };
 
   const daFare = GALLERIA_ENVIRA.filter((v) => scelti.has(v.spettacolo) && !giaPresenti.has(slugify(v.spettacolo)));
   const totaleFoto = daFare.reduce((n, v) => n + v.foto.length, 0);
@@ -63,7 +75,7 @@ export const ImportaGalleriaDialog = ({
     try {
       for (const percorso of v.foto) {
         avanza(`${v.spettacolo} — ${percorso.split("/").pop()}`);
-        const file = await scaricaFoto(percorso);
+        const file = await scaricaFoto(percorso, locali);
         const { grande, mini, w, h } = await preparaFoto(file);
         const nome = crypto.randomUUID();
         const path = `${id}/${nome}.jpg`;
@@ -154,6 +166,19 @@ export const ImportaGalleriaDialog = ({
               </label>
             );
           })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 rounded-sm border border-ink/15 px-3 py-2 text-xs text-muted-foreground">
+          <input ref={fileRef} type="file" multiple accept="image/*" className="hidden" data-testid="importa-file-locali"
+            onChange={(e) => { aggiungiLocali(e.target.files); e.target.value = ""; }} />
+          <Button type="button" variant="outline" size="sm" className="gap-1.5" disabled={inCorso} onClick={() => fileRef.current?.click()}>
+            <FolderOpen className="w-3.5 h-3.5" /> Usa file dal computer
+          </Button>
+          <span className="flex-1 min-w-[12rem]">
+            {locali.size
+              ? `${locali.size} di ${nomiAttesi.size} foto prese dal computer; le altre si scaricano dal sito.`
+              : "Se il sito blocca il download, scegli qui le stesse immagini (cartella uploads/2025/06): si abbinano per nome."}
+          </span>
         </div>
 
         <div className="flex items-center gap-2">

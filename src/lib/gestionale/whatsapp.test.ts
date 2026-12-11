@@ -57,10 +57,24 @@ describe("testoWhatsApp", () => {
 });
 
 describe("linkWhatsApp", () => {
-  it("mette il messaggio nel collegamento senza rovinarlo", () => {
-    const url = new URL(linkWhatsApp("393331234567", "Riga uno\nhttps://x/y.pdf?a=1&b=2"));
-    expect(url.pathname).toBe("/393331234567");
-    expect(url.searchParams.get("text")).toBe("Riga uno\nhttps://x/y.pdf?a=1&b=2");
+  const messaggio = "Riga uno\nhttps://x/y.pdf?a=1&b=2";
+
+  it("apre l'applicazione col numero e il messaggio interi", () => {
+    const url = new URL(linkWhatsApp("393331234567", messaggio));
+    expect(url.protocol).toBe("whatsapp:");
+    expect(url.searchParams.get("phone")).toBe("393331234567");
+    expect(url.searchParams.get("text")).toBe(messaggio);
+  });
+
+  it("apre WhatsApp Web quando si chiede il web", () => {
+    const url = new URL(linkWhatsApp("393331234567", messaggio, "web"));
+    expect(url.host).toBe("web.whatsapp.com");
+    expect(url.searchParams.get("text")).toBe(messaggio);
+  });
+
+  it("non passa da api.whatsapp.com, che si rifiuta di aprirsi dall'anteprima", () => {
+    expect(linkWhatsApp("393331234567", messaggio)).not.toContain("wa.me");
+    expect(linkWhatsApp("393331234567", messaggio, "web")).not.toContain("api.whatsapp.com");
   });
 });
 

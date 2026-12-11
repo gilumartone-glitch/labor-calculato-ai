@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, Loader2, MessageCircle, Upload } from "lucide-react";
+import { Copy, Globe, Loader2, MessageCircle, Upload } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -99,8 +99,9 @@ export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsA
               <Label>Messaggio</Label>
               <Textarea value={testo} onChange={(e) => setTesto(e.target.value)} rows={9} className="font-mono text-xs" />
               <p className="text-xs text-muted-foreground mt-1">
-                Si apre WhatsApp col messaggio già scritto: l'invio lo dai tu. Controlla che l'account aperto sia
-                quello dell'azienda, {NUMERO_AZIENDA}. Se WhatsApp non si apre, copia il messaggio e incollalo.
+                «Apri WhatsApp» apre l'applicazione sul computer, «WhatsApp Web» il sito. In tutti e due il
+                messaggio è già scritto e l'invio lo dai tu: controlla che l'account aperto sia quello
+                dell'azienda, {NUMERO_AZIENDA}. Se non si apre nulla, copia il messaggio e incollalo in WhatsApp.
               </p>
             </div>
           )}
@@ -112,11 +113,18 @@ export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsA
             <Button variant="outline" onClick={copia}><Copy className="w-4 h-4 mr-1" /> Copia il messaggio</Button>
           )}
           {link && cifre ? (
-            <Button asChild onClick={onClose}>
-              <a href={linkWhatsApp(cifre, testo)} target="_blank" rel="noopener noreferrer">
-                <MessageCircle className="w-4 h-4 mr-1" /> Apri WhatsApp
-              </a>
-            </Button>
+            <>
+              <Button asChild variant="outline">
+                <a href={linkWhatsApp(cifre, testo, "web")} target="_blank" rel="noopener noreferrer">
+                  <Globe className="w-4 h-4 mr-1" /> WhatsApp Web
+                </a>
+              </Button>
+              <Button asChild onClick={onClose}>
+                <a href={linkWhatsApp(cifre, testo)}>
+                  <MessageCircle className="w-4 h-4 mr-1" /> Apri WhatsApp
+                </a>
+              </Button>
+            </>
           ) : (
             <Button disabled><MessageCircle className="w-4 h-4 mr-1" /> Apri WhatsApp</Button>
           )}

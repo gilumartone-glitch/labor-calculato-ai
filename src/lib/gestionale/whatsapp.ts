@@ -107,9 +107,17 @@ export function testoWhatsApp(
   ].join("\n");
 }
 
-/** Il collegamento che apre WhatsApp sulla chat del destinatario col messaggio già scritto. */
-export function linkWhatsApp(cifre: string, testo: string): string {
-  return `https://wa.me/${cifre}?text=${encodeURIComponent(testo)}`;
+/**
+ * I modi per aprire la chat del destinatario col messaggio già scritto.
+ * - app: il protocollo di WhatsApp, lo gestisce il sistema operativo. È l'unico che funziona
+ *   sempre, anche dentro l'anteprima: non è una pagina, quindi nessuna regola del browser lo blocca.
+ * - web: WhatsApp Web, per chi non ha l'applicazione sul computer.
+ * Non si usa più wa.me: rimanda ad api.whatsapp.com, che si rifiuta di aprirsi da una pagina
+ * con restrizioni (ERR_BLOCKED_BY_RESPONSE) come l'anteprima dentro il riquadro.
+ */
+export function linkWhatsApp(cifre: string, testo: string, dove: "app" | "web" = "app"): string {
+  const coda = `phone=${cifre}&text=${encodeURIComponent(testo)}`;
+  return dove === "app" ? `whatsapp://send?${coda}` : `https://web.whatsapp.com/send?${coda}`;
 }
 
 /** Dove finisce il PDF: una cartella per anno, col nome del file e l'ora, così non si sovrascrive. */

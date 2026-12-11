@@ -108,6 +108,15 @@ export const GeneralSummary = ({
       return localStorage.getItem("officina:active-draft-name") || "";
     } catch { return ""; }
   })();
+
+  /** Il progetto così com'è: lo usano le stampe e il preventivo del Gestionale, così mostrano le stesse voci. */
+  const riepilogoProgetto = () => ({
+    jobName: jobName || schedinaTitle,
+    quantity, margin, vat, applyVat,
+    departments: departments.map((d) => ({ key: d.key, label: d.label, totals: d.totals, state: d.state, catalog: d.catalog, customer: d.customerType, vendite: d.vendite })),
+    subProjects, deptMargins: marginiReparti,
+  });
+
   const perPiece = quantity > 0 ? total / quantity : total;
 
   return (
@@ -317,28 +326,19 @@ export const GeneralSummary = ({
 
         {/* Stampa preventivo */}
         <div className="mt-6 pt-6 border-t border-paper/20 space-y-2">
-          <div className="text-paper/60 text-[10px] uppercase tracking-[0.2em] mb-2">Stampa preventivo</div>
+          <div className="text-paper/60 text-[10px] uppercase tracking-[0.2em] mb-2">Preventivo</div>
+          <p className="text-paper/50 text-[11px] leading-snug mb-2">Il preventivo da mandare al cliente si fa dal Gestionale: prende il numero in ordine con gli altri e da lì si trasforma in conferma d'ordine. L'anteprima serve solo a vedere il documento prima di scegliere il cliente.</p>
           <button
             type="button"
-            onClick={() => generateQuotePdf({
-              jobName: jobName || schedinaTitle,
-              quantity, margin, vat, applyVat,
-              departments: departments.map((d) => ({ key: d.key, label: d.label, totals: d.totals, state: d.state, catalog: d.catalog })),
-              subProjects, deptMargins: marginiReparti,
-            }, "cliente")}
+            onClick={() => { void generateQuotePdf(riepilogoProgetto(), "cliente"); }}
             disabled={total === 0}
             className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 border border-paper/40 rounded-sm text-xs font-bold uppercase tracking-wider hover:bg-paper/10 disabled:opacity-40"
           >
-            <Printer className="w-3.5 h-3.5" /> Stampa cliente (settore per settore)
+            <Printer className="w-3.5 h-3.5" /> Anteprima cliente (senza numero)
           </button>
           <button
             type="button"
-            onClick={() => generateQuotePdf({
-              jobName: jobName || schedinaTitle,
-              quantity, margin, vat, applyVat,
-              departments: departments.map((d) => ({ key: d.key, label: d.label, totals: d.totals, state: d.state, catalog: d.catalog })),
-              subProjects, deptMargins: marginiReparti,
-            }, "interno")}
+            onClick={() => { void generateQuotePdf(riepilogoProgetto(), "interno"); }}
             disabled={total === 0}
             className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 border border-paper/40 rounded-sm text-xs font-bold uppercase tracking-wider hover:bg-paper/10 disabled:opacity-40"
           >
@@ -347,12 +347,7 @@ export const GeneralSummary = ({
           <CreaPreventivoGestionaleButton
             disabled={total === 0}
             className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 border border-paper/40 rounded-sm text-xs font-bold uppercase tracking-wider hover:bg-paper/10 disabled:opacity-40"
-            riepilogo={() => ({
-              jobName: jobName || schedinaTitle,
-              quantity, margin, vat, applyVat,
-              departments: departments.map((d) => ({ key: d.key, label: d.label, totals: d.totals, state: d.state, catalog: d.catalog, customer: d.customerType, vendite: d.vendite })),
-              subProjects, deptMargins: marginiReparti,
-            })}
+            riepilogo={riepilogoProgetto}
           />
         </div>
 

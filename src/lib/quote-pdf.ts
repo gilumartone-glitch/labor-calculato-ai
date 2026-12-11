@@ -1,242 +1,255 @@
+/**
+ * Stampa del preventivo di Progettazione.
+ *
+ * - «cliente»: lo stesso documento ufficiale del Gestionale (intestazione con i dati dell'azienda,
+ *   riquadro del destinatario, righe, totali, piè di pagina), costruito dalle stesse voci che
+ *   finiscono nel preventivo del Gestionale: così la stampa e il documento numerato coincidono.
+ * - «interno»: foglio di lavoro con i costi reparto per reparto, con la stessa intestazione.
+ */
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { eur, num } from "@/lib/format";
-import type { Catalog, DepartmentState, DepartmentTotals, SubProject } from "@/components/calculator/types";
 import { getProductWorks } from "@/components/calculator/types";
 import { DEPT_LABEL } from "@/lib/produzione/types";
+import { elencoAliquote, type AliquotaIva } from "@/lib/gestionale/documenti";
+import { leggiAzienda, logoAzienda } from "@/lib/gestionale/azienda";
+import { preventivoDaProgettazione, type RiepilogoProgetto } from "@/lib/gestionale/da-progettazione";
+import { creaPdfDocumento, intestazioneAzienda, nomeFilePdf, piePagina, STILE_PDF, titoloStampa, type DatiStampa } from "@/lib/gestionale/stampa-pdf";
+import { AZIENDA_VUOTA, type DatiAzienda } from "@/lib/gestionale/fattura-pa";
 
 export type QuoteMode = "cliente" | "interno";
+/** Il riepilogo del progetto, lo stesso che alimenta il preventivo del Gestionale. */
+export type QuoteInput = RiepilogoProgetto;
+export type DeptForQuote = RiepilogoProgetto["departments"][number];
 
-export type DeptForQuote = {
-  key: string;
-  label: string;
-  totals: DepartmentTotals;
-  state?: DepartmentState;
-  catalog?: Catalog;
-};
-
-export type QuoteInput = {
-  jobName: string;
-  quantity: number;
-  margin: number;
-  vat: number;
-  applyVat: boolean;
-  departments: DeptForQuote[];
-  subProjects?: SubProject[];
-  deptMargins?: Record<string, number>;
-};
-
+const { INCHIOSTRO, GRIGIO, FONDO, MARGINE, LARGHEZZA } = STILE_PDF;
 const eurStr = (n: number) => eur(n).replace(/\u00A0/g, " ");
+const oggiIso = () => new Date().toISOString().slice(0, 10);
+const marginFor = (k: string, input: QuoteInput) => input.deptMargins?.[k] ?? input.margin;
+const marginBaseFor = (d: DeptForQuote) => Math.max(0, d.totals.total - (d.totals.transports ?? 0));
+const applyMarginToLine = (cost: number, marginPct: number) => cost * (1 + marginPct / 100);
 
-const marginFor = (k: string, input: QuoteInput) =>
-  input.deptMargins?.[k] ?? input.margin;
+/**
+ * I dati del preventivo da stampare per il cliente: righe, oggetto e IVA del progetto.
+ * Se l'aliquota del progetto non è tra quelle del Gestionale si stampa lo stesso,
+ * con un'aliquota costruita al momento: la stampa non tocca il database.
+ */
+export function datiStampaPreventivo(input: QuoteInput, aliquote: AliquotaIva[], data = oggiIso()): DatiStampa {
+  const p = preventivoDaProgettazione(input, aliquote);
+  let elenco = aliquote;
+  let righe = p.righe;
+  if (p.aliquotaMancante != null) {
+    const finta: AliquotaIva = {
+      id: "iva-stampa-preventivo",
+      codice: `IVA ${num(p.aliquotaMancante, 1)}%`,
+      descrizione: `IVA ${num(p.aliquotaMancante, 1)}%`,
+      percentuale: p.aliquotaMancante,
+      natura: null,
+    };
+    elenco = [...aliquote, finta];
+    righe = righe.map((r) => (r.tipo_riga === "nota" ? r : { ...r, aliquota_id: finta.id }));
+  }
+  return {
+    tipo: "preventivo",
+    numero: null, anno: null, serie: "", data, accompagnatoria: false,
+    cliente: {},
+    oggetto: p.oggetto,
+    produzione: null, ordine_cliente_tipo: null, riferimento_esterno: null, data_esterna: null,
+    cig: null, cup: null, pagamento: null,
+    validita_giorni: 30,
+    consegna_prevista: null, destinazione: null, causale_trasporto: null, aspetto_beni: null,
+    colli: null, peso_kg: null, vettore: null, porto: null,
+    note: null,
+    esigibilita_iva: "I",
+    bollo_virtuale: false,
+    righe,
+    aliquote: elenco,
+    condizione: null,
+    percorso: [],
+  };
+}
 
-const marginBaseFor = (d: DeptForQuote) =>
-  Math.max(0, d.totals.total - (d.totals.transports ?? 0));
+/** Le righe di costo di un reparto per la stampa interna: vendite, materiali, pezzi, lavorazioni, trasporti. */
+function righeInterne(d: DeptForQuote, margine: number): string[][] {
+  const righe: string[][] = [];
+  for (const v of d.vendite ?? []) {
+    if (!(v.quantita > 0)) continue;
+    const costo = v.quantita * (Number(v.prezzo) || 0);
+    righe.push([
+      [v.nome || "Vendita", v.variante].filter(Boolean).join(" — "),
+      `${num(v.quantita, 2)} ${v.um ?? ""}`.trim(),
+      eurStr(Number(v.prezzo) || 0), eurStr(costo), eurStr(applyMarginToLine(costo, margine)),
+    ]);
+  }
+  const st = d.state;
+  if (!st) return righe;
+  for (const m of st.materials ?? []) {
+    const costo = m.quantity * m.unitCost;
+    if (costo <= 0) continue;
+    righe.push([m.name || "Materiale", `${num(m.quantity, 2)} ${m.unit || ""}`.trim(), eurStr(m.unitCost), eurStr(costo), eurStr(applyMarginToLine(costo, margine))]);
+  }
+  for (const p of st.pieces ?? []) {
+    const copie = Number(p.quantity) || 1;
+    const dim = `${num(p.width, 1)}×${num(p.height, 1)} ${p.dimUnit}`;
+    righe.push([`${p.productName || "Pezzo"} — ${dim}${p.color ? ` · ${p.color}` : ""}`, `${copie} pz`, "", "", ""]);
+  }
+  for (const op of st.operations ?? []) {
+    const costo = op.quantity * op.rate;
+    if (costo <= 0) continue;
+    righe.push([op.name || "Lavorazione", `${num(op.quantity, 2)} ${op.mode === "ora" ? "h" : op.unit}`.trim(), eurStr(op.rate), eurStr(costo), eurStr(applyMarginToLine(costo, margine))]);
+  }
+  for (const t of st.transports ?? []) {
+    const costo = t.quantity * t.unitCost;
+    if (costo <= 0) continue;
+    righe.push([t.description || "Trasporto", num(t.quantity, 2), eurStr(t.unitCost), eurStr(costo), eurStr(costo)]);
+  }
+  return righe;
+}
 
-const applyMarginToLine = (cost: number, marginPct: number) =>
-  cost * (1 + marginPct / 100);
-
-export const generateQuotePdf = (input: QuoteInput, mode: QuoteMode) => {
+/** Foglio interno: i costi reparto per reparto, con l'intestazione dell'azienda. */
+function pdfInterno(input: QuoteInput, azienda: DatiAzienda, logo: string | null): jsPDF {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
-  const pageW = doc.internal.pageSize.getWidth();
+  const stile = (peso: "normal" | "bold", corpo: number, colore: [number, number, number] = INCHIOSTRO) => {
+    doc.setFont("helvetica", peso); doc.setFontSize(corpo); doc.setTextColor(...colore);
+  };
+  let y = intestazioneAzienda(doc, azienda, logo);
 
-  const isCliente = mode === "cliente";
+  doc.setFillColor(...INCHIOSTRO);
+  doc.rect(MARGINE, y, LARGHEZZA, 9, "F");
+  stile("bold", 11.5, [255, 255, 255]);
+  doc.text(`PREVENTIVO INTERNO - ${new Date().toLocaleDateString("it-IT")}`, MARGINE + 3, y + 6.1);
+  y += 13;
 
-  // Header
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(18);
-  doc.text(isCliente ? "PREVENTIVO" : "PREVENTIVO INTERNO", 14, 18);
-  doc.setFontSize(11);
-  doc.setFont("helvetica", "normal");
-  doc.text(input.jobName || "Progetto", 14, 26);
-  doc.setFontSize(9);
-  doc.setTextColor(120);
-  doc.text(`Data: ${new Date().toLocaleDateString("it-IT")}`, pageW - 14, 18, { align: "right" });
-  if (input.quantity > 1) doc.text(`Quantità: ${input.quantity} pz`, pageW - 14, 24, { align: "right" });
-  doc.setTextColor(0);
+  stile("bold", 12);
+  doc.text(input.jobName || "Progetto", MARGINE, y);
+  stile("normal", 8.5, GRIGIO);
+  const sotto = [
+    input.quantity > 1 ? `${input.quantity} pz` : "",
+    `margine ${num(input.margin, 1)}%`,
+    input.applyVat ? `IVA ${num(input.vat, 1)}%` : "senza IVA",
+  ].filter(Boolean).join(" · ");
+  doc.text(sotto, MARGINE + LARGHEZZA, y, { align: "right" });
+  y += 7;
 
-  let cursorY = 34;
-  let subtotalCost = 0;
-  let subtotalWithMargin = 0;
-
+  let costoTotale = 0;
+  let conMargine = 0;
   for (const d of input.departments) {
-    if (d.totals.total <= 0) continue;
-    const st = d.state;
-    if (!st) continue;
-
-    const rows: any[] = [];
-    const m = marginFor(d.key, input);
-
-    // Materiali
-    for (const ml of st.materials ?? []) {
-      const cost = ml.quantity * ml.unitCost;
-      if (cost <= 0) continue;
-      const priceFinal = applyMarginToLine(cost, m);
-      rows.push(
-        isCliente
-          ? [ml.name || "Materiale", `${num(ml.quantity, 2)} ${ml.unit || ""}`, "", eurStr(priceFinal)]
-          : [ml.name || "Materiale", `${num(ml.quantity, 2)} ${ml.unit || ""}`, eurStr(ml.unitCost), eurStr(cost), eurStr(priceFinal)]
-      );
-    }
-
-    // Pezzi (aggregati)
-    for (const p of st.pieces ?? []) {
-      const qty = Number(p.quantity) || 1;
-      const dim = `${num(p.width, 1)}×${num(p.height, 1)} ${p.dimUnit}`;
-      const label = `${p.productName || "Pezzo"} — ${dim}${p.color ? " · " + p.color : ""}${qty > 1 ? ` · ${qty} pz` : ""}`;
-      // costo pezzo: usiamo il totale reparto/pieces come approx? Meglio: skip line-level cost
-      // Semplificazione: mostriamo solo descrittivo; il totale reparto è già mostrato.
-      rows.push(
-        isCliente
-          ? [label, `${qty} pz`, "", ""]
-          : [label, `${qty} pz`, "", "", ""]
-      );
-    }
-
-    // Lavorazioni (operations)
-    for (const op of st.operations ?? []) {
-      const cost = op.quantity * op.rate;
-      if (cost <= 0) continue;
-      const priceFinal = applyMarginToLine(cost, m);
-      rows.push(
-        isCliente
-          ? [op.name || "Lavorazione", `${num(op.quantity, 2)} ${op.mode === "ora" ? "h" : op.unit}`, "", eurStr(priceFinal)]
-          : [op.name || "Lavorazione", `${num(op.quantity, 2)} ${op.mode === "ora" ? "h" : op.unit}`, eurStr(op.rate), eurStr(cost), eurStr(priceFinal)]
-      );
-    }
-
-    // Trasporti
-    for (const t of st.transports ?? []) {
-      const cost = t.quantity * t.unitCost;
-      if (cost <= 0) continue;
-      rows.push(
-        isCliente
-          ? [t.description || "Trasporto", `${num(t.quantity, 2)}`, "", eurStr(cost)]
-          : [t.description || "Trasporto", `${num(t.quantity, 2)}`, eurStr(t.unitCost), eurStr(cost), eurStr(cost)]
-      );
-    }
-
-    if (rows.length === 0 && d.totals.total <= 0) continue;
-
-    const deptTotalCost = d.totals.total;
-    const deptTotalFinal = d.totals.total + marginBaseFor(d) * (m / 100);
-    subtotalCost += deptTotalCost;
-    subtotalWithMargin += deptTotalFinal;
-
-    // Section header
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(12);
-    doc.setFillColor(20, 20, 20);
-    doc.setTextColor(255);
-    doc.rect(14, cursorY, pageW - 28, 8, "F");
-    doc.text(d.label.toUpperCase(), 17, cursorY + 5.5);
-    doc.text(eurStr(deptTotalFinal), pageW - 17, cursorY + 5.5, { align: "right" });
-    doc.setTextColor(0);
-    cursorY += 8;
-
+    const righe = righeInterne(d, marginFor(d.key, input));
+    if (righe.length === 0 && d.totals.total <= 0) continue;
+    const totaleFinale = d.totals.total + marginBaseFor(d) * (marginFor(d.key, input) / 100);
+    costoTotale += d.totals.total;
+    conMargine += totaleFinale;
+    if (y > 250) { doc.addPage(); y = MARGINE; }
+    doc.setFillColor(...INCHIOSTRO);
+    doc.rect(MARGINE, y, LARGHEZZA, 8, "F");
+    stile("bold", 10, [255, 255, 255]);
+    doc.text(d.label.toUpperCase(), MARGINE + 3, y + 5.5);
+    doc.text(eurStr(totaleFinale), MARGINE + LARGHEZZA - 3, y + 5.5, { align: "right" });
+    y += 8;
     autoTable(doc, {
-      startY: cursorY,
-      head: [
-        isCliente
-          ? ["Descrizione", "Qtà", "", "Prezzo"]
-          : ["Descrizione", "Qtà", "€/u", "Costo", "Prezzo cliente"],
-      ],
-      body: rows,
-      styles: { fontSize: 9, cellPadding: 2 },
-      headStyles: { fillColor: [240, 240, 240], textColor: 20, fontStyle: "bold" },
-      columnStyles: isCliente
-        ? { 1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" } }
-        : { 1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right" } },
-      margin: { left: 14, right: 14 },
+      startY: y,
+      head: [["Descrizione", "Q.tà", "€/u", "Costo", "Prezzo cliente"]],
+      // un reparto può avere un totale senza voci dettagliate: il costo si mostra comunque
+      body: righe.length > 0 ? righe : [["Totale del reparto", "", "", eurStr(d.totals.total), eurStr(totaleFinale)]],
+      theme: "plain",
+      styles: { font: "helvetica", fontSize: 9, textColor: INCHIOSTRO, cellPadding: { top: 1.6, bottom: 1.6, left: 1.5, right: 1.5 }, lineColor: [205, 212, 214], lineWidth: { bottom: 0.15 }, valign: "top" },
+      headStyles: { fillColor: FONDO, fontStyle: "bold", fontSize: 8, textColor: INCHIOSTRO, lineWidth: 0 },
+      columnStyles: { 1: { halign: "right", cellWidth: 20 }, 2: { halign: "right", cellWidth: 20 }, 3: { halign: "right", cellWidth: 24 }, 4: { halign: "right", cellWidth: 28 } },
+      margin: { left: MARGINE, right: MARGINE, bottom: 18 },
     });
-
-    cursorY = (doc as any).lastAutoTable.finalY + 6;
-
-    if (cursorY > 250) { doc.addPage(); cursorY = 20; }
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 5;
   }
 
-  // Lavorazioni prodotto (sub-progetti)
-  const productWorkRows: any[] = [];
-  let productWorksCost = 0;
+  /* Lavorazioni di prodotto (decorazione, assemblaggio, ignifugazione...) */
+  const lavorazioni: string[][] = [];
+  let costoLavorazioni = 0;
   for (const sp of input.subProjects ?? []) {
     for (const w of getProductWorks(sp)) {
-      const hours = Number(w.hours) || 0;
-      const rate = Number(w.hourlyCost) || 0;
-      const cost = hours * rate;
-      if (cost <= 0) continue;
-      productWorksCost += cost;
-      const priceFinal = applyMarginToLine(cost, input.margin);
-      const label = `${sp.name} — ${w.name || "Lavorazione"} (${DEPT_LABEL[w.dept as keyof typeof DEPT_LABEL] ?? w.dept})`;
-      productWorkRows.push(
-        isCliente
-          ? [label, `${num(hours, 1)} h`, "", eurStr(priceFinal)]
-          : [label, `${num(hours, 1)} h`, eurStr(rate), eurStr(cost), eurStr(priceFinal)]
-      );
+      const ore = Number(w.hours) || 0;
+      const tariffa = Number(w.hourlyCost) || 0;
+      const costo = ore * tariffa;
+      if (costo <= 0) continue;
+      costoLavorazioni += costo;
+      lavorazioni.push([
+        `${sp.name} — ${w.name || "Lavorazione"} (${DEPT_LABEL[w.dept as keyof typeof DEPT_LABEL] ?? w.dept})`,
+        `${num(ore, 1)} h`, eurStr(tariffa), eurStr(costo), eurStr(applyMarginToLine(costo, input.margin)),
+      ]);
     }
   }
-  if (productWorkRows.length > 0) {
-    const finalTotal = applyMarginToLine(productWorksCost, input.margin);
-    subtotalCost += productWorksCost;
-    subtotalWithMargin += finalTotal;
-    if (cursorY > 240) { doc.addPage(); cursorY = 20; }
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(12);
-    doc.setFillColor(180, 130, 20);
-    doc.setTextColor(255);
-    doc.rect(14, cursorY, pageW - 28, 8, "F");
-    doc.text("LAVORAZIONI PRODOTTO", 17, cursorY + 5.5);
-    doc.text(eurStr(finalTotal), pageW - 17, cursorY + 5.5, { align: "right" });
-    doc.setTextColor(0);
-    cursorY += 8;
+  if (lavorazioni.length > 0) {
+    const finale = applyMarginToLine(costoLavorazioni, input.margin);
+    costoTotale += costoLavorazioni;
+    conMargine += finale;
+    if (y > 240) { doc.addPage(); y = MARGINE; }
+    doc.setFillColor(...INCHIOSTRO);
+    doc.rect(MARGINE, y, LARGHEZZA, 8, "F");
+    stile("bold", 10, [255, 255, 255]);
+    doc.text("LAVORAZIONI PRODOTTO", MARGINE + 3, y + 5.5);
+    doc.text(eurStr(finale), MARGINE + LARGHEZZA - 3, y + 5.5, { align: "right" });
+    y += 8;
     autoTable(doc, {
-      startY: cursorY,
-      head: [
-        isCliente
-          ? ["Descrizione", "Qtà", "", "Prezzo"]
-          : ["Descrizione", "Qtà", "€/h", "Costo", "Prezzo cliente"],
-      ],
-      body: productWorkRows,
-      styles: { fontSize: 9, cellPadding: 2 },
-      headStyles: { fillColor: [240, 240, 240], textColor: 20, fontStyle: "bold" },
-      margin: { left: 14, right: 14 },
+      startY: y,
+      head: [["Descrizione", "Ore", "€/h", "Costo", "Prezzo cliente"]],
+      body: lavorazioni,
+      theme: "plain",
+      styles: { font: "helvetica", fontSize: 9, textColor: INCHIOSTRO, cellPadding: { top: 1.6, bottom: 1.6, left: 1.5, right: 1.5 }, lineColor: [205, 212, 214], lineWidth: { bottom: 0.15 }, valign: "top" },
+      headStyles: { fillColor: FONDO, fontStyle: "bold", fontSize: 8, textColor: INCHIOSTRO, lineWidth: 0 },
+      columnStyles: { 1: { halign: "right", cellWidth: 20 }, 2: { halign: "right", cellWidth: 20 }, 3: { halign: "right", cellWidth: 24 }, 4: { halign: "right", cellWidth: 28 } },
+      margin: { left: MARGINE, right: MARGINE, bottom: 18 },
     });
-    cursorY = (doc as any).lastAutoTable.finalY + 6;
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 5;
   }
 
-  // Totale finale
-  if (cursorY > 240) { doc.addPage(); cursorY = 20; }
-  const net = subtotalWithMargin;
-  const vatAmount = input.applyVat ? net * (input.vat / 100) : 0;
-  const total = net + vatAmount;
-  const perPiece = input.quantity > 0 ? total / input.quantity : total;
-
-  cursorY += 4;
-  doc.setDrawColor(0);
-  doc.setLineWidth(0.5);
-  doc.line(14, cursorY, pageW - 14, cursorY);
-  cursorY += 6;
-
-  doc.setFontSize(10);
-  doc.setFont("helvetica", "normal");
-  if (!isCliente) {
-    doc.text(`Costo totale interno: ${eurStr(subtotalCost)}`, 14, cursorY); cursorY += 5;
-  }
-  doc.text(`Imponibile: ${eurStr(net)}`, pageW - 14, cursorY, { align: "right" }); cursorY += 5;
-  if (input.applyVat) {
-    doc.text(`IVA ${num(input.vat, 1)}%: ${eurStr(vatAmount)}`, pageW - 14, cursorY, { align: "right" }); cursorY += 5;
-  }
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(14);
-  doc.text(`TOTALE: ${eurStr(total)}`, pageW - 14, cursorY + 4, { align: "right" });
-  if (input.quantity > 1) {
-    cursorY += 10;
-    doc.setFontSize(10);
-    doc.setFont("helvetica", "normal");
-    doc.text(`Cadauno (${input.quantity} pz): ${eurStr(perPiece)}`, pageW - 14, cursorY, { align: "right" });
+  /* Totali */
+  const netto = conMargine;
+  const iva = input.applyVat ? netto * (input.vat / 100) : 0;
+  const totale = netto + iva;
+  const voci: [string, string, boolean][] = [
+    ["Costo interno", eurStr(costoTotale), false],
+    ["Imponibile", eurStr(netto), false],
+    ...(input.applyVat ? [[`IVA ${num(input.vat, 1)}%`, eurStr(iva), false] as [string, string, boolean]] : []),
+    ["TOTALE", eurStr(totale), true],
+    ...(input.quantity > 1 ? [[`Cadauno (${input.quantity} pz)`, eurStr(totale / input.quantity), false] as [string, string, boolean]] : []),
+  ];
+  const altezza = voci.length * 5.4 + 4;
+  if (y + altezza > 297 - 16) { doc.addPage(); y = MARGINE; }
+  const xTot = MARGINE + LARGHEZZA - 84;
+  doc.setFillColor(...FONDO);
+  doc.rect(xTot, y, 84, altezza, "F");
+  let yv = y + 5.6;
+  for (const [nome, valore, forte] of voci) {
+    stile(forte ? "bold" : "normal", forte ? 10 : 9);
+    doc.text(nome, xTot + 3, yv);
+    doc.text(valore, xTot + 81, yv, { align: "right" });
+    yv += 5.4;
   }
 
-  const fileSuffix = isCliente ? "cliente" : "interno";
-  const safeName = (input.jobName || "preventivo").replace(/[^\w\-]+/g, "_");
-  doc.save(`preventivo_${safeName}_${fileSuffix}.pdf`);
-};
+  piePagina(doc, "Documento interno: non consegnare al cliente.", input.jobName || "Preventivo interno");
+  return doc;
+}
+
+const nomeInterno = (input: QuoteInput) =>
+  `Preventivo-interno_${(input.jobName || "progetto").replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "")}.pdf`;
+
+/**
+ * Stampa il preventivo del progetto. Carica da sola i dati dell'azienda, il logo e le aliquote:
+ * se qualcosa non si legge, la stampa esce comunque, con quello che c'è.
+ */
+export async function generateQuotePdf(input: QuoteInput, mode: QuoteMode): Promise<void> {
+  // la stampa non deve restare appesa a una lettura lenta: dopo qualche secondo si stampa con quello che c'è
+  const conRipiego = <T,>(p: Promise<T>, ripiego: T, ms = 4000): Promise<T> =>
+    Promise.race([p.catch(() => ripiego), new Promise<T>((ok) => setTimeout(() => ok(ripiego), ms))]);
+  const [azienda, logo, aliquote] = await Promise.all([
+    conRipiego(leggiAzienda(), { ...AZIENDA_VUOTA }),
+    conRipiego(logoAzienda(), null as string | null),
+    mode === "cliente" ? conRipiego(elencoAliquote(), [] as AliquotaIva[]) : Promise.resolve([] as AliquotaIva[]),
+  ]);
+  if (mode === "interno") {
+    pdfInterno(input, azienda, logo).save(nomeInterno(input));
+    return;
+  }
+  const dati = datiStampaPreventivo(input, aliquote);
+  creaPdfDocumento(azienda, dati, logo).save(nomeFilePdf(dati));
+}
+
+export { titoloStampa };

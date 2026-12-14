@@ -1,5 +1,7 @@
 # Tasks
 
+- [x] Replaced authorized confirmed quote 8 with quote 3052 at 2373.40 EUR plus 522.15 EUR VAT (2895.55 total) through existing document operations; retained technical sheets/customer/header, annulled the original after successful replacement, verified both UI states and the client PDF without margin; no customer delivery. Publication requested for the existing corrections.
+
 - [x] Remove additional quote margin from summary, Gestionale quote conversion and both PDFs; preserve department prices and verify regression tests/UI.
 - [x] Set the ordinary 2026 quote counter to 3051 so the next quote is 3052, without renumbering existing documents; database read-back verified.
 

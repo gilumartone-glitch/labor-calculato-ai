@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/hooks/use-toast";
-import { creaArticolo, creaVariante } from "@/lib/gestionale/api";
+import { creaArticolo, creaVariante, rinominaArticolo } from "@/lib/gestionale/api";
+import { eRotto, somigliano } from "@/lib/gestionale/correggi-accenti";
 import { daCreare, leggiArticoliMexal, proponiArticoli, type ArticoloMexal } from "@/lib/gestionale/import-articoli-mexal";
 import { leggiInventarioMexal, testoFileMexal } from "@/lib/gestionale/mexal-export";
 import { CATEGORIA_LABEL, type Articolo, type Variante } from "@/lib/gestionale/types";
@@ -32,21 +33,29 @@ export const ImportaArticoliMexal = ({ articoli, varianti, onFatto }: { articoli
 
   const importa = async () => {
     if (!piano) return;
-    const idArticolo = new Map(articoli.map((a) => [a.codice.trim().toUpperCase(), a.id]));
+    const perCodice = new Map(articoli.map((a) => [a.codice.trim().toUpperCase(), a]));
     let fatte = 0;
+    let corretti = 0;
     const falliti: string[] = [];
     try {
       for (const a of piano.articoli) {
         setLavoro(`${fatte} di ${piano.nuoveVarianti}`);
         try {
-          const id = idArticolo.get(a.codice.trim().toUpperCase()) ?? (await creaArticolo({ codice: a.codice, nome: a.nome, categoria: a.categoria, um: a.um, note: a.note })).id;
+          const esistente = perCodice.get(a.codice.trim().toUpperCase());
+          // un articolo che c'è già non si duplica; se il suo nome è rovinato dalla vecchia
+          // lettura sbagliata, il file lo rimette a posto — ma solo se è lo stesso nome
+          if (esistente && eRotto(esistente.nome) && !eRotto(a.nome) && somigliano(esistente.nome, a.nome)) {
+            await rinominaArticolo(esistente.id, a.nome);
+            corretti += 1;
+          }
+          const id = esistente?.id ?? (await creaArticolo({ codice: a.codice, nome: a.nome, categoria: a.categoria, um: a.um, note: a.note })).id;
           for (const v of a.varianti) {
             await creaVariante({ articolo_id: id, codice: v.codice, colore: v.colore, costo_um: v.costo_um, note: v.note });
             fatte += 1;
           }
         } catch (e) { falliti.push(`${a.codice}: ${e instanceof Error ? e.message : String(e)}`); }
       }
-      toast({ title: `${fatte} varianti create`, description: falliti.length > 0 ? `${falliti.length} articoli non creati: ${falliti.slice(0, 3).join(" · ")}` : "Le giacenze restano a zero: si caricano con l'inventario.", variant: falliti.length > 0 ? "destructive" : undefined });
+      toast({ title: `${fatte} varianti create${corretti ? `, ${corretti} nomi corretti` : ""}`, description: falliti.length > 0 ? `${falliti.length} articoli non creati: ${falliti.slice(0, 3).join(" · ")}` : "Le giacenze restano a zero: si caricano con l'inventario.", variant: falliti.length > 0 ? "destructive" : undefined });
       setMexal(null);
       onFatto();
     } finally { setLavoro(null); }

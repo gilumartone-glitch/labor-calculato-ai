@@ -72,6 +72,11 @@ export async function collegaVarianteAInventario(varianteId: string, inventoryIt
   esito(await db.from("gest_varianti").update({ inventory_item_id: inventoryItemId }).eq("id", varianteId));
 }
 
+/** Corregge il nome di un articolo che esiste già. Non tocca nient'altro della scheda. */
+export async function rinominaArticolo(id: string, nome: string): Promise<void> {
+  esito(await db.from("gest_articoli").update({ nome }).eq("id", id));
+}
+
 export async function creaVariante(dati: NuovaVariante): Promise<Variante> {
   return normalizzaVariante(esito<Variante>(await db.from("gest_varianti").insert(dati).select("*").single()));
 }

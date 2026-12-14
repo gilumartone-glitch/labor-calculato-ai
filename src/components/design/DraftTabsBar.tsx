@@ -1238,24 +1238,26 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
           )}
 
           <div className="flex-1" />
-        </div>
-
-        {/* Seconda riga: tab reparti + Storico + Invia al Flow */}
-        <div className="mx-auto w-full max-w-7xl px-3 sm:px-6 lg:px-8 pb-2 flex items-center gap-2 flex-wrap border-t border-ink/10 pt-2">
-          {secondaryRow}
-
-          <div className="flex-1" />
 
           <button
             type="button"
             onClick={openHistory}
             disabled={!activeId || loading}
-            className="inline-flex items-center gap-2 px-3 py-2 border-2 border-ink/20 rounded-sm text-xs uppercase tracking-wider font-bold text-ink/70 hover:border-ink hover:text-ink disabled:opacity-40 transition-all"
+            className="shrink-0 inline-flex items-center gap-2 px-3 py-2 border-2 border-ink/20 rounded-sm text-xs uppercase tracking-wider font-bold text-ink/70 hover:border-ink hover:text-ink disabled:opacity-40 transition-all"
             title="Storico modifiche del progetto attivo"
           >
             <History className="w-3.5 h-3.5" />
             Storico
           </button>
+        </div>
+
+        {/* Seconda riga: tab reparti + Invia al Flow, sempre in linea */}
+        <div className="mx-auto w-full max-w-7xl px-3 sm:px-6 lg:px-8 pb-2 flex items-center gap-2 border-t border-ink/10 pt-2">
+          {/* le schede scorrono di lato quando non ci stanno, così il pulsante non va a capo */}
+          <div className="flex-1 min-w-0 overflow-x-auto">
+            <div className="flex items-center gap-2 w-max">{secondaryRow}</div>
+          </div>
+
 
           <CreateCommessaButton
             label="Invia al Flow"
@@ -1277,7 +1279,7 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
               writeLocalState({});
               localStorage.removeItem(ACTIVE_DRAFT_KEY);
             }}
-            triggerClassName="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-sm text-xs uppercase tracking-wider font-bold shadow-md hover:bg-primary/90 disabled:opacity-40 transition-all"
+            triggerClassName="shrink-0 inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-sm text-xs uppercase tracking-wider font-bold shadow-md hover:bg-primary/90 disabled:opacity-40 transition-all"
             hideWarehouseShortcut
             disabled={!activeId || loading}
           />

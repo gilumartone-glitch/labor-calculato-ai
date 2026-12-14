@@ -229,8 +229,9 @@ export function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo?: str
   const offerta = d.tipo === "preventivo" || d.tipo === "ordine";
   const testa = [
     ...(codici ? ["Codice"] : []), "Descrizione", "UM", "Q.tà",
-    // nelle offerte si dice sempre che prezzi e importi sono senza IVA
-    ...(soloQuantita ? [] : [offerta ? "Prezzo\n+ IVA" : "Prezzo", ...(sconti ? ["Sc. %"] : []), offerta ? "Importo\n+ IVA" : "Importo", "IVA"]),
+    // nelle offerte si dice sempre che gli importi sono senza IVA; l'aliquota riga per riga
+    // serve in fattura, dove può cambiare da riga a riga: nelle offerte sta solo nei totali
+    ...(soloQuantita ? [] : ["Prezzo", ...(sconti ? ["Sc. %"] : []), offerta ? "Importo\n+ IVA" : "Importo", ...(offerta ? [] : ["IVA"])]),
   ];
   const corpo = d.righe.map((r) => {
     const nota = r.tipo_riga === "nota";
@@ -244,7 +245,7 @@ export function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo?: str
         nota ? "" : prezzo(r.prezzo_unitario),
         ...(sconti ? [nota || r.sconto_pct === 0 ? "" : quantita(r.sconto_pct)] : []),
         nota ? "" : euro(importoRiga(r)),
-        nota ? "" : ivaDi(r),
+        ...(offerta ? [] : [nota ? "" : ivaDi(r)]),
       ]),
     ];
   });
@@ -258,7 +259,7 @@ export function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo?: str
     colonne[i++] = { halign: "right", cellWidth: 19 };
     if (sconti) colonne[i++] = { halign: "right", cellWidth: 11 };
     colonne[i++] = { halign: "right", cellWidth: 24 };
-    colonne[i++] = { halign: "center", cellWidth: 11 };
+    if (!offerta) colonne[i++] = { halign: "center", cellWidth: 11 };
   }
   autoTable(doc, {
     startY: y,

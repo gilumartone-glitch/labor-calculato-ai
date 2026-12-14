@@ -21,8 +21,11 @@ import { useNavigate } from "react-router-dom";
 import { CUSTOMER_LABEL, type CustomerType, type PriceMode, priceMultiplier, sellPrice } from "@/lib/pricing";
 import { saleMaterialPrice } from "@/lib/sale-material-pricing";
 import {
-  calcolaPavimentazione, type Area, type ArticoloPavimento, type RegoleAccessori,
+  calcolaPavimentazione, daMagazzino, etichettaMagazzino,
+  type Area, type ArticoloPavimento, type RegoleAccessori,
 } from "@/lib/pavimentazioni";
+import { elencoArticoli, elencoVarianti } from "@/lib/gestionale/api";
+import type { Articolo as ArticoloGest, Variante as VarianteGest } from "@/lib/gestionale/types";
 
 /* ============== Tipi ============== */
 type DanceRoll = {
@@ -3035,6 +3038,7 @@ function FloorSection({ items, setItems, scopeKey }: { items: ArticoloPavimento[
   const [collanteUnita, setCollanteUnita] = useState("kg");
   const [conProfili, setConProfili] = useState(false);
   const [profiloBarra, setProfiloBarra] = useState(0);
+  const [magazzinoAperto, setMagazzinoAperto] = useState(false);
 
   // Cambiando scheda di progetto si riparte da zero, come nella danza.
   const lastScope = useRef<string | null | undefined>(null);
@@ -3118,6 +3122,19 @@ function FloorSection({ items, setItems, scopeKey }: { items: ArticoloPavimento[
         <Button size="sm" variant={mode === "ordine" ? "default" : "outline"} onClick={() => setMode("ordine")}>Ordine manuale</Button>
       </div>
 
+      {magazzinoAperto && (
+        <ScegliDalMagazzino
+          onClose={() => setMagazzinoAperto(false)}
+          giaPresi={items.map((i) => i.nota ?? "")}
+          onPick={(art, v) => {
+            const nuovoArt = daMagazzino(art, v, uid());
+            setItems([...items, nuovoArt]);
+            setSelectedId(nuovoArt.id);
+            toast.success(`${nuovoArt.nome} aggiunto al listino`);
+          }}
+        />
+      )}
+
       {mode === "ordine" ? (
         <ManualMagazzinoOrderForm
           sourceLabel="Pavimentazioni"
@@ -3135,6 +3152,7 @@ function FloorSection({ items, setItems, scopeKey }: { items: ArticoloPavimento[
           <div className="flex gap-2">
             <Button size="sm" variant="outline" disabled={readOnly} onClick={() => nuovo("rotolo")}><Plus className="w-3.5 h-3.5 mr-1" /> Articolo a rotolo</Button>
             <Button size="sm" variant="outline" disabled={readOnly} onClick={() => nuovo("pannello")}><Plus className="w-3.5 h-3.5 mr-1" /> Articolo a pannello</Button>
+            <Button size="sm" disabled={readOnly} onClick={() => setMagazzinoAperto(true)}><PackageCheck className="w-3.5 h-3.5 mr-1" /> Prendi dal magazzino</Button>
           </div>
           {items.length === 0 && <p className="text-[12px] text-muted-foreground">Il listino è vuoto: aggiungi il primo articolo.</p>}
           <div className="space-y-2">
@@ -3255,5 +3273,74 @@ function FloorSection({ items, setItems, scopeKey }: { items: ArticoloPavimento[
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Sceglie una variante dal listino del Gestionale (gli articoli portati da Mexal) e la porta
+ * nel listino pavimentazioni. Non tocca il magazzino: ne fa solo una copia come articolo di listino,
+ * che da lì si corregge a mano (lunghezza pezza, prezzo se l'unità di misura non si convertiva).
+ */
+function ScegliDalMagazzino({ onClose, onPick, giaPresi }: {
+  onClose: () => void;
+  onPick: (art: ArticoloGest, v: VarianteGest) => void;
+  giaPresi: string[];
+}) {
+  const [articoli, setArticoli] = useState<ArticoloGest[]>([]);
+  const [varianti, setVarianti] = useState<VarianteGest[]>([]);
+  const [cerca, setCerca] = useState("");
+  const [stato, setStato] = useState<"carico" | "pronto" | "errore">("carico");
+
+  useEffect(() => {
+    let vivo = true;
+    Promise.all([elencoArticoli(), elencoVarianti()])
+      .then(([a, v]) => { if (!vivo) return; setArticoli(a); setVarianti(v); setStato("pronto"); })
+      .catch(() => { if (vivo) setStato("errore"); });
+    return () => { vivo = false; };
+  }, []);
+
+  const righe = useMemo(() => {
+    const perArticolo = new Map(articoli.map((a) => [a.id, a]));
+    const q = cerca.trim().toLowerCase();
+    return varianti
+      .map((v) => ({ v, a: perArticolo.get(v.articolo_id) }))
+      .filter((r): r is { v: VarianteGest; a: ArticoloGest } => r.a != null)
+      // le pavimentazioni stanno fra i pannelli e gli «altro»: i tessuti sono un'altra cosa
+      .filter((r) => r.a.categoria !== "tessuto")
+      .filter((r) => !q || `${r.a.nome} ${r.a.codice} ${r.v.codice} ${r.v.colore ?? ""}`.toLowerCase().includes(q))
+      .slice(0, 200);
+  }, [articoli, varianti, cerca]);
+
+  return (
+    <Dialog open onOpenChange={(a) => { if (!a) onClose(); }}>
+      <DialogContent className="max-w-3xl">
+        <DialogHeader><DialogTitle>Prendi dal listino del magazzino</DialogTitle></DialogHeader>
+        <Input autoFocus value={cerca} onChange={(e) => setCerca(e.target.value)} placeholder="Cerca per nome, codice o colore…" className="h-9 text-[13px]" />
+        <div className="max-h-[55vh] overflow-auto space-y-1">
+          {stato === "carico" && <p className="text-[12px] text-muted-foreground p-2">Carico il listino…</p>}
+          {stato === "errore" && <p className="text-[12px] text-destructive p-2">Non riesco a leggere il listino del magazzino.</p>}
+          {stato === "pronto" && righe.length === 0 && (
+            <p className="text-[12px] text-muted-foreground p-2">
+              Nessun articolo trovato. I tessuti restano fuori: qui ci sono pannelli e articoli generici.
+            </p>
+          )}
+          {righe.map(({ a, v }) => {
+            const preso = giaPresi.includes(`Magazzino ${a.codice}/${v.codice}`);
+            return (
+              <button
+                key={v.id}
+                disabled={preso}
+                onClick={() => { onPick(a, v); onClose(); }}
+                className={`w-full text-left border rounded-md p-2 ${preso ? "opacity-50" : "hover:bg-muted/40"}`}
+              >
+                <div className="text-[12px] font-medium">{a.nome} <span className="text-muted-foreground font-mono text-[11px]">{a.codice}</span></div>
+                <div className="text-[11px] text-muted-foreground">{etichettaMagazzino({ nome: a.nome, codice: a.codice, um: a.um }, v)}{preso ? " · già nel listino" : ""}</div>
+              </button>
+            );
+          })}
+        </div>
+        <DialogFooter><Button variant="outline" onClick={onClose}>Chiudi</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

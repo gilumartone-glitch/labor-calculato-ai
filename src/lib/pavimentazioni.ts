@@ -255,3 +255,60 @@ export function calcolaPavimentazione(aree: Area[], art: ArticoloPavimento, rego
     accessori: accessoriPer({ metriGiunzioni, perimetro, mqUtili }, regole),
   };
 }
+
+/* ====== Dal listino del Gestionale (gli articoli portati da Mexal) ====== */
+
+/** Quel poco che serve qui di un articolo e di una sua variante del Gestionale. */
+export type ArticoloMagazzino = { nome: string; codice: string; um: "m" | "m2" | "pz"; categoria?: string };
+export type VarianteMagazzino = {
+  codice: string;
+  colore?: string | null;
+  spessore_mm?: number | null;
+  altezza_cm?: number | null;
+  formato_larghezza_mm?: number | null;
+  formato_altezza_mm?: number | null;
+  prezzo_um?: number | null;
+};
+
+/**
+ * Trasforma una variante del magazzino in un articolo del listino pavimentazioni.
+ *
+ * Il tipo lo dicono le misure: se la variante ha un formato (larghezza × altezza) è un pannello,
+ * altrimenti è un rotolo alto quanto dice l'altezza. Il prezzo si converte solo quando il conto è
+ * sicuro: al m² se il magazzino lo tiene al m², oppure dal metro lineare quando si conosce l'altezza.
+ * Se non si può convertire il prezzo resta a zero — meglio un campo da riempire che un numero inventato.
+ */
+export function daMagazzino(art: ArticoloMagazzino, v: VarianteMagazzino, id: string): ArticoloPavimento {
+  const prezzo = Number(v.prezzo_um ?? 0) || 0;
+  const nome = [art.nome.trim(), v.colore?.trim()].filter(Boolean).join(" · ") || art.codice;
+  const comune = {
+    id,
+    nome,
+    spessoreMm: v.spessore_mm != null && v.spessore_mm > 0 ? Number(v.spessore_mm) : undefined,
+    colori: v.colore?.trim() ? [v.colore.trim()] : [],
+    nota: `Magazzino ${art.codice}/${v.codice}`,
+  };
+  const largMm = Number(v.formato_larghezza_mm ?? 0);
+  const altMm = Number(v.formato_altezza_mm ?? 0);
+  if (largMm > 0 && altMm > 0) {
+    return {
+      ...comune, tipo: "pannello",
+      larghezza: arrotonda(largMm / 1000, 3),
+      lunghezza: arrotonda(altMm / 1000, 3),
+      // il pannello si vende a pezzo: ogni altra unità di misura non si converte da sola
+      prezzoPannello: art.um === "pz" ? prezzo : 0,
+    };
+  }
+  const larghezza = arrotonda(Number(v.altezza_cm ?? 0) / 100, 3);
+  const prezzoMq = art.um === "m2" ? prezzo : art.um === "m" && larghezza > 0 ? arrotonda(prezzo / larghezza, 4) : 0;
+  return { ...comune, tipo: "rotolo", larghezza, lunghezzaPezza: 0, altreLunghezze: [], prezzoMq };
+}
+
+/** Come si legge una variante nell'elenco da cui si sceglie. */
+export function etichettaMagazzino(art: ArticoloMagazzino, v: VarianteMagazzino): string {
+  const misura = Number(v.formato_larghezza_mm ?? 0) > 0 && Number(v.formato_altezza_mm ?? 0) > 0
+    ? `${arrotonda(Number(v.formato_larghezza_mm) / 1000, 2)} × ${arrotonda(Number(v.formato_altezza_mm) / 1000, 2)} m`
+    : Number(v.altezza_cm ?? 0) > 0 ? `h ${arrotonda(Number(v.altezza_cm) / 100, 2)} m` : "";
+  const prezzo = Number(v.prezzo_um ?? 0) > 0 ? `€ ${Number(v.prezzo_um).toFixed(2)}/${art.um === "m2" ? "m²" : art.um}` : "";
+  return [v.codice, v.colore?.trim(), misura, prezzo].filter(Boolean).join(" · ");
+}

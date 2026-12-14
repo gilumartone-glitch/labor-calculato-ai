@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   accessoriPer, areaTotale, calcolaPavimentazione, perimetroTotale, pezzeIntere,
-  posaMigliore, posaPannelli, posaRotolo, poseDi,
+  daMagazzino, etichettaMagazzino, posaMigliore, posaPannelli, posaRotolo, poseDi,
   type ArticoloPavimento,
 } from "./pavimentazioni";
 
@@ -177,5 +177,48 @@ describe("calcolaPavimentazione", () => {
     expect(c.prezzoMateriale).toBe(0);
     expect(c.sfridoPct).toBe(0);
     expect(areaTotale([])).toBe(0);
+  });
+});
+
+describe("daMagazzino", () => {
+  const art = { nome: "PVC scenico", codice: "PVC01", um: "m2" as const };
+
+  it("fa un rotolo dall'altezza della variante, col prezzo al m²", () => {
+    const a = daMagazzino(art, { codice: "V1", colore: "Nero", altezza_cm: 200, spessore_mm: 2, prezzo_um: 12 }, "x");
+    expect(a.tipo).toBe("rotolo");
+    expect(a.larghezza).toBe(2);
+    expect(a).toMatchObject({ nome: "PVC scenico · Nero", spessoreMm: 2, colori: ["Nero"] });
+    if (a.tipo === "rotolo") expect(a.prezzoMq).toBe(12);
+    expect(a.nota).toBe("Magazzino PVC01/V1");
+  });
+
+  it("dal prezzo al metro lineare ricava quello al m² usando l'altezza", () => {
+    const a = daMagazzino({ ...art, um: "m" }, { codice: "V2", altezza_cm: 160, prezzo_um: 8 }, "x");
+    if (a.tipo === "rotolo") expect(a.prezzoMq).toBe(5); // 8 € al metro su 1,60 m di altezza
+  });
+
+  it("fa un pannello quando la variante ha un formato", () => {
+    const a = daMagazzino({ ...art, um: "pz" }, { codice: "V3", formato_larghezza_mm: 1000, formato_altezza_mm: 2000, prezzo_um: 30 }, "x");
+    expect(a.tipo).toBe("pannello");
+    if (a.tipo === "pannello") expect([a.larghezza, a.lunghezza, a.prezzoPannello]).toEqual([1, 2, 30]);
+  });
+
+  it("non inventa il prezzo quando l'unità di misura non torna", () => {
+    const a = daMagazzino({ ...art, um: "pz" }, { codice: "V4", altezza_cm: 200, prezzo_um: 50 }, "x");
+    if (a.tipo === "rotolo") expect(a.prezzoMq).toBe(0);
+    const b = daMagazzino({ ...art, um: "m2" }, { codice: "V5", formato_larghezza_mm: 1000, formato_altezza_mm: 2000, prezzo_um: 9 }, "x");
+    if (b.tipo === "pannello") expect(b.prezzoPannello).toBe(0);
+  });
+
+  it("regge una variante senza misure e senza prezzo", () => {
+    const a = daMagazzino(art, { codice: "V6" }, "x");
+    expect(a.tipo).toBe("rotolo");
+    expect(a.nome).toBe("PVC scenico");
+    if (a.tipo === "rotolo") expect([a.larghezza, a.prezzoMq]).toEqual([0, 0]);
+  });
+
+  it("l'etichetta dice codice, colore, misura e prezzo", () => {
+    expect(etichettaMagazzino(art, { codice: "V1", colore: "Nero", altezza_cm: 200, prezzo_um: 12 })).toBe("V1 · Nero · h 2 m · € 12.00/m²");
+    expect(etichettaMagazzino({ ...art, um: "pz" }, { codice: "V3", formato_larghezza_mm: 1000, formato_altezza_mm: 2000 })).toBe("V3 · 1 × 2 m");
   });
 });

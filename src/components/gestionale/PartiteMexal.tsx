@@ -6,7 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { toast } from "@/hooks/use-toast";
 import { eur } from "@/lib/format";
 import type { Anagrafica } from "@/lib/gestionale/documenti";
-import { leggiScadenzarioMexal, ratePerAnno, type ScadenzarioMexal } from "@/lib/gestionale/mexal-export";
+import { leggiScadenzarioMexal, ratePerAnno, type ScadenzarioMexal, testoFileMexal } from "@/lib/gestionale/mexal-export";
 import { importaRateMexal } from "@/lib/gestionale/scadenzario";
 
 const errore = (e: unknown) => toast({ title: "Errore", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
@@ -20,7 +20,7 @@ export const PartiteMexal = ({ anagrafiche, puoScrivere, onImportate }: { anagra
 
   const leggi = async (file: File | undefined) => {
     if (!file) return;
-    try { setLetto(leggiScadenzarioMexal(await file.text())); } catch (e) { errore(e); } finally { if (scegli.current) scegli.current.value = ""; }
+    try { setLetto(leggiScadenzarioMexal(await testoFileMexal(file))); } catch (e) { errore(e); } finally { if (scegli.current) scegli.current.value = ""; }
   };
   const importa = async () => {
     if (!letto) return;

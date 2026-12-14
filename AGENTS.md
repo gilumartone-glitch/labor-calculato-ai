@@ -77,6 +77,7 @@
 - Mai mettere nel repository file di fatture veri o esportazioni di Mexal: il repository è pubblico.
 
 ### Gestionale — dati portati da Mexal
+- I file di Mexal sono in windows-1252, non in UTF-8: si leggono SEMPRE con `testoFileMexal` (che rispetta la codifica dichiarata nell'XML), mai con `file.text()`, che decide UTF-8 e trasforma gli accenti nel segno «�».
 - Le stampe di Mexal «su Excel» sono fogli XML: si leggono con `src/lib/gestionale/mexal-export.ts` (scadenzario SCADDOC, prima nota PRNMOV), che controlla sempre il totale letto contro quello stampato.
 - Le rate aperte entrano in `gest_scadenze` con `origine = 'mexal'` e `documento_id` nullo, solo tramite `gest_importa_rate_mexal`; non creano la voce in Contabilità (si collega a mano). Una rata importata per errore si annulla con `gest_annulla_rata_mexal`, non si cancella.
 - Chi legge `gest_scadenze` non deve dare per scontato il documento: viste e funzioni usano LEFT JOIN su `gest_documenti`.

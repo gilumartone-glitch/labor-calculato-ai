@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/hooks/use-toast";
 import { eur } from "@/lib/format";
-import { leggiPrimaNotaMexal, type PrimaNotaMexal as Lettura } from "@/lib/gestionale/mexal-export";
+import { leggiPrimaNotaMexal, type PrimaNotaMexal as Lettura, testoFileMexal } from "@/lib/gestionale/mexal-export";
 import { anniPrimaNotaStorica, CAUSALI_MEXAL, importaPrimaNotaStorica, type AnnoStorico } from "@/lib/gestionale/prima-nota-storica";
 
 const errore = (e: unknown) => toast({ title: "Errore", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
@@ -23,7 +23,7 @@ export const PrimaNotaMexal = ({ puoScrivere }: { puoScrivere: boolean }) => {
 
   const leggi = async (file: FileList | null) => {
     if (!file || file.length === 0) return;
-    try { setLetture(await Promise.all(Array.from(file).map(async (f) => ({ nome: f.name, lettura: leggiPrimaNotaMexal(await f.text()) })))); }
+    try { setLetture(await Promise.all(Array.from(file).map(async (f) => ({ nome: f.name, lettura: leggiPrimaNotaMexal(await testoFileMexal(f)) })))); }
     catch (e) { errore(e); } finally { if (scegli.current) scegli.current.value = ""; }
   };
   const quadra = (l: Lettura) => l.totali_stampa !== null && Math.abs(l.totali_stampa.dare - l.dare) < 0.005 && Math.abs(l.totali_stampa.avere - l.avere) < 0.005;

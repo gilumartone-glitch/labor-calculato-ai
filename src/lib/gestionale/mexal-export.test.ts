@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { movimentiDaRegistrazione } from "./prima-nota";
 import { fatturaDaRegistrazione, nelPeriodo } from "./prima-nota-storica";
-import { confrontaInventario, dataMexal, leggiFoglioXml, leggiInventarioMexal, leggiPrimaNotaMexal, leggiScadenzarioMexal, movimentiDelConto, ratePerAnno } from "./mexal-export";
+import { confrontaInventario, dataMexal, leggiFoglioXml, leggiInventarioMexal, leggiPrimaNotaMexal, leggiScadenzarioMexal, movimentiDelConto, ratePerAnno, testoFileMexal } from "./mexal-export";
 
 // Fogli finti, con la stessa disposizione delle colonne delle stampe di Mexal. Nomi e importi inventati.
 const c = (v: string | number, indice?: number) => `<Cell${indice ? ` ss:Index="${indice}"` : ""}><Data ss:Type="${typeof v === "number" ? "Number" : "String"}">${v}</Data></Cell>`;
@@ -141,5 +141,31 @@ describe("stampe di Mexal", () => {
       righe: [{ conto: "501.00218", descrizione: "TEATRO SRL", dare: 0, avere: 61 }], iva: [{ aliquota: "22", imponibile: -50, imposta: -11 }] });
     expect(nota).toMatchObject({ data: "2026-01-02", controparte: "TEATRO SRL", imponibile: 50, imposta: 11, totale: 61, nota_credito: true });
     expect([nelPeriodo("2025-12-29", { anno: null, mese: null }), nelPeriodo("2025-12-29", { anno: 2025, mese: null }), nelPeriodo("2025-12-29", { anno: 2025, mese: 11 }), nelPeriodo("2025-12-29", { anno: 2025, mese: 0 }), nelPeriodo("2025-12-29", { anno: 2026, mese: null })]).toEqual([true, true, true, false, false]);
+  });
+});
+
+describe("testoFileMexal", () => {
+  /** I byte come li scrive Mexal: XML che dichiara windows-1252, con un accento. */
+  const byteWin1252 = () => new Uint8Array([
+    ...new TextEncoder().encode('<?xml version="1.0" encoding="windows-1252"?><a>perch'),
+    0xe9, // é in windows-1252
+    ...new TextEncoder().encode(" c</a>"),
+  ]);
+  // nei test Blob non ha arrayBuffer: basta un oggetto che lo sappia dare
+  const comeFile = (b: Uint8Array) => ({ arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }) as unknown as Blob;
+
+  it("legge gli accenti dei file di Mexal, che non sono in UTF-8", async () => {
+    const testo = await testoFileMexal(comeFile(byteWin1252()));
+    expect(testo).toContain("perché c");
+    expect(testo).not.toContain("\uFFFD");
+  });
+
+  it("letto come UTF-8 verrebbe il segno di sostituzione: è la differenza", () => {
+    expect(new TextDecoder("utf-8").decode(byteWin1252())).toContain("\uFFFD");
+  });
+
+  it("un file in UTF-8 resta giusto", async () => {
+    const utf8 = new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8"?><a>perché</a>');
+    expect(await testoFileMexal(comeFile(utf8))).toContain("perché");
   });
 });

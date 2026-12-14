@@ -15,6 +15,7 @@ import {
 } from "@/lib/gestionale/documenti";
 import { cercaAzienda, compilaScheda, leggiPartitaIva, partitaIvaItalianaValida, schedaConPartitaIva } from "@/lib/gestionale/cerca-azienda";
 import { daMexal, leggiExportMexal, riepilogoImport, type LetturaMexal, type RiepilogoImport } from "@/lib/gestionale/import-mexal";
+import { testoFileMexal } from "@/lib/gestionale/mexal-export";
 
 const messaggio = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -268,7 +269,7 @@ const ImportMexalDialog = ({ open, onOpenChange, onDone }: { open: boolean; onOp
   const scegli = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const l = leggiExportMexal(await file.text());
+      const l = leggiExportMexal(await testoFileMexal(file));
       if (l.righe.length === 0) throw new Error("Il file non contiene schede.");
       setLettura(l);
       setRiepilogo(riepilogoImport(l));

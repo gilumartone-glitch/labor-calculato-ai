@@ -6,7 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { toast } from "@/hooks/use-toast";
 import { creaArticolo, creaVariante } from "@/lib/gestionale/api";
 import { daCreare, leggiArticoliMexal, proponiArticoli, type ArticoloMexal } from "@/lib/gestionale/import-articoli-mexal";
-import { leggiInventarioMexal } from "@/lib/gestionale/mexal-export";
+import { leggiInventarioMexal, testoFileMexal } from "@/lib/gestionale/mexal-export";
 import { CATEGORIA_LABEL, type Articolo, type Variante } from "@/lib/gestionale/types";
 
 const errore = (e: unknown) => toast({ title: "Errore", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
@@ -21,11 +21,11 @@ export const ImportaArticoliMexal = ({ articoli, varianti, onFatto }: { articoli
 
   const leggi = async (file: File | undefined) => {
     if (!file) return;
-    try { setMexal(leggiArticoliMexal(await file.text())); setAMagazzino(null); } catch (e) { errore(e); } finally { if (scegli.current) scegli.current.value = ""; }
+    try { setMexal(leggiArticoliMexal(await testoFileMexal(file))); setAMagazzino(null); } catch (e) { errore(e); } finally { if (scegli.current) scegli.current.value = ""; }
   };
   const leggiInventario = async (file: File | undefined) => {
     if (!file) return;
-    try { setAMagazzino(new Set(leggiInventarioMexal(await file.text()).righe.map((r) => r.codice))); } catch (e) { errore(e); } finally { if (scegliInventario.current) scegliInventario.current.value = ""; }
+    try { setAMagazzino(new Set(leggiInventarioMexal(await testoFileMexal(file)).righe.map((r) => r.codice))); } catch (e) { errore(e); } finally { if (scegliInventario.current) scegliInventario.current.value = ""; }
   };
 
   const piano = useMemo(() => (mexal ? daCreare(proponiArticoli(mexal, aMagazzino ?? undefined), articoli.map((a) => a.codice), varianti.map((v) => v.codice)) : null), [mexal, aMagazzino, articoli, varianti]);

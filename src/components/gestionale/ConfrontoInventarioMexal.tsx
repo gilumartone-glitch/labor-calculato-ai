@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/hooks/use-toast";
 import { eur } from "@/lib/format";
-import { confrontaInventario, leggiInventarioMexal, type ConfrontoInventario, type InventarioMexal } from "@/lib/gestionale/mexal-export";
+import { confrontaInventario, leggiInventarioMexal, type ConfrontoInventario, type InventarioMexal, testoFileMexal } from "@/lib/gestionale/mexal-export";
 
 const ETICHETTA: Record<ConfrontoInventario["esito"], string> = { diversa: "Giacenza diversa", solo_mexal: "Solo in Mexal", solo_gestionale: "Solo qui", uguale: "Uguale" };
 const q = (n: number | null) => (n == null ? "—" : n.toLocaleString("it-IT", { maximumFractionDigits: 3 }));
@@ -19,7 +19,7 @@ export const ConfrontoInventarioMexal = ({ giacenze, giorno }: { giacenze: { cod
 
   const leggi = async (file: File | undefined) => {
     if (!file) return;
-    try { setMexal(leggiInventarioMexal(await file.text())); }
+    try { setMexal(leggiInventarioMexal(await testoFileMexal(file))); }
     catch (e) { toast({ title: "Errore", description: e instanceof Error ? e.message : String(e), variant: "destructive" }); }
     finally { if (scegli.current) scegli.current.value = ""; }
   };

@@ -2,6 +2,18 @@
 // scadenzario clienti/fornitori e prima nota completa. Solo lettura e controlli: qui non si scrive nulla.
 // I file veri non vanno mai nel repository.
 
+import { decodificaXml } from "./archivio-fatture";
+
+/**
+ * Il testo di un file di Mexal, con la codifica che il file dichiara.
+ *
+ * Le stampe di Mexal «su Excel» sono XML in Windows-1252: lette come UTF-8 gli accenti
+ * diventano il segno «\uFFFD». `file.text()` decide sempre UTF-8, quindi non si usa.
+ */
+export async function testoFileMexal(file: File | Blob): Promise<string> {
+  return decodificaXml(new Uint8Array(await file.arrayBuffer()));
+}
+
 /** Una riga del foglio: numero di colonna (da 1) → testo della cella. Le celle vuote non ci sono. */
 export type RigaFoglio = Record<number, string>;
 

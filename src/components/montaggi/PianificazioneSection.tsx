@@ -1,3 +1,4 @@
+import { useReadOnly } from "@/components/ReadOnlyBoundary";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Plus, Trash2, AlertTriangle, ChevronLeft, ChevronRight, Globe, Hammer, X, MapPin, Package, Wrench, Link2 } from "lucide-react";
 import { toast } from "sonner";
@@ -108,6 +109,7 @@ export const PianificazioneSection = ({
   projectTools,
   daysCount = 7,
 }: Props) => {
+  const readOnly = useReadOnly();
   const { user } = useAuth();
   const view: "progetto" | "panoramica" = mode === "global" ? "panoramica" : "progetto";
   const [weekStart, setWeekStart] = useState<Date>(startOfWeek(new Date()));
@@ -293,7 +295,7 @@ export const PianificazioneSection = ({
 
   // Sync cantiere_label nel DB quando il progetto corrente è stato rinominato
   useEffect(() => {
-    if (view !== "progetto" || !draftId || !cantiereLabel) return;
+    if (readOnly || view !== "progetto" || !draftId || !cantiereLabel) return;
     const stale = assignments.filter((a) => a.commessa_id === draftId && a.cantiere_label !== cantiereLabel);
     if (stale.length === 0) return;
     (async () => {
@@ -304,7 +306,7 @@ export const PianificazioneSection = ({
       setAssignments((prev) => prev.map((a) => a.commessa_id === draftId ? { ...a, cantiere_label: cantiereLabel } : a));
     })();
     // eslint-disable-next-line
-  }, [assignments, cantiereLabel, draftId, view]);
+  }, [assignments, cantiereLabel, draftId, view, readOnly]);
 
   useEffect(() => {
     const ch = supabase.channel(`montaggi_planning_${draftId}`)
@@ -330,6 +332,7 @@ export const PianificazioneSection = ({
 
   /** Notifica automatica all'operaio collegato */
   const autoNotify = async (operatorId: string, action: "creata" | "aggiornata" | "eliminata", info: { date: string; hours: number; cantiere: string }) => {
+    if (readOnly) return;
     const userId = userIdForOperator(operatorId);
     if (!userId) return; // operaio non collegato: niente notifica
     const dateLabel = new Date(info.date).toLocaleDateString("it-IT", { weekday: "short", day: "2-digit", month: "short" });
@@ -344,6 +347,7 @@ export const PianificazioneSection = ({
   };
 
   const saveAssignment = async (payload: { operator_id: string; date: string; hours: number; commessa_id: string | null; cantiere_label: string; notes?: string | null; reparto?: Reparto; id?: string }) => {
+    if (readOnly) return;
     if (!user) return toast.error("Non autenticato");
     if (payload.id) {
       const { error } = await supabase.from("montaggi_planning").update({
@@ -379,6 +383,7 @@ export const PianificazioneSection = ({
 
   /** Quick assign: click sul + → crea subito 8h sul cantiere corrente, senza dialog */
   const quickAssign = async (operatorId: string, date: string) => {
+    if (readOnly) return;
     if (!user) return toast.error("Non autenticato");
     if (assignments.some((a) => a.operator_id === operatorId && a.date === date)) {
       return toast.error("Questo operaio è già assegnato in questa data");
@@ -401,6 +406,7 @@ export const PianificazioneSection = ({
   };
 
   const deleteAssignment = async (id: string) => {
+    if (readOnly) return;
     const target = assignments.find((a) => a.id === id);
     const { error } = await supabase.from("montaggi_planning").delete().eq("id", id);
     if (error) return toast.error(error.message);
@@ -410,6 +416,7 @@ export const PianificazioneSection = ({
 
   /** Bulk range assignment — uno o più operai */
   const applyBulkRange = async () => {
+    if (readOnly) return;
     if (!user) return toast.error("Non autenticato");
     if (!bulk.operatorIds.length) return toast.info("Seleziona almeno un operaio");
     const from = new Date(bulk.from);
@@ -552,12 +559,12 @@ export const PianificazioneSection = ({
               {mode === "global" ? (<><Globe className="h-3 w-3 mr-1" />Panoramica globale</>) : (<><Hammer className="h-3 w-3 mr-1" />Cantiere: {cantiereLabel}</>)}
             </Badge>
             <div className="flex items-center gap-1">
-              <Button size="icon" variant="outline" onClick={() => setWeekStart(addDays(weekStart, -7))}><ChevronLeft className="h-4 w-4" /></Button>
+              <Button size="icon" variant="outline" data-readonly-allow onClick={() => setWeekStart(addDays(weekStart, -7))}><ChevronLeft className="h-4 w-4" /></Button>
               <div className="px-3 text-sm font-mono">
                 {weekDays[0].toLocaleDateString("it-IT", { day: "2-digit", month: "short" })} – {weekDays[weekDays.length - 1].toLocaleDateString("it-IT", { day: "2-digit", month: "short", year: "numeric" })}
               </div>
-              <Button size="icon" variant="outline" onClick={() => setWeekStart(addDays(weekStart, 7))}><ChevronRight className="h-4 w-4" /></Button>
-              <Button size="sm" variant="outline" onClick={() => setWeekStart(startOfWeek(new Date()))}>Oggi</Button>
+              <Button size="icon" variant="outline" data-readonly-allow onClick={() => setWeekStart(addDays(weekStart, 7))}><ChevronRight className="h-4 w-4" /></Button>
+              <Button size="sm" variant="outline" data-readonly-allow onClick={() => setWeekStart(startOfWeek(new Date()))}>Oggi</Button>
             </div>
           </div>
         </CardHeader>
@@ -620,9 +627,10 @@ export const PianificazioneSection = ({
                                   <button
                                     key={a.id}
                                     type="button"
+                                    data-readonly-allow="true"
                                     onClick={() => setEditing({ operatorId: op.id, date: dateStr, existing: a })}
                                     onKeyDown={(e) => {
-                                      if (e.key === "Delete" || e.key === "Backspace") {
+                                      if (!readOnly && (e.key === "Delete" || e.key === "Backspace")) {
                                         e.preventDefault();
                                         if (confirm(`Eliminare l'impegno di ${op.name} (${a.hours}h)?`)) {
                                           deleteAssignment(a.id);
@@ -793,7 +801,7 @@ export const PianificazioneSection = ({
               <p className="text-[11px] text-muted-foreground">Solo gli operai collegati a un utente possono ricevere le notifiche con il piano di lavoro, gli attrezzi e l'indirizzo.</p>
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setLinkingOp(null)}>Chiudi</Button>
+              <Button variant="outline" data-readonly-allow onClick={() => setLinkingOp(null)}>Chiudi</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -886,7 +894,7 @@ const AssignmentDialog = ({ editing, operators, defaultCantiere, defaultCommessa
         <DialogFooter className="gap-2">
           {onDelete && <Button variant="destructive" size="sm" onClick={onDelete}><Trash2 className="h-4 w-4" />Elimina</Button>}
           <div className="flex-1" />
-          <Button variant="outline" onClick={onClose}><X className="h-4 w-4" />Annulla</Button>
+          <Button variant="outline" data-readonly-allow onClick={onClose}><X className="h-4 w-4" />Annulla</Button>
           <Button onClick={() => onSave({
             id: ex?.id,
             operator_id: operatorId,

@@ -3,8 +3,12 @@ import * as SelectPrimitive from "@radix-ui/react-select";
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { useReadOnly } from "@/components/ReadOnlyBoundary";
 
-const Select = SelectPrimitive.Root;
+const Select = (props: React.ComponentProps<typeof SelectPrimitive.Root>) => {
+  const readOnly = useReadOnly();
+  return <SelectPrimitive.Root {...props} disabled={props.disabled || readOnly} />;
+};
 
 const SelectGroup = SelectPrimitive.Group;
 

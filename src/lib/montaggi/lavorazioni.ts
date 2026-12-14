@@ -1,3 +1,4 @@
+import { useReadOnly } from "@/components/ReadOnlyBoundary";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -52,6 +53,7 @@ export type Lavorazione = {
 
 /** Hook: catalogo condiviso dei template/causali di montaggio. */
 export const useLavorazioneTemplates = () => {
+  const readOnly = useReadOnly();
   const [items, setItems] = useState<LavorazioneTemplate[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -79,6 +81,7 @@ export const useLavorazioneTemplates = () => {
   }, [load]);
 
   const create = async (input: Omit<LavorazioneTemplate, "id" | "created_at" | "updated_at" | "created_by">) => {
+    if (readOnly) throw new Error("Reparto in sola lettura");
     const { data: u } = await supabase.auth.getUser();
     if (!u.user) throw new Error("Non autenticato");
     const { data, error } = await supabase
@@ -99,8 +102,10 @@ export const useLavorazioneTemplates = () => {
   };
 
   const update = async (id: string, patch: Partial<LavorazioneTemplate>) => {
+    if (readOnly) throw new Error("Reparto in sola lettura");
     const payload: any = { ...patch };
     if (payload.materiali) payload.materiali = payload.materiali as any;
+    if (readOnly) throw new Error("Reparto in sola lettura");
     const { error } = await supabase
       .from("montaggi_lavorazione_templates")
       .update(payload)
@@ -109,6 +114,7 @@ export const useLavorazioneTemplates = () => {
   };
 
   const remove = async (id: string) => {
+    if (readOnly) throw new Error("Reparto in sola lettura");
     const { error } = await supabase
       .from("montaggi_lavorazione_templates")
       .delete()
@@ -121,6 +127,7 @@ export const useLavorazioneTemplates = () => {
 
 /** Hook: lavorazioni di montaggio per un draft. */
 export const useLavorazioni = (draftId: string | null | undefined) => {
+  const readOnly = useReadOnly();
   const [items, setItems] = useState<Lavorazione[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -153,9 +160,11 @@ export const useLavorazioni = (draftId: string | null | undefined) => {
 
   const add = async (input: Omit<Lavorazione, "id" | "draft_id" | "created_by" | "created_at" | "updated_at" | "ordine"> & { ordine?: number }) => {
     if (!draftId) throw new Error("Nessun draft attivo");
+    if (readOnly) throw new Error("Reparto in sola lettura");
     const { data: u } = await supabase.auth.getUser();
     if (!u.user) throw new Error("Non autenticato");
     const nextOrdine = input.ordine ?? (items.reduce((m, x) => Math.max(m, x.ordine), -1) + 1);
+    if (readOnly) throw new Error("Reparto in sola lettura");
     const { error } = await supabase.from("montaggi_lavorazioni").insert({
       draft_id: draftId,
       template_id: input.template_id,
@@ -177,6 +186,7 @@ export const useLavorazioni = (draftId: string | null | undefined) => {
   };
 
   const update = async (id: string, patch: Partial<Lavorazione>) => {
+    if (readOnly) throw new Error("Reparto in sola lettura");
     const { error } = await supabase
       .from("montaggi_lavorazioni")
       .update(patch as any)
@@ -186,6 +196,7 @@ export const useLavorazioni = (draftId: string | null | undefined) => {
   };
 
   const remove = async (id: string) => {
+    if (readOnly) throw new Error("Reparto in sola lettura");
     const { error } = await supabase
       .from("montaggi_lavorazioni")
       .delete()

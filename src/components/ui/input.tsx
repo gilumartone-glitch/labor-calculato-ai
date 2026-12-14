@@ -1,9 +1,11 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
+import { useReadOnly } from "@/components/ReadOnlyBoundary";
 
-const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
+const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input"> & { "data-readonly-allow"?: boolean }>(
   ({ className, type, ...props }, ref) => {
+    const readOnly = useReadOnly();
     return (
       <input
         type={type}
@@ -13,6 +15,7 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
         )}
         ref={ref}
         {...props}
+        disabled={props.disabled || (readOnly && !props["data-readonly-allow"])}
       />
     );
   },

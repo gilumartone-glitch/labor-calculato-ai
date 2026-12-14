@@ -1,5 +1,7 @@
 # Tasks
 
+- [x] Reviewed the internal PDF finding (stale: header margin already removed); restored read-only navigation, selection, material filtering and PNG/PDF export in Falegnameria, Montaggi and all six Progettazione departments. Guarded draft/catalog writes, drawing edits, Montaggi assignment actions and autosaves/close flush. Twenty tests passed; signed-in browser with simulated read-only responses verified all departments and both exports with zero data-write attempts. Permissions and records unchanged; no publication requested.
+
 - [x] Replaced authorized confirmed quote 8 with quote 3052 at 2373.40 EUR plus 522.15 EUR VAT (2895.55 total) through existing document operations; retained technical sheets/customer/header, annulled the original after successful replacement, verified both UI states and the client PDF without margin; no customer delivery. Publication requested for the existing corrections.
 
 - [x] Remove additional quote margin from summary, Gestionale quote conversion and both PDFs; preserve department prices and verify regression tests/UI.

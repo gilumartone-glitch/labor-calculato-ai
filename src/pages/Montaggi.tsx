@@ -1,3 +1,4 @@
+import { useReadOnly } from "@/components/ReadOnlyBoundary";
 import { QuickCantiereDialog } from "@/components/montaggi/QuickCantiereDialog";
 import { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -253,6 +254,7 @@ const drawElement = (ctx: CanvasRenderingContext2D, el: DrawingElement, selected
 };
 
 export default function Montaggi({ embedded = false }: MontaggiProps) {
+  const readOnly = useReadOnly();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragRef = useRef<{ id: string; offsetX: number; offsetY: number } | null>(null);
   const [project, setProject] = useState<WoodProject>(() => initialProject());
@@ -297,7 +299,7 @@ export default function Montaggi({ embedded = false }: MontaggiProps) {
   }, [cloud.ready, cloud.state]);
 
   useEffect(() => {
-    if (!projectReady) return;
+    if (!projectReady || readOnly) return;
     saveSharedWorkshopMaterials(project.materialCatalog);
     saveSharedWorkshopWorkers(project.workers);
     localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(project));
@@ -307,9 +309,10 @@ export default function Montaggi({ embedded = false }: MontaggiProps) {
       lastAppliedRef.current = serialized;
       cloud.setState(project);
     }
-  }, [project, projectReady, cloud.ready]);
+  }, [project, projectReady, cloud.ready, readOnly]);
 
   const saveProject = () => {
+    if (readOnly) return;
     localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(project));
     toast.success("Progetto Montaggi salvato");
   };
@@ -384,7 +387,7 @@ export default function Montaggi({ embedded = false }: MontaggiProps) {
     project.elements.forEach((el) => drawElement(ctx, el, el.id === selectedId, project.materialCatalog));
   }, [project.elements, project.materialCatalog, selectedId]);
 
-  const updateProject = (patch: Partial<WoodProject>) => setProject((p) => ({ ...p, ...patch }));
+  const updateProject = (patch: Partial<WoodProject>) => { if (!readOnly) setProject((p) => ({ ...p, ...patch })); };
   const updateWorker = (id: string, patch: Partial<WorkerProfile>) =>
     updateProject({ workers: project.workers.map((w) => (w.id === id ? { ...w, ...patch } : w)) });
   const updateMaterialCatalog = (id: string, patch: Partial<WoodMaterial>) =>
@@ -437,13 +440,13 @@ export default function Montaggi({ embedded = false }: MontaggiProps) {
     const hit = hitElement(clientX, clientY);
     setSelectedId(hit?.id ?? null);
     const point = pointOnCanvas(clientX, clientY);
-    if (hit && point) dragRef.current = { id: hit.id, offsetX: point.x - hit.x, offsetY: point.y - hit.y };
+    if (!readOnly && hit && point) dragRef.current = { id: hit.id, offsetX: point.x - hit.x, offsetY: point.y - hit.y };
   };
 
   const handlePointerMove = (clientX: number, clientY: number) => {
     const drag = dragRef.current;
     const point = pointOnCanvas(clientX, clientY);
-    if (!drag || !point) return;
+    if (readOnly || !drag || !point) return;
     updateElement(drag.id, { x: Math.max(0, Math.round(point.x - drag.offsetX)), y: Math.max(0, Math.round(point.y - drag.offsetY)) });
   };
 
@@ -500,7 +503,7 @@ export default function Montaggi({ embedded = false }: MontaggiProps) {
                 {sectionTabs.map((tab) => {
                   const Icon = tab.icon;
                   return (
-                    <Button key={tab.key} type="button" size="sm" variant={section === tab.key ? "default" : "outline"} onClick={() => setSection(tab.key)}>
+                    <Button data-readonly-allow key={tab.key} type="button" size="sm" variant={section === tab.key ? "default" : "outline"} onClick={() => setSection(tab.key)}>
                       <Icon className="h-4 w-4" />{tab.label}
                     </Button>
                   );
@@ -570,8 +573,8 @@ export default function Montaggi({ embedded = false }: MontaggiProps) {
                     <Button type="button" size="icon" variant="outline" disabled={!selectedElement} onClick={() => nudgeSelected(10, 0)}><ArrowRight className="h-4 w-4" /></Button>
                     <Button type="button" size="icon" variant="outline" disabled={!selectedElement} onClick={() => nudgeSelected(0, -10)}><ArrowUp className="h-4 w-4" /></Button>
                     <Button type="button" size="icon" variant="outline" disabled={!selectedElement} onClick={() => nudgeSelected(0, 10)}><ArrowDown className="h-4 w-4" /></Button>
-                    <Button size="sm" variant="outline" onClick={exportPng}><Download className="h-4 w-4" />PNG</Button>
-                    <Button size="sm" variant="outline" onClick={exportPdf}><Printer className="h-4 w-4" />PDF</Button>
+                    <Button size="sm" variant="outline" data-readonly-allow onClick={exportPng}><Download className="h-4 w-4" />PNG</Button>
+                    <Button size="sm" variant="outline" data-readonly-allow onClick={exportPdf}><Printer className="h-4 w-4" />PDF</Button>
                   </div>
                 </div>
                 <div className="space-y-3 rounded-sm border border-border bg-background p-3">
@@ -592,7 +595,7 @@ export default function Montaggi({ embedded = false }: MontaggiProps) {
                   </> : <p className="text-sm text-muted-foreground">Seleziona o trascina un elemento sul disegno per quote e materiali.</p>}
                   <div className="space-y-2 border-t border-border pt-3">
                     <Label className="flex items-center gap-2"><Layers className="h-4 w-4" />Elementi</Label>
-                    {project.elements.map((el) => <button key={el.id} type="button" onClick={() => setSelectedId(el.id)} className={`w-full rounded-sm border p-2 text-left text-sm ${selectedId === el.id ? "border-dept bg-dept-soft" : "border-border bg-card"}`}>{el.label} · {el.w}×{el.h}×{el.d} {el.unit}</button>)}
+                    {project.elements.map((el) => <button data-readonly-allow="true" key={el.id} type="button" onClick={() => setSelectedId(el.id)} className={`w-full rounded-sm border p-2 text-left text-sm ${selectedId === el.id ? "border-dept bg-dept-soft" : "border-border bg-card"}`}>{el.label} · {el.w}×{el.h}×{el.d} {el.unit}</button>)}
                   </div>
                 </div>
               </CardContent>

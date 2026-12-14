@@ -638,6 +638,7 @@ export const PieceCard = ({ index, line, catalog, dept, customerType, labCatalog
           <button
             type="button"
             onClick={() => setCollapsed((v) => !v)}
+            data-readonly-allow="true"
             aria-label={collapsed ? "Espandi pezzo" : "Comprimi pezzo"}
             aria-expanded={!collapsed}
             title={collapsed ? "Espandi pezzo" : "Comprimi pezzo"}

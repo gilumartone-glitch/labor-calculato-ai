@@ -1,3 +1,4 @@
+import { useReadOnly } from "@/components/ReadOnlyBoundary";
 import { useEffect, useMemo, useState } from "react";
 import { Box, ChevronDown, ChevronUp, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -236,6 +237,7 @@ function CampoNumero({ label, value, onChange, suffix }: {
 }
 
 export function Stampa3dView() {
+  const readOnly = useReadOnly();
   const { state: rawParametri, setState: setRawParametri, status } =
     useSharedCloudState<Parametri3d>(PARAMETRI_KEY, PARAMETRI_3D_DEFAULT, {
       hydrate: idrataParametri3d,
@@ -249,8 +251,8 @@ export function Stampa3dView() {
   const [bozza, setBozza] = useState<Parametri3d | null>(null);
   const [versioneEditor, setVersioneEditor] = useState(0);
   const pv = bozza ?? parametri;
-  const setP = (patch: Partial<Parametri3d>) => { if (responsabile) setBozza({ ...pv, ...patch }); };
-  const salvaParametri = () => { if (responsabile && bozza) { setRawParametri(bozza); setBozza(null); } };
+  const setP = (patch: Partial<Parametri3d>) => { if (responsabile && !readOnly) setBozza({ ...pv, ...patch }); };
+  const salvaParametri = () => { if (responsabile && !readOnly && bozza) { setRawParametri(bozza); setBozza(null); } };
   const annullaParametri = () => { setBozza(null); setVersioneEditor((v) => v + 1); };
   const setStampante = (id: string, patch: Partial<Stampante3d>) =>
     setP({ stampanti: pv.stampanti.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
@@ -262,7 +264,7 @@ export function Stampa3dView() {
   });
   const [apriParametri, setApriParametri] = useState(false);
 
-  useEffect(() => { scriviCarrello(righe, parametri); }, [righe, parametri]);
+  useEffect(() => { if (!readOnly) scriviCarrello(righe, parametri); }, [righe, parametri, readOnly]);
 
   // Cambio scheda progetto: ricarica le righe della nuova scheda.
   useEffect(() => {
@@ -275,9 +277,9 @@ export function Stampa3dView() {
   }, [primaStampante]);
 
   const upd = (id: string, patch: Partial<Riga>) =>
-    setRighe((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+    !readOnly && setRighe((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const rm = (id: string) =>
-    setRighe((rs) => (rs.length > 1 ? rs.filter((r) => r.id !== id) : [rigaVuota(primaStampante)]));
+    !readOnly && setRighe((rs) => (rs.length > 1 ? rs.filter((r) => r.id !== id) : [rigaVuota(primaStampante)]));
 
   const [inConfronto, setInConfronto] = useState<Record<string, boolean>>({});
   const [erroreConfronto, setErroreConfronto] = useState<Record<string, string>>({});
@@ -514,7 +516,7 @@ export function Stampa3dView() {
       </button>
 
       {responsabile && <section className="panel">
-        <button type="button" onClick={() => setApriParametri((v) => !v)}
+        <button type="button" data-readonly-allow="true" onClick={() => setApriParametri((v) => !v)}
           className="w-full flex items-center justify-between px-4 md:px-6 py-3 text-left">
           <span className="font-display text-lg font-semibold">Parametri e tariffe</span>
           <span className="flex items-center gap-2 text-xs text-muted-foreground">

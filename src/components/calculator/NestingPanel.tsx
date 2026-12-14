@@ -485,7 +485,7 @@ const GroupCanvas = ({ group, debug = false, kerfM = 0 }: { group: NestingGroup;
               <div className="flex items-center gap-1 border-2 border-ink/20 rounded-md bg-background">
                 <button
                   type="button"
-                  onClick={() => setPage(Math.max(0, curPage - 1))}
+                  data-readonly-allow="true" onClick={() => setPage(Math.max(0, curPage - 1))}
                   disabled={curPage === 0}
                   className="h-9 w-9 flex items-center justify-center hover:bg-muted disabled:opacity-30"
                   title="Fogli precedenti"
@@ -497,7 +497,7 @@ const GroupCanvas = ({ group, debug = false, kerfM = 0 }: { group: NestingGroup;
                 </span>
                 <button
                   type="button"
-                  onClick={() => setPage(Math.min(totalPages - 1, curPage + 1))}
+                  data-readonly-allow="true" onClick={() => setPage(Math.min(totalPages - 1, curPage + 1))}
                   disabled={curPage >= totalPages - 1}
                   className="h-9 w-9 flex items-center justify-center hover:bg-muted disabled:opacity-30"
                   title="Fogli successivi"
@@ -572,7 +572,7 @@ const GroupCanvas = ({ group, debug = false, kerfM = 0 }: { group: NestingGroup;
             <div className="flex items-center gap-1 border-2 border-ink/20 rounded-md bg-background">
               <button
                 type="button"
-                onClick={() => setPage(Math.max(0, curPage - 1))}
+                data-readonly-allow="true" onClick={() => setPage(Math.max(0, curPage - 1))}
                 disabled={curPage === 0}
                 className="h-9 w-9 flex items-center justify-center hover:bg-muted disabled:opacity-30"
                 title="Fogli precedenti"
@@ -584,7 +584,7 @@ const GroupCanvas = ({ group, debug = false, kerfM = 0 }: { group: NestingGroup;
               </span>
               <button
                 type="button"
-                onClick={() => setPage(Math.min(totalPages - 1, curPage + 1))}
+                data-readonly-allow="true" onClick={() => setPage(Math.min(totalPages - 1, curPage + 1))}
                 disabled={curPage >= totalPages - 1}
                 className="h-9 w-9 flex items-center justify-center hover:bg-muted disabled:opacity-30"
                 title="Fogli successivi"
@@ -1138,7 +1138,7 @@ const GroupSummary = ({
           <div className="flex items-center justify-end">
             <button
               type="button"
-              onClick={() => setDebug((v) => !v)}
+              data-readonly-allow="true" onClick={() => setDebug((v) => !v)}
               className={`inline-flex items-center gap-1.5 px-2 py-1 border rounded-sm font-mono text-[10px] uppercase tracking-wider transition-colors ${
                 debug
                   ? "border-destructive/60 bg-destructive/10 text-destructive"
@@ -2471,7 +2471,7 @@ export const NestingPanel = ({ pieces, catalog, customerType, departmentTotal, o
           <div className="ml-auto flex items-center gap-2">
             <button
               type="button"
-              onClick={() => exportNestingDxf(groups, { kerfMm: nestSettings.kerfMm, perimeterMm: nestSettings.perimeterMm, skipPerimeter: nestSettings.skipPerimeter })}
+              data-readonly-allow="true" onClick={() => exportNestingDxf(groups, { kerfMm: nestSettings.kerfMm, perimeterMm: nestSettings.perimeterMm, skipPerimeter: nestSettings.skipPerimeter })}
               disabled={groups.length === 0}
               className="inline-flex items-center gap-2 h-10 px-4 rounded-md border-2 border-primary text-primary font-semibold text-base hover:bg-primary/10 disabled:opacity-40"
               title="Scarica un file DXF (mm, scala reale) importabile in Aspire / VCarve / AutoCAD"
@@ -2482,7 +2482,7 @@ export const NestingPanel = ({ pieces, catalog, customerType, departmentTotal, o
 
             <button
               type="button"
-              onClick={() => openPrintCuttingSheet(groups, { kerfMm: nestSettings.kerfMm, perimeterMm: nestSettings.skipPerimeter ? 0 : nestSettings.perimeterMm })}
+              data-readonly-allow="true" onClick={() => openPrintCuttingSheet(groups, { kerfMm: nestSettings.kerfMm, perimeterMm: nestSettings.skipPerimeter ? 0 : nestSettings.perimeterMm })}
               disabled={groups.length === 0}
               className="inline-flex items-center gap-2 h-10 px-4 rounded-md bg-primary text-primary-foreground font-semibold text-base hover:bg-primary/90 disabled:opacity-40"
               title="Scarica la scheda taglio in Word (.doc) con checkbox spuntabili per ogni pezzo — modificabile e splittabile"
@@ -2492,7 +2492,7 @@ export const NestingPanel = ({ pieces, catalog, customerType, departmentTotal, o
             </button>
             <button
               type="button"
-              onClick={() => openPrintDymoLabels(groups, pieces)}
+              data-readonly-allow="true" onClick={() => openPrintDymoLabels(groups, pieces)}
               disabled={groups.length === 0}
               className="inline-flex items-center gap-2 h-10 px-4 rounded-md border-2 border-primary text-primary font-semibold text-base hover:bg-primary/10 disabled:opacity-40"
               title="Scarica un file .label (DYMO) per ogni pezzo — stock 30336 (25×54 mm)"
@@ -2504,7 +2504,7 @@ export const NestingPanel = ({ pieces, catalog, customerType, departmentTotal, o
             </button>
             <button
               type="button"
-              onClick={() => exportNestingLabelsCsv(groups, pieces)}
+              data-readonly-allow="true" onClick={() => exportNestingLabelsCsv(groups, pieces)}
               disabled={groups.length === 0}
               className="inline-flex items-center gap-2 h-10 px-4 rounded-md border-2 border-primary text-primary font-semibold text-base hover:bg-primary/10 disabled:opacity-40"
               title="Esporta CSV con una riga per etichetta (intestazioni in prima riga)"

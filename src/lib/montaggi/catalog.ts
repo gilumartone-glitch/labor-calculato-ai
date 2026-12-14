@@ -1,3 +1,4 @@
+import { useReadOnly } from "@/components/ReadOnlyBoundary";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -34,6 +35,7 @@ const tableFor = (kind: CatalogKind) =>
 
 /** Hook: catalogo condiviso (attrezzi o materiali). */
 export const useMontaggiCatalog = (kind: CatalogKind) => {
+  const readOnly = useReadOnly();
   const [items, setItems] = useState<CatalogEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -65,6 +67,7 @@ export const useMontaggiCatalog = (kind: CatalogKind) => {
   const create = async (
     input: Pick<CatalogEntry, "nome"> & Partial<Omit<CatalogEntry, "id" | "created_at" | "updated_at" | "created_by">>,
   ) => {
+    if (readOnly) throw new Error("Reparto in sola lettura");
     const { data: u } = await supabase.auth.getUser();
     if (!u.user) throw new Error("Non autenticato");
     const { data, error } = await supabase
@@ -84,6 +87,7 @@ export const useMontaggiCatalog = (kind: CatalogKind) => {
   };
 
   const update = async (id: string, patch: Partial<CatalogEntry>) => {
+    if (readOnly) throw new Error("Reparto in sola lettura");
     const { error } = await supabase
       .from(tableFor(kind) as "montaggi_attrezzi")
       .update(patch)
@@ -92,6 +96,7 @@ export const useMontaggiCatalog = (kind: CatalogKind) => {
   };
 
   const remove = async (id: string) => {
+    if (readOnly) throw new Error("Reparto in sola lettura");
     const { error } = await supabase
       .from(tableFor(kind) as "montaggi_attrezzi")
       .delete()
@@ -104,6 +109,7 @@ export const useMontaggiCatalog = (kind: CatalogKind) => {
 
 /** Hook: attrezzi/materiali assegnati a una commessa. */
 export const useAssignmentItems = (commessaId: string | null | undefined) => {
+  const readOnly = useReadOnly();
   const [items, setItems] = useState<AssignmentItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -137,8 +143,10 @@ export const useAssignmentItems = (commessaId: string | null | undefined) => {
     note?: string | null;
   }) => {
     if (!commessaId) throw new Error("Nessuna commessa");
+    if (readOnly) throw new Error("Reparto in sola lettura");
     const { data: u } = await supabase.auth.getUser();
     if (!u.user) throw new Error("Non autenticato");
+    if (readOnly) throw new Error("Reparto in sola lettura");
     const { error } = await supabase.from("montaggi_assignment_items").insert({
       commessa_id: commessaId,
       kind: input.kind,
@@ -154,6 +162,7 @@ export const useAssignmentItems = (commessaId: string | null | undefined) => {
   };
 
   const update = async (id: string, patch: Partial<AssignmentItem>) => {
+    if (readOnly) throw new Error("Reparto in sola lettura");
     const { error } = await supabase
       .from("montaggi_assignment_items")
       .update(patch)
@@ -163,6 +172,7 @@ export const useAssignmentItems = (commessaId: string | null | undefined) => {
   };
 
   const remove = async (id: string) => {
+    if (readOnly) throw new Error("Reparto in sola lettura");
     const { error } = await supabase
       .from("montaggi_assignment_items")
       .delete()

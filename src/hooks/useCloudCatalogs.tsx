@@ -84,7 +84,11 @@ const mergeCatalogWithLocal = (cloud: Catalog, local: Catalog) => {
 export const useCloudCatalogs = (
   initial: Catalogs,
   postProcess: (c: Catalog, dept: DepartmentKey) => Catalog = (c) => c,
+  canWrite: (dept: DepartmentKey) => boolean = () => true,
 ) => {
+  const canWriteRef = useRef(canWrite);
+  canWriteRef.current = canWrite;
+  const writeAccess = DEPTS.map((dept) => canWrite(dept)).join(",");
   const { user } = useAuth();
   const [catalogs, setCatalogs] = useState<Catalogs>(initial);
   const [loaded, setLoaded] = useState(false);
@@ -129,7 +133,7 @@ export const useCloudCatalogs = (
         }
 
         next[dept] = merged;
-        if (needsSave) {
+        if (needsSave && canWriteRef.current(dept)) {
           try {
             lastSeenHash.current[dept] = hashCatalog(merged);
             await saveCatalogCloud(dept, merged);
@@ -147,10 +151,11 @@ export const useCloudCatalogs = (
     return () => {
       cancelled = true;
     };
-  }, [user?.id]);
+  }, [user?.id, writeAccess]);
 
   /** Forza la migrazione degli elementi mancanti da localStorage al cloud. */
   const migrateFromLocalStorage = async (dept: DepartmentKey): Promise<number> => {
+    if (!canWriteRef.current(dept)) return 0;
     const local = loadCatalog(dept);
     const current = catalogs[dept];
     const mergedResult = mergeCatalogWithLocal(current, local);
@@ -208,6 +213,7 @@ export const useCloudCatalogs = (
 
   /** Aggiorna localmente e salva su cloud (debounce per evitare flood). */
   const setCatalog = (dept: DepartmentKey) => (c: Catalog) => {
+    if (!canWriteRef.current(dept)) return;
     setCatalogs((prev) => ({ ...prev, [dept]: c }));
     lastSeenHash.current[dept] = hashCatalog(c);
     saveCatalogCloud(dept, c).catch((err) => {

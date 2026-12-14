@@ -1,3 +1,4 @@
+import { useReadOnly } from "@/components/ReadOnlyBoundary";
 import { useEffect, useState } from "react";
 import { Plus, Pencil, Trash2, Package, Layers, Wrench, Check, X, Lock, Trash, Calendar } from "lucide-react";
 import type { SubProject, ProductWork } from "./types";
@@ -23,6 +24,9 @@ interface SubProjectBarProps {
 export const SubProjectBar = ({
   subProjects, setSubProjects, activeId, setActiveId, pieceCounts, trailing,
 }: SubProjectBarProps) => {
+  const readOnly = useReadOnly();
+  const changeProducts = setSubProjects;
+  setSubProjects = (next) => { if (!readOnly) changeProducts(next); };
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
   const [isAdding, setIsAdding] = useState(false);
@@ -86,7 +90,7 @@ export const SubProjectBar = ({
 
       <button
         type="button"
-        onClick={() => setActiveId(null)}
+        data-readonly-allow="true" onClick={() => setActiveId(null)}
         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm text-[11px] uppercase tracking-wider font-semibold border-2 transition-colors ${
           activeId === null
             ? "bg-ink text-paper border-ink"
@@ -102,7 +106,7 @@ export const SubProjectBar = ({
         return (
           <button
             type="button"
-            onClick={() => setActiveId("__none__")}
+            data-readonly-allow="true" onClick={() => setActiveId("__none__")}
             title="Lavorazioni non assegnate a un prodotto finito"
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-[11px] uppercase tracking-wider font-semibold border-2 transition-colors ${
               active
@@ -157,7 +161,7 @@ export const SubProjectBar = ({
             >
               <button
                 type="button"
-                onClick={() => setActiveId(s.id)}
+                data-readonly-allow="true" onClick={() => setActiveId(s.id)}
                 className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 text-[11px] uppercase tracking-wider font-semibold"
               >
                 {locked ? <Lock className="w-3 h-3" /> : <Package className="w-3 h-3" />}
@@ -275,6 +279,9 @@ const ProductWorksPill = ({
   active: boolean;
   onChange: (next: ProductWork[]) => void;
 }) => {
+  const readOnly = useReadOnly();
+  const changeWorks = onChange;
+  onChange = (next) => { if (!readOnly) changeWorks(next); };
   const works = getProductWorks(sp);
   const count = works.length;
   const totalHours = works.reduce((s, w) => s + (Number(w.hours) || 0), 0);
@@ -297,6 +304,7 @@ const ProductWorksPill = ({
       <PopoverTrigger asChild>
         <button
           type="button"
+          data-readonly-allow="true"
           title={count > 0 ? `${count} lavorazion${count === 1 ? "e" : "i"} · ${totalHours}h` : "Lavorazioni prodotto (decorazione, assemblaggio, ignifugazione, ...)"}
           className={`p-1 inline-flex items-center gap-1 text-[10px] ${
             count > 0
@@ -319,7 +327,7 @@ const ProductWorksPill = ({
           </div>
           <button
             type="button"
-            onClick={add}
+            disabled={readOnly} onClick={add}
             className="inline-flex items-center gap-1 px-2 py-1 rounded-sm text-[10px] uppercase tracking-wider font-semibold border border-primary text-primary hover:bg-primary/10"
           >
             <Plus className="w-3 h-3" /> Aggiungi
@@ -340,14 +348,14 @@ const ProductWorksPill = ({
           return (
             <div key={w.id} className="rounded-sm border-2 border-ink/10 p-2 space-y-2 bg-paper">
               <div className="grid grid-cols-[1fr_140px_auto] gap-2">
-                <input
+                <input disabled={readOnly}
                   type="text"
                   value={w.name}
                   onChange={(e) => update(w.id, { name: e.target.value })}
                   placeholder="Nome lavorazione (es. Decorazione)"
                   className="h-8 px-2 border-2 border-ink/15 rounded-sm text-sm bg-paper"
                 />
-                <select
+                <select disabled={readOnly}
                   value={w.dept}
                   onChange={(e) => update(w.id, { dept: e.target.value })}
                   className="h-8 px-2 border-2 border-ink/15 rounded-sm text-[11px] bg-paper"
@@ -358,7 +366,7 @@ const ProductWorksPill = ({
                 </select>
                 <button
                   type="button"
-                  onClick={() => remove(w.id)}
+                  disabled={readOnly} onClick={() => remove(w.id)}
                   title="Rimuovi"
                   className="p-1.5 text-muted-foreground hover:text-destructive"
                 >
@@ -369,7 +377,7 @@ const ProductWorksPill = ({
               <div className="grid grid-cols-3 gap-2">
                 <label className="text-[10px] uppercase tracking-wider text-muted-foreground">
                   Ore
-                  <input
+                  <input disabled={readOnly}
                     type="number"
                     min={0}
                     step={0.5}
@@ -380,7 +388,7 @@ const ProductWorksPill = ({
                 </label>
                 <label className="text-[10px] uppercase tracking-wider text-muted-foreground">
                   €/ora
-                  <input
+                  <input disabled={readOnly}
                     type="number"
                     min={0}
                     step={1}
@@ -400,7 +408,7 @@ const ProductWorksPill = ({
               <div className="grid grid-cols-2 gap-2">
                 <label className="text-[10px] uppercase tracking-wider text-muted-foreground">
                   Responsabile (opz.)
-                  <select
+                  <select disabled={readOnly}
                     value={w.responsibleId ?? ""}
                     onChange={(e) => update(w.id, { responsibleId: e.target.value || null })}
                     className="mt-1 w-full h-8 px-2 border-2 border-ink/15 rounded-sm text-[11px] bg-paper"
@@ -413,7 +421,7 @@ const ProductWorksPill = ({
                 </label>
                 <label className="text-[10px] uppercase tracking-wider text-muted-foreground">
                   Assegnatari (opz.)
-                  <select
+                  <select disabled={readOnly}
                     multiple
                     value={w.assigneeIds ?? []}
                     onChange={(e) => {
@@ -437,7 +445,7 @@ const ProductWorksPill = ({
                 ] as const).map(([field, label]) => (
                   <label key={field} className="text-[10px] uppercase tracking-wider text-muted-foreground">
                     <span className="inline-flex items-center gap-1"><Calendar className="w-3 h-3" />{label}</span>
-                    <input
+                    <input disabled={readOnly}
                       type="date"
                       value={(w[field] as string | null | undefined) ?? ""}
                       onChange={(e) => update(w.id, { [field]: e.target.value || null } as Partial<ProductWork>)}
@@ -449,7 +457,7 @@ const ProductWorksPill = ({
 
               <label className="block text-[10px] uppercase tracking-wider text-muted-foreground">
                 Note
-                <textarea
+                <textarea disabled={readOnly}
                   rows={2}
                   value={w.notes ?? ""}
                   onChange={(e) => update(w.id, { notes: e.target.value })}

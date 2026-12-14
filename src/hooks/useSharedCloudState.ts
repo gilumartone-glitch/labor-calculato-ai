@@ -1,3 +1,4 @@
+import { useReadOnly } from "@/components/ReadOnlyBoundary";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -7,6 +8,9 @@ export function useSharedCloudState<T>(
   defaultValue: T,
   options?: { hydrate?: (raw: unknown) => T; debounceMs?: number; localStorageKeys?: string[] },
 ) {
+  const readOnly = useReadOnly();
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
   const { hydrate, debounceMs = 500, localStorageKeys = [] } = options ?? {};
   const { session, loading: authLoading } = useAuth();
   const sessionUserId = session?.user?.id ?? null;
@@ -44,7 +48,7 @@ export function useSharedCloudState<T>(
     // Non sincronizzare nulla finché il valore iniziale non è stato caricato
     // dal cloud, altrimenti rischiamo di sovrascrivere i dati remoti con i
     // valori di default mentre la pagina è ancora in loading.
-    if (lastSerializedRef.current === "") return;
+    if (readOnlyRef.current || lastSerializedRef.current === "") return;
     const activeSession = sessionRef.current;
     if (!activeSession?.access_token) return;
     const serialized = JSON.stringify(stateRef.current);
@@ -108,7 +112,7 @@ export function useSharedCloudState<T>(
   }, [authLoading, sessionUserId, key, hydrateValue, readLocalValue, defaultValue]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || readOnly) return;
     const serialized = JSON.stringify(state);
     if (serialized === lastSerializedRef.current) return;
     for (const lsKey of localStorageKeys) {
@@ -118,6 +122,7 @@ export function useSharedCloudState<T>(
     setStatus("saving");
     const seq = ++seqRef.current;
     saveTimerRef.current = setTimeout(async () => {
+      if (readOnlyRef.current) return;
       const updated_by = sessionRef.current?.user?.id ?? null;
       if (!updated_by) {
         if (seq === seqRef.current) setStatus("error");
@@ -138,7 +143,7 @@ export function useSharedCloudState<T>(
       }
     }, debounceMs);
     return () => { if (saveTimerRef.current) clearTimeout(saveTimerRef.current); };
-  }, [state, ready, key, debounceMs, localStorageKeys]);
+  }, [state, ready, key, debounceMs, localStorageKeys, readOnly]);
 
   useEffect(() => {
     const onUnload = () => flushSync();
@@ -168,7 +173,7 @@ export function useSharedCloudState<T>(
           if (serialized === lastSerializedRef.current) return;
           lastSerializedRef.current = serialized;
           for (const lsKey of localStorageKeys) {
-            try { localStorage.setItem(lsKey, serialized); } catch { /* ignore */ }
+            try { if (!readOnlyRef.current) localStorage.setItem(lsKey, serialized); } catch { /* ignore */ }
           }
           setState(value);
           setStatus("idle");
@@ -178,5 +183,6 @@ export function useSharedCloudState<T>(
     return () => { supabase.removeChannel(channel); };
   }, [ready, key, hydrateValue, localStorageKeys]);
 
-  return { state, setState, ready, status };
+  const setWritableState = useCallback((next: React.SetStateAction<T>) => { if (!readOnlyRef.current) setState(next); }, []);
+  return { state, setState: setWritableState, ready, status };
 }

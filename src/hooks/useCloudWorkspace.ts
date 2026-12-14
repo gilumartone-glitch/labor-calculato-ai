@@ -1,3 +1,4 @@
+import { useReadOnly } from "@/components/ReadOnlyBoundary";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -24,6 +25,9 @@ export function useCloudWorkspace<T>(
     debounceMs?: number;
   },
 ) {
+  const readOnly = useReadOnly();
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
   const { localStorageKeys = [], hydrate, debounceMs = 500 } = options ?? {};
   const [state, setState] = useState<T>(defaultValue);
   const [ready, setReady] = useState(false);
@@ -55,7 +59,7 @@ export function useCloudWorkspace<T>(
 
   const flushSync = useCallback(() => {
     const uid = uidRef.current;
-    if (!uid) return;
+    if (!uid || readOnlyRef.current) return;
     const serialized = JSON.stringify(stateRef.current);
     if (serialized === lastSerializedRef.current) return;
     try {
@@ -128,7 +132,7 @@ export function useCloudWorkspace<T>(
           const serialized = JSON.stringify(migrated);
           lastSerializedRef.current = ""; // forza upsert
           setState(migrated);
-          await supabase
+          if (!readOnlyRef.current) await supabase
             .from("user_workspaces")
             .upsert([{ user_id: uid, key, data: JSON.parse(serialized) as unknown as never }], {
               onConflict: "user_id,key",
@@ -144,7 +148,7 @@ export function useCloudWorkspace<T>(
 
   // Salvataggio debounced
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || readOnly) return;
     const uid = uidRef.current;
     if (!uid) return;
     const serialized = JSON.stringify(state);
@@ -153,6 +157,7 @@ export function useCloudWorkspace<T>(
     setStatus("saving");
     const seq = ++seqRef.current;
     saveTimerRef.current = setTimeout(async () => {
+      if (readOnlyRef.current) return;
       const { error } = await supabase
         .from("user_workspaces")
         .upsert([{ user_id: uid, key, data: JSON.parse(serialized) as unknown as never }], {
@@ -170,7 +175,7 @@ export function useCloudWorkspace<T>(
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
-  }, [state, ready, key, debounceMs]);
+  }, [state, ready, key, debounceMs, readOnly]);
 
   // Realtime: applica modifiche da altri PC
   useEffect(() => {
@@ -192,7 +197,7 @@ export function useCloudWorkspace<T>(
           // (current ≠ lastSerialized) e arriva un update remoto diverso → conflitto.
           const currentLocal = JSON.stringify(stateRef.current);
           const localDirty = currentLocal !== lastSerializedRef.current;
-          if (!localDirty) {
+          if (readOnlyRef.current || !localDirty) {
             lastSerializedRef.current = serialized;
             setState(value);
             return;
@@ -244,5 +249,6 @@ export function useCloudWorkspace<T>(
     };
   }, [flushSync]);
 
-  return { state, setState, ready, status, flush: flushSync };
+  const setWritableState = useCallback((next: React.SetStateAction<T>) => { if (!readOnlyRef.current) setState(next); }, []);
+  return { state, setState: setWritableState, ready, status, flush: flushSync };
 }

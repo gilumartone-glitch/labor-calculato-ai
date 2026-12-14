@@ -1,3 +1,4 @@
+import { useReadOnly } from "@/components/ReadOnlyBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Trash2, Calculator as CalcIcon, Layers, Droplets, ChevronDown, ChevronRight, RotateCw, Printer, Scissors, PackageCheck, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -386,6 +387,7 @@ const segmentsToPoints = (segs: Segment[]): Point[] => {
 
 /* ============== Pagina ============== */
 export default function MagazzinoCalc({ scopeKey }: { scopeKey?: string } = {}) {
+  const readOnly = useReadOnly();
   const { state, setState, ready, status } = useSharedCloudState<MagState>("magazzino_calc", initial, {
     hydrate,
     localStorageKeys: MAGAZZINO_LOCAL_KEYS,
@@ -396,7 +398,7 @@ export default function MagazzinoCalc({ scopeKey }: { scopeKey?: string } = {}) 
     if (v === "ignifugo" || v === "stampa" || v === "tessuti") return v;
     return "danza";
   });
-  const update = (patch: Partial<MagState>) => setState({ ...state, ...patch, version: 5 });
+  const update = (patch: Partial<MagState>) => { if (!readOnly) setState({ ...state, ...patch, version: 5 }); };
 
   return (
     <div className="space-y-6">
@@ -417,7 +419,7 @@ export default function MagazzinoCalc({ scopeKey }: { scopeKey?: string } = {}) 
         ] as const).map(({ key, label, Icon }) => {
           const active = sub === key;
           return (
-            <button key={key} onClick={() => { setSub(key); const url = new URL(window.location.href); url.searchParams.set("sub", key); window.history.replaceState(null, "", url); }} className={`px-4 py-2 text-[12px] uppercase tracking-wider font-bold border-b-2 -mb-[2px] transition-colors inline-flex items-center gap-2 ${active ? "border-dept text-dept" : "border-transparent text-ink/50 hover:text-ink"}`}>
+            <button data-readonly-allow="true" key={key} onClick={() => { setSub(key); const url = new URL(window.location.href); url.searchParams.set("sub", key); window.history.replaceState(null, "", url); }} className={`px-4 py-2 text-[12px] uppercase tracking-wider font-bold border-b-2 -mb-[2px] transition-colors inline-flex items-center gap-2 ${active ? "border-dept text-dept" : "border-transparent text-ink/50 hover:text-ink"}`}>
               <Icon className="w-3.5 h-3.5" /> {label}
             </button>
           );
@@ -744,8 +746,10 @@ function ManualMagazzinoOrderForm({
   const [pickerLineId, setPickerLineId] = useState<string | null>(null);
   const [manualEdit, setManualEdit] = useState<Record<string, boolean>>({});
 
+  const readOnly = useReadOnly();
   // Sync verso il draft a ogni cambio.
   useEffect(() => {
+    if (readOnly) return;
     const valid = lines.filter((l) => l.descrizione.trim() && Number(l.qty) > 0);
     const cart: CartLine[] = valid.map((l) => ({
       id: l.id,
@@ -759,7 +763,7 @@ function ManualMagazzinoOrderForm({
       category: categoryKey,
     }));
     writeDraftSalesCart(categoryKey, cart);
-  }, [lines, categoryKey]);
+  }, [lines, categoryKey, readOnly]);
 
   // Ricarica quando si cambia scheda progetto.
   useEffect(() => {
@@ -2594,6 +2598,7 @@ function SaleProductSection({
   variantLabel: string;
   defaultUnit: SaleUnit;
 }) {
+  const readOnly = useReadOnly();
   const [catalog, setCatalog] = useState<{ materials: any[]; markupPct?: number } | null>(null);
   const [loadingCat, setLoadingCat] = useState(true);
   const [productName, setProductName] = useState("");
@@ -2606,8 +2611,8 @@ function SaleProductSection({
   const [saleUnitOverride, setSaleUnitOverride] = useState<SaleUnit | "">("");
   const [cart, setCart] = useState<CartLine[]>(() => readDraftSalesCart(categoryKey));
   useEffect(() => {
-    writeDraftSalesCart(categoryKey, cart);
-  }, [cart, categoryKey]);
+    if (!readOnly) writeDraftSalesCart(categoryKey, cart);
+  }, [cart, categoryKey, readOnly]);
   // Quando l'utente cambia scheda progetto (DraftTabsBar dispatcha l'evento),
   // ricarichiamo il carrello dalla draft attiva.
   useEffect(() => {

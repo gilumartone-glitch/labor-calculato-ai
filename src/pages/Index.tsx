@@ -28,6 +28,7 @@ import { HubLink } from "@/components/HubLink";
 import { DraftTabsBar } from "@/components/design/DraftTabsBar";
 import { NotificationsBell } from "@/components/produzione/NotificationsBell";
 import { usePermissions } from "@/hooks/usePermissions";
+import { ReadOnlyBoundary } from "@/components/ReadOnlyBoundary";
 
 type TabKey = DepartmentKey | "magazzino" | "stampa3d" | "montaggi" | "riepilogo";
 
@@ -105,7 +106,7 @@ const initialDept = (): DepartmentState => ({
 });
 
 const Index = () => {
-  const { canDepartment, loading: permissionsLoading } = usePermissions();
+  const { canDepartment, can, loading: permissionsLoading } = usePermissions();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = (() => {
     const t = searchParams.get("tab") as TabKey | null;
@@ -271,6 +272,7 @@ const Index = () => {
       falegnameria: emptyCatalog(),
     },
     ensurePresets,
+    (key) => canDepartment("progettazione", key, "write"),
   );
 
   // Persistenza dello stato del preventivo in localStorage STATE_KEY.
@@ -283,6 +285,7 @@ const Index = () => {
       subProjects, activeSubProjectId,
       passepartoutQuote: ppQuote, passepartoutOrder: ppOrder,
     };
+    if (!can("preventivi", "write")) return;
     const serialized = JSON.stringify(snap);
     if (serialized === lastAppliedRef.current) return;
     lastAppliedRef.current = serialized;
@@ -314,12 +317,14 @@ const Index = () => {
   }, []);
 
   const setCatalog = (key: DepartmentKey) => (c: Catalog) => {
+    if (!canDepartment("progettazione", key, "write")) return;
     setCatalogCloud(key)(c);
     // Mantieni anche un backup locale per offline/legacy
     saveCatalog(key, c);
   };
 
   const setDept = (key: DepartmentKey) => (s: DepartmentState) => {
+    if (!canDepartment("progettazione", key, "write")) return;
     // Le righe materiale "ghost" (auto-generate da pezzi di altri reparti) non
     // devono essere persistite nello state del reparto: vengono ricalcolate ad ogni
     // render. Le filtro qui prima di salvare.
@@ -793,7 +798,7 @@ const Index = () => {
         {permissionsLoading ? <p>Caricamento…</p> : activeTab !== "riepilogo" && !canDepartment("progettazione", activeTab) ? (
           <p role="alert" className="text-muted-foreground">Non hai accesso a questo reparto.</p>
         ) : (
-        <fieldset className="min-w-0 border-0 p-0 m-0" disabled={activeTab !== "riepilogo" && !canDepartment("progettazione", activeTab, "write")}>
+        <ReadOnlyBoundary className="min-w-0 border-0 p-0 m-0" readOnly={activeTab !== "riepilogo" && !canDepartment("progettazione", activeTab, "write")}>
         {activeTab !== "riepilogo" && !canDepartment("progettazione", activeTab, "write") && <p className="mb-4 text-muted-foreground">Reparto in sola lettura</p>}
         {/* Barra prodotti finiti (sub-progetti): raggruppa le lavorazioni dei reparti
             per prodotto finito all'interno dello stesso progetto madre. */}
@@ -801,7 +806,7 @@ const Index = () => {
           <div className="mb-4">
             <SubProjectBar
               subProjects={subProjects}
-              setSubProjects={setSubProjects}
+              setSubProjects={(next) => { if (canDepartment("progettazione", activeTab, "write")) setSubProjects(next); }}
               activeId={activeSubProjectId}
               setActiveId={setActiveSubProjectId}
               pieceCounts={(() => {
@@ -932,7 +937,7 @@ const Index = () => {
             )}
           </motion.div>
         </AnimatePresence>
-        </fieldset>
+        </ReadOnlyBoundary>
         )}
       </main>
 

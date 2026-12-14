@@ -1,3 +1,4 @@
+import { useReadOnly } from "@/components/ReadOnlyBoundary";
 import { useState } from "react";
 import { ClipboardCheck, Wrench } from "lucide-react";
 import { toast } from "sonner";
@@ -26,12 +27,14 @@ type ExtraOp = { id: string; name: string; role?: string; userId?: string };
 
 /** Tab "Assegnazione" interno al progetto. Vista calendario 2 settimane + attrezzi/materiali reali + import da progetto. */
 export const AssegnazioneSection = ({ draftId, cantiereLabel, project }: Props) => {
+  const readOnly = useReadOnly();
   const { user } = useAuth();
   const { add: addItem } = useAssignmentItems(draftId);
   const extras = useCloudWorkspace<ExtraOp[]>(`montaggi:planning-extras:${draftId}`, []);
   const [busy, setBusy] = useState(false);
 
   const importFromProject = async () => {
+    if (readOnly) return;
     if (!user) return toast.error("Non autenticato");
     setBusy(true);
     try {

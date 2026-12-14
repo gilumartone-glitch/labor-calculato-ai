@@ -477,6 +477,13 @@
       "when": 1796992394976,
       "tag": "0067_gestionale_link_documenti",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797255708207,
+      "tag": "0068_gestionale_articoli_reparti",
+      "breakpoints": true
     }
   ]
 }

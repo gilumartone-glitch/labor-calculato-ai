@@ -1232,6 +1232,7 @@ export type Database = {
           id: string
           nome: string
           note: string | null
+          reparti: string[]
           um: string
           updated_at: string
         }
@@ -1244,6 +1245,7 @@ export type Database = {
           id?: string
           nome: string
           note?: string | null
+          reparti?: string[]
           um: string
           updated_at?: string
         }
@@ -1255,6 +1257,7 @@ export type Database = {
           id?: string
           nome?: string
           note?: string | null
+          reparti?: string[]
           um?: string
           updated_at?: string
         }

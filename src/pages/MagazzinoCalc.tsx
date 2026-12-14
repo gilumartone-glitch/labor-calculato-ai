@@ -1,6 +1,6 @@
 import { useReadOnly } from "@/components/ReadOnlyBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Trash2, Calculator as CalcIcon, Layers, Grid3x3, Droplets, ChevronDown, ChevronRight, RotateCw, Printer, Scissors, PackageCheck, Loader2 } from "lucide-react";
+import { Plus, Search, Trash2, Calculator as CalcIcon, Layers, Grid3x3, Droplets, ChevronDown, ChevronRight, RotateCw, Printer, Scissors, PackageCheck, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -3037,6 +3037,8 @@ function FloorSection({ extra, setExtra, scopeKey }: {
   const [varianti, setVarianti] = useState<VarianteGest[]>([]);
   const [stato, setStato] = useState<"carico" | "pronto" | "errore">("carico");
   const [assegnaAperto, setAssegnaAperto] = useState(false);
+  const [scegliAperto, setScegliAperto] = useState(false);
+  const [cercaListino, setCercaListino] = useState("");
   const [selectedId, setSelectedId] = useState<string>("");
   const [aree, setAree] = useState<Area[]>([{ id: uid(), nome: "", larghezza: 0, lunghezza: 0 }]);
   const [conNastro, setConNastro] = useState(false);
@@ -3074,6 +3076,14 @@ function FloorSection({ extra, setExtra, scopeKey }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [voci, extra]);
   const selected = selectedId ? prodotti.find((p) => p.art.id === selectedId) : undefined;
+  const prodottiFiltrati = useMemo(() => {
+    const parole = cercaListino.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (parole.length === 0) return prodotti;
+    return prodotti.filter(({ voce, art }) => {
+      const testo = `${art.nome} ${voce.codice} ${voce.codiceVariante} ${voce.colore ?? ""}`.toLowerCase();
+      return parole.every((p) => testo.includes(p));
+    });
+  }, [prodotti, cercaListino]);
 
   const regole: RegoleAccessori = {
     ...(conNastro ? { nastro: { giunzioni: nastroGiunzioni, perimetro: nastroPerimetro, metriPerRotolo: nastroPerRotolo } } : {}),
@@ -3192,8 +3202,10 @@ function FloorSection({ extra, setExtra, scopeKey }: {
             <Button size="sm" disabled={readOnly} onClick={() => setAssegnaAperto(true)}><Plus className="w-3.5 h-3.5 mr-1" /> Assegna articoli al reparto</Button>
             <span className="text-[11px] text-muted-foreground">I prodotti si creano e si prezzano nel Gestionale; qui si dice quali usa questo reparto.</span>
           </div>
+          <Input value={cercaListino} onChange={(e) => setCercaListino(e.target.value)} placeholder="Cerca nel listino del reparto…" className="h-8 text-[12px]" />
+          <p className="text-[11px] text-muted-foreground">{prodottiFiltrati.length} di {prodotti.length} articoli</p>
           <div className="space-y-2">
-            {prodotti.map(({ voce, art }) => {
+            {prodottiFiltrati.slice(0, 200).map(({ voce, art }) => {
               const manca = cosaManca(art);
               return (
                 <div key={voce.id} className="border rounded-md p-3 space-y-2">
@@ -3236,14 +3248,27 @@ function FloorSection({ extra, setExtra, scopeKey }: {
           {prodotti.length > 0 && (
             <div>
               <Label className="text-[11px] uppercase tracking-wider font-mono">Articolo</Label>
-              <div className="grid md:grid-cols-2 gap-2 mt-1">
-                {prodotti.map(({ voce, art }) => (
-                  <button key={voce.id} onClick={() => setSelectedId(art.id)} className={`text-left border rounded-md p-2 ${selectedId === art.id ? "border-ink bg-muted/60" : "hover:bg-muted/30"}`}>
-                    <div className="text-[12px] font-medium">{art.nome}</div>
-                    <div className="text-[11px] text-muted-foreground">{descrivi(art)}{art.spessoreMm ? ` · ${fmt(art.spessoreMm)} mm` : ""}</div>
-                  </button>
-                ))}
+              <div className="mt-1">
+                <Button variant="outline" className="w-full justify-between font-normal h-auto py-2" onClick={() => setScegliAperto(true)}>
+                  {selected ? (
+                    <span className="text-left min-w-0">
+                      <span className="block text-[12px] font-medium truncate">{selected.art.nome}</span>
+                      <span className="block text-[11px] text-muted-foreground">{descrivi(selected.art)}</span>
+                    </span>
+                  ) : (
+                    <span className="text-[12px] text-muted-foreground">Scegli l'articolo… ({prodotti.length} a listino)</span>
+                  )}
+                  <Search className="w-4 h-4 opacity-50 shrink-0" />
+                </Button>
               </div>
+              {scegliAperto && (
+                <ScegliArticoloPavimento
+                  prodotti={prodotti}
+                  sceltoId={selectedId}
+                  onClose={() => setScegliAperto(false)}
+                  onScegli={(id) => { setSelectedId(id); setScegliAperto(false); }}
+                />
+              )}
             </div>
           )}
 
@@ -3561,6 +3586,49 @@ function PortaListiniDialog({ state, onClose }: { state: MagState; onClose: () =
             </Button>
           )}
         </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Sceglie l'articolo da calcolare: con tanti colori a listino serve la ricerca, non una griglia. */
+function ScegliArticoloPavimento({ prodotti, sceltoId, onScegli, onClose }: {
+  prodotti: { voce: VoceListino; art: ArticoloPavimento }[];
+  sceltoId: string;
+  onScegli: (id: string) => void;
+  onClose: () => void;
+}) {
+  const [cerca, setCerca] = useState("");
+  const q = cerca.trim().toLowerCase();
+  const parole = q ? q.split(/\s+/) : [];
+  const righe = prodotti.filter(({ voce, art }) => {
+    const testo = `${art.nome} ${voce.codice} ${voce.codiceVariante} ${voce.colore ?? ""}`.toLowerCase();
+    return parole.every((p) => testo.includes(p));
+  });
+  return (
+    <Dialog open onOpenChange={(a) => { if (!a) onClose(); }}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader><DialogTitle>Scegli l'articolo</DialogTitle></DialogHeader>
+        <Input autoFocus value={cerca} onChange={(e) => setCerca(e.target.value)} placeholder="Cerca per nome, colore o codice…" className="h-9 text-[13px]" />
+        <p className="text-[11px] text-muted-foreground">{righe.length} di {prodotti.length}</p>
+        <div className="max-h-[55vh] overflow-auto space-y-1">
+          {righe.length === 0 && <p className="text-[12px] text-muted-foreground p-2">Nessun articolo con questo nome.</p>}
+          {righe.slice(0, 300).map(({ voce, art }) => (
+            <button
+              key={voce.id}
+              onClick={() => onScegli(art.id)}
+              className={`w-full text-left border rounded-md px-2 py-1.5 ${sceltoId === art.id ? "border-ink bg-muted/60" : "hover:bg-muted/40"}`}
+            >
+              <div className="text-[12px] font-medium truncate">{art.nome}</div>
+              <div className="text-[11px] text-muted-foreground">
+                {art.tipo === "rotolo" ? `rotolo h ${fmt(art.larghezza)} m · ${euroStr(art.prezzoMq)}/m²` : `pannello ${fmt(art.larghezza)} × ${fmt(art.lunghezza)} m · ${euroStr(art.prezzoPannello)}/pz`}
+                {art.spessoreMm ? ` · ${fmt(art.spessoreMm)} mm` : ""}
+              </div>
+            </button>
+          ))}
+          {righe.length > 300 && <p className="text-[11px] text-muted-foreground p-2">Mostro i primi 300: restringi la ricerca.</p>}
+        </div>
+        <DialogFooter><Button variant="outline" onClick={onClose}>Chiudi</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -229,9 +229,9 @@ export function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo?: str
   const offerta = d.tipo === "preventivo" || d.tipo === "ordine";
   const testa = [
     ...(codici ? ["Codice"] : []), "Descrizione", "UM", "Q.tà",
-    // nelle offerte si dice sempre che gli importi sono senza IVA; l'aliquota riga per riga
-    // serve in fattura, dove può cambiare da riga a riga: nelle offerte sta solo nei totali
-    ...(soloQuantita ? [] : ["Prezzo", ...(sconti ? ["Sc. %"] : []), offerta ? "Importo\n+ IVA" : "Importo", ...(offerta ? [] : ["IVA"])]),
+    // l'aliquota riga per riga serve in fattura, dove può cambiare da riga a riga;
+    // nelle offerte sta solo nei totali, che dicono già imponibile, IVA e totale
+    ...(soloQuantita ? [] : ["Prezzo\nunitario", ...(sconti ? ["Sc. %"] : []), "Importo\ntotale", ...(offerta ? [] : ["IVA"])]),
   ];
   const corpo = d.righe.map((r) => {
     const nota = r.tipo_riga === "nota";

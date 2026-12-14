@@ -13,7 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
 import {
-  elencoArticoli, elencoVarianti, creaArticolo, creaVariante, archiviaArticolo, archiviaVariante, impostaRepartiArticolo,
+  elencoArticoli, elencoVarianti, creaArticolo, creaVariante, archiviaArticolo, archiviaVariante, impostaRepartiArticolo, aggiornaVariantiInBlocco,
   giacenzeVarianti, giacenzeBagni, elencoPezze, caricaPezza, tagliaPezza, elencoMovimenti, stornaMovimento,
 } from "@/lib/gestionale/api";
 import { elencoAnagrafiche, elencoAliquote, type Anagrafica, type AliquotaIva } from "@/lib/gestionale/documenti";
@@ -44,6 +44,7 @@ import { giorniDallUltimaCopia } from "@/lib/gestionale/copia-sicurezza";
 import { elencoCondizioni, type CondizionePagamento } from "@/lib/gestionale/scadenzario";
 import AnagraficheTab from "@/components/gestionale/AnagraficheTab";
 import type { ModoInvio } from "@/components/gestionale/DocumentiTab";
+import { varantiDaCambiare, type CampiInBlocco } from "@/lib/gestionale/listino-reparti";
 import {
   CATEGORIA_LABEL, REPARTI, REPARTO_LABEL, descriviVariante, numeroOppureNull,
   type Articolo, type Variante, type Categoria, type UnitaMisura, type Reparto, type GiacenzaBagno,
@@ -118,6 +119,76 @@ const RepartiDialog = ({ articolo, onClose, onSaved }: { articolo: Articolo | nu
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Annulla</Button>
           <Button disabled={saving} onClick={salva}>{saving ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : null}Salva</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+/** Mette gli stessi valori su tutte le varianti di un articolo: utile quando i colori sono tanti
+ *  e cambiano solo nel nome. Mostra sempre quante varianti cambierebbero prima di scrivere. */
+const VariantiInBloccoDialog = ({ articolo, varianti, onClose, onSaved }: {
+  articolo: Articolo | null; varianti: Variante[]; onClose: () => void; onSaved: () => void;
+}) => {
+  const [altezza, setAltezza] = useState("");
+  const [spessore, setSpessore] = useState("");
+  const [prezzo, setPrezzo] = useState("");
+  const [costo, setCosto] = useState("");
+  const [soloVuoti, setSoloVuoti] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => { setAltezza(""); setSpessore(""); setPrezzo(""); setCosto(""); setSoloVuoti(true); }, [articolo]);
+
+  const numero = (t: string) => { const n = Number(t.replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : null; };
+  const campi: CampiInBlocco = { altezza_cm: numero(altezza), spessore_mm: numero(spessore), prezzo_um: numero(prezzo), costo_um: numero(costo) };
+  const daCambiare = articolo ? varantiDaCambiare(varianti, articolo.id, campi, soloVuoti) : [];
+  const sue = articolo ? varianti.filter((v) => v.articolo_id === articolo.id && !v.archiviato_il).length : 0;
+
+  if (!articolo) return null;
+
+  const salva = async () => {
+    setSaving(true);
+    try {
+      // le varianti con lo stesso identico cambiamento si scrivono insieme
+      const gruppi = new Map<string, string[]>();
+      for (const v of daCambiare) {
+        const chiave = JSON.stringify(v.patch);
+        gruppi.set(chiave, [...(gruppi.get(chiave) ?? []), v.id]);
+      }
+      for (const [chiave, ids] of gruppi) await aggiornaVariantiInBlocco(ids, JSON.parse(chiave));
+      toast({ title: "Varianti aggiornate", description: `${daCambiare.length} varianti di ${articolo.nome}.` });
+      onSaved();
+      onClose();
+    } catch (e) { errore(e); } finally { setSaving(false); }
+  };
+
+  return (
+    <Dialog open onOpenChange={(a) => { if (!a) onClose(); }}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Tutte le varianti di «{articolo.nome}»</DialogTitle></DialogHeader>
+        <p className="text-sm text-muted-foreground">
+          {sue} varianti. Riempi solo i campi che vuoi mettere su tutte: gli altri restano come sono.
+        </p>
+        <div className="grid grid-cols-2 gap-3">
+          <div><Label>Altezza pezza (cm)</Label><Input inputMode="decimal" value={altezza} onChange={(e) => setAltezza(e.target.value)} placeholder="200" /></div>
+          <div><Label>Spessore (mm)</Label><Input inputMode="decimal" value={spessore} onChange={(e) => setSpessore(e.target.value)} placeholder="2" /></div>
+          <div><Label>Prezzo di vendita ({articolo.um === "m2" ? "al m²" : articolo.um === "m" ? "al metro" : "al pezzo"})</Label><Input inputMode="decimal" value={prezzo} onChange={(e) => setPrezzo(e.target.value)} /></div>
+          <div><Label>Costo d'acquisto</Label><Input inputMode="decimal" value={costo} onChange={(e) => setCosto(e.target.value)} /></div>
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={soloVuoti} onChange={(e) => setSoloVuoti(e.target.checked)} />
+          Riempi solo dove manca il valore (non sovrascrive quelli già messi)
+        </label>
+        <p className="text-sm">
+          {daCambiare.length === 0
+            ? "Così non cambierebbe niente."
+            : `Cambierebbero ${daCambiare.length} varianti su ${sue}.`}
+        </p>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Annulla</Button>
+          <Button disabled={saving || daCambiare.length === 0} onClick={salva}>
+            {saving ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : null}Applica a {daCambiare.length} varianti
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -467,6 +538,7 @@ const Gestionale = () => {
   const [archiviaScelti, setArchiviaScelti] = useState<"no" | "chiedi" | string>("no");
   const [varianteDi, setVarianteDi] = useState<Articolo | null>(null);
   const [repartiDi, setRepartiDi] = useState<Articolo | null>(null);
+  const [inBloccoDi, setInBloccoDi] = useState<Articolo | null>(null);
 
   const [varianteSel, setVarianteSel] = useState<string>("");
   const [bagni, setBagni] = useState<GiacenzaBagno[]>([]);
@@ -777,6 +849,7 @@ const Gestionale = () => {
                       {puoScrivere && (
                         <div className="flex items-center gap-1">
                           <Button size="sm" variant="outline" onClick={() => setRepartiDi(a)} title="Scegli in quali reparti di Vendite si può usare">Reparti</Button>
+                          <Button size="sm" variant="outline" onClick={() => setInBloccoDi(a)} title="Metti altezza, spessore o prezzo su tutte le varianti insieme">Tutte le varianti</Button>
                           <Button size="sm" variant="outline" onClick={() => setVarianteDi(a)}><Plus className="w-4 h-4 mr-1" /> Variante</Button>
                           <Button size="sm" variant="ghost" title="Archivia articolo" onClick={() => archivia("articolo", a.id, a.nome)}><Archive className="w-4 h-4" /></Button>
                         </div>
@@ -1006,6 +1079,7 @@ const Gestionale = () => {
 
       <ArticoloDialog open={articoloDialog} onOpenChange={setArticoloDialog} onSaved={caricaAnagrafiche} />
       <RepartiDialog articolo={repartiDi} onClose={() => setRepartiDi(null)} onSaved={caricaAnagrafiche} />
+      <VariantiInBloccoDialog articolo={inBloccoDi} varianti={varianti} onClose={() => setInBloccoDi(null)} onSaved={caricaAnagrafiche} />
       <VarianteDialog articolo={varianteDi} onClose={() => setVarianteDi(null)} onSaved={caricaAnagrafiche} />
       <CaricoDialog variante={varianteCorrente} open={caricoDialog} onOpenChange={setCaricoDialog} onSaved={dopoMovimento} />
       <TaglioDialog pezza={taglioDi} onClose={() => setTaglioDi(null)} onSaved={dopoMovimento} />

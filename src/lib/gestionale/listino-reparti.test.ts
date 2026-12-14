@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cercaVoci, conReparto, contaPerReparto, voceDi, vociDelReparto } from "./listino-reparti";
+import { cercaVoci, conReparto, contaPerReparto, varantiDaCambiare, voceDi, vociDelReparto } from "./listino-reparti";
 import type { Articolo, Variante } from "./types";
 
 const art = (p: Partial<Articolo> = {}): Articolo => ({
@@ -110,5 +110,42 @@ describe("conReparto", () => {
     expect(conReparto(["pavimenti"], "danza", true)).toEqual(["danza", "pavimenti"]);
     expect(conReparto(["danza", "pavimenti"], "danza", false)).toEqual(["pavimenti"]);
     expect(conReparto(["pavimenti"], "pavimenti", true)).toEqual(["pavimenti"]);
+  });
+});
+
+describe("varantiDaCambiare", () => {
+  const varianti = [
+    vr({ id: "v1", articolo_id: "a1", codice: "NERO", altezza_cm: null, prezzo_um: null }),
+    vr({ id: "v2", articolo_id: "a1", codice: "BIANCO", altezza_cm: 200, prezzo_um: 14 }),
+    vr({ id: "v3", articolo_id: "a1", codice: "VECCHIA", altezza_cm: null, archiviato_il: "2026-01-01" }),
+    vr({ id: "v4", articolo_id: "altro", codice: "FUORI", altezza_cm: null }),
+  ];
+
+  it("riempie solo i campi vuoti quando glielo si chiede", () => {
+    const c = varantiDaCambiare(varianti, "a1", { altezza_cm: 200, prezzo_um: 12 }, true);
+    expect(c.map((x) => x.id)).toEqual(["v1"]);
+    expect(c[0].patch).toEqual({ altezza_cm: 200, prezzo_um: 12 });
+  });
+
+  it("sostituisce quello che c'è quando non ci si limita ai vuoti", () => {
+    const c = varantiDaCambiare(varianti, "a1", { prezzo_um: 12 }, false);
+    expect(c.map((x) => x.id).sort()).toEqual(["v1", "v2"]);
+    expect(c.find((x) => x.id === "v2")!.patch).toEqual({ prezzo_um: 12 });
+  });
+
+  it("lascia fuori le varianti archiviate e quelle di un altro articolo", () => {
+    const c = varantiDaCambiare(varianti, "a1", { altezza_cm: 200 }, false);
+    expect(c.map((x) => x.id)).not.toContain("v3");
+    expect(c.map((x) => x.id)).not.toContain("v4");
+  });
+
+  it("non riscrive una variante che è già come la vuoi", () => {
+    const c = varantiDaCambiare(varianti, "a1", { altezza_cm: 200 }, false);
+    expect(c.map((x) => x.id)).toEqual(["v1"]);
+  });
+
+  it("senza valori da mettere non cambia niente", () => {
+    expect(varantiDaCambiare(varianti, "a1", {}, false)).toEqual([]);
+    expect(varantiDaCambiare(varianti, "a1", { altezza_cm: 0, prezzo_um: null }, false)).toEqual([]);
   });
 });

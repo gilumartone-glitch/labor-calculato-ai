@@ -85,3 +85,44 @@ export function conReparto(reparti: Reparto[], reparto: Reparto, acceso: boolean
   if (acceso) insieme.add(reparto); else insieme.delete(reparto);
   return REPARTI.filter((r) => insieme.has(r));
 }
+
+/* ====== Riempire in blocco le varianti di un articolo ====== */
+
+/** I campi che si possono mettere su tutte le varianti insieme. Quelli lasciati fuori non si toccano. */
+export type CampiInBlocco = {
+  altezza_cm?: number | null;
+  spessore_mm?: number | null;
+  prezzo_um?: number | null;
+  costo_um?: number | null;
+};
+
+/**
+ * Quali varianti cambierebbero davvero, e come.
+ *
+ * Con `soloVuoti` si riempiono solo i campi che oggi non hanno un valore: così non si sovrascrive
+ * un prezzo giusto con uno uguale per tutti. Senza, si sostituisce quello che c'è.
+ * Le varianti che resterebbero identiche non compaiono: non ha senso riscriverle.
+ */
+export function varantiDaCambiare(
+  varianti: Variante[],
+  articoloId: string,
+  campi: CampiInBlocco,
+  soloVuoti: boolean,
+): { id: string; codice: string; patch: CampiInBlocco }[] {
+  const chiavi = (Object.keys(campi) as (keyof CampiInBlocco)[]).filter((k) => campi[k] != null && Number(campi[k]) > 0);
+  if (chiavi.length === 0) return [];
+  const esito: { id: string; codice: string; patch: CampiInBlocco }[] = [];
+  for (const v of varianti) {
+    if (v.articolo_id !== articoloId || v.archiviato_il) continue;
+    const patch: CampiInBlocco = {};
+    for (const k of chiavi) {
+      const attuale = v[k];
+      const vuoto = attuale == null || Number(attuale) === 0;
+      if (soloVuoti && !vuoto) continue;
+      if (Number(attuale) === Number(campi[k])) continue;
+      patch[k] = campi[k];
+    }
+    if (Object.keys(patch).length > 0) esito.push({ id: v.id, codice: v.codice, patch });
+  }
+  return esito;
+}

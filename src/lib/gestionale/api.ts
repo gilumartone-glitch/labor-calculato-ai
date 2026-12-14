@@ -58,6 +58,15 @@ export async function creaArticolo(dati: NuovoArticolo): Promise<Articolo> {
   return normalizzaArticolo(esito<Articolo>(await db.from("gest_articoli").insert({ ...dati, reparti }).select("*").single()));
 }
 
+/** Mette gli stessi valori su più varianti in un colpo solo. Scrive solo i campi passati. */
+export async function aggiornaVariantiInBlocco(ids: string[], patch: Record<string, number | null>): Promise<void> {
+  if (ids.length === 0 || Object.keys(patch).length === 0) return;
+  // a blocchi, per non mandare una richiesta sterminata quando le varianti sono tante
+  for (let i = 0; i < ids.length; i += 100) {
+    esito(await db.from("gest_varianti").update(patch).in("id", ids.slice(i, i + 100)));
+  }
+}
+
 export async function creaVariante(dati: NuovaVariante): Promise<Variante> {
   return normalizzaVariante(esito<Variante>(await db.from("gest_varianti").insert(dati).select("*").single()));
 }

@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { toast } from "@/hooks/use-toast";
 import { collegamentoPosta, indirizzi } from "@/lib/gestionale/email-documento";
 import { cambiaFirma, firmaPredefinita, leggiFirmeEmail, type FirmeEmail } from "@/lib/gestionale/firma-email";
+import { leggiLoghiEmail, type LoghiEmail } from "@/lib/gestionale/logo-email";
 import {
   casellaProposta, casellePerContesto, CONTESTI_EMAIL, inviaEmail, leggiCaselle, ricordaCasella, storicoEmail,
   type Caselle, type ContestoEmail, type EmailInviata,
@@ -41,6 +42,7 @@ export const InviaEmailDialog = ({ email, onClose, creaPdf }: {
   const [storico, setStorico] = useState<EmailInviata[]>([]);
   const [occupato, setOccupato] = useState(false);
   const [firme, setFirme] = useState<FirmeEmail>({});
+  const [loghi, setLoghi] = useState<LoghiEmail>({});
   const ultimaFirma = useRef("");
   const [erroreFirme, setErroreFirme] = useState("");
   const [tentativo, setTentativo] = useState(0);
@@ -49,11 +51,12 @@ export const InviaEmailDialog = ({ email, onClose, creaPdf }: {
     if (!email) return;
     setA(email.a); setCc(""); setOggetto(email.oggetto); setTesto(email.testo); setCaselle(null); setDa(""); setStorico([]);
     ultimaFirma.current = firmaPredefinita(email.testo);
-    setFirme({}); setErroreFirme("");
+    setFirme({}); setLoghi({}); setErroreFirme("");
     let vivo = true;
-    void Promise.all([leggiCaselle(), leggiFirmeEmail()]).then(([c, firmeLette]) => {
+    void Promise.all([leggiCaselle(), leggiFirmeEmail(), leggiLoghiEmail()]).then(([c, firmeLette, loghiLetti]) => {
       if (!vivo) return;
       setFirme(firmeLette);
+      setLoghi(loghiLetti);
       setCaselle(c);
       setDa(casellaProposta(email.contesto, casellePerContesto(email.contesto, c).map((x) => x.indirizzo)));
     }).catch((e: unknown) => { if (vivo) setErroreFirme(e instanceof Error ? e.message : String(e)); });
@@ -112,7 +115,7 @@ export const InviaEmailDialog = ({ email, onClose, creaPdf }: {
     try {
       scarica(await creaPdf());
       window.location.href = collegamentoPosta({ ...chi, oggetto, testo });
-      toast({ title: "PDF scaricato, posta aperta", description: `Scegli la casella da cui spedire e allega ${email.nomeFile}.` });
+      toast({ title: "PDF scaricato, posta aperta", description: `Scegli la casella da cui spedire e allega ${email.nomeFile}.${loghi[da] ? " Aggiungi il logo nella firma del programma di posta: non viene trasferito dal collegamento." : ""}` });
       onClose();
     } catch (e) { errore(e); } finally { setOccupato(false); }
   };
@@ -148,6 +151,7 @@ export const InviaEmailDialog = ({ email, onClose, creaPdf }: {
           <div><Label>Cc</Label><Input value={cc} onChange={(e) => setCc(e.target.value)} placeholder="facoltativo" /></div>
           <div><Label>Oggetto</Label><Input value={oggetto} onChange={(e) => setOggetto(e.target.value)} /></div>
           <div><Label>Messaggio</Label><Textarea rows={11} value={testo} onChange={(e) => setTesto(e.target.value)} /></div>
+          {loghi[da] && <img src={loghi[da]} alt="Logo azienda nella firma" className="max-w-full w-auto h-auto max-h-28 object-contain object-left" />}
           <p className="text-xs text-muted-foreground">
             Allegato: <span className="font-mono">{email.nomeFile}</span>.
             {diretto && " Una copia del messaggio arriva anche alla casella che spedisce."}

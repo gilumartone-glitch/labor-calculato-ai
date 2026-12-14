@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ invia: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn() }));
+vi.mock("@/lib/gestionale/logo-email", () => ({ leggiLoghiEmail: async () => ({}) }));
 vi.mock("@/lib/gestionale/firma-email", async (original) => ({
   ...await original<typeof import("@/lib/gestionale/firma-email")>(),
   leggiFirmeEmail: async () => ({ "commerciale@example.it": "Cordiali saluti\nMario Rossi\nTecnofra" }),

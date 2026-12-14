@@ -10,12 +10,9 @@
 // GESTIONALE_SMTP_PORT e GESTIONALE_SMTP_CASELLE ({"indirizzo":"password"}).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import nodemailer from "npm:nodemailer@6.9.16";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { emailHtmlConLogo, interpretaLogo, LOGO_CID } from "../_shared/email-logo.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
 const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
 const CONTESTI = ["preventivo", "ordine", "ddt", "fattura", "nota_credito", "estratto_conto"];
@@ -209,13 +206,23 @@ Deno.serve(async (req) => {
       });
 
     try {
+      // Only the administrator's saved logo for this sender can be embedded.
+      const { data: logoSalvato, error: erroreLogo } = await admin.from("gest_impostazioni").select("valore").eq("chiave", `email_logo:${da}`).maybeSingle();
+      if (erroreLogo) throw new Error("Non è stato possibile leggere il logo della firma. Riprova.");
+      const logo = interpretaLogo(logoSalvato?.valore);
+      if (logoSalvato?.valore && !logo) throw new Error("Il logo della firma non è valido: caricalo di nuovo in Impostazioni > Mail.");
+      const attachments = [
+        ...(pdf && nomeAllegato ? [{ filename: nomeAllegato, content: pdf, contentType: "application/pdf" }] : []),
+        ...(logo ? [{ ...logo, content: logo.base64, encoding: "base64", cid: LOGO_CID, contentDisposition: "inline" }] : []),
+      ];
       const esito = await trasporto(smtp, casella).sendMail({
         from: { name: nomeMittente, address: da },
         to: a, cc: cc.length ? cc : undefined,
         // una copia torna alla casella che spedisce: con l'SMTP il messaggio non finisce da solo nella posta inviata
         bcc: corpo.copia_al_mittente === false ? undefined : da,
         subject: oggetto, text: testo,
-        attachments: pdf ? [{ filename: nomeAllegato!, content: pdf, contentType: "application/pdf" }] : undefined,
+        html: logo ? emailHtmlConLogo(testo) : undefined,
+        attachments: attachments.length ? attachments : undefined,
       });
       const { error: erroreRegistro } = await registra("inviata", { message_id: esito.messageId });
       if (erroreRegistro) console.error("email inviata ma non registrata", erroreRegistro.message);

@@ -11,6 +11,8 @@ import { toast } from "@/hooks/use-toast";
 import { usePermissions } from "@/hooks/usePermissions";
 import { CONTESTI_EMAIL, type ContestoEmail } from "@/lib/gestionale/invio-email";
 import { leggiFirmeEmail, salvaFirmaEmail, type FirmeEmail } from "@/lib/gestionale/firma-email";
+import { leggiLoghiEmail, type LoghiEmail } from "@/lib/gestionale/logo-email";
+import { LogoFirmaEmail } from "./LogoFirmaEmail";
 import {
   aggiornaCasella, creaCasella, documentiProposti, impostaPassword, leggiImpostazioniEmail, mancanzeCasella, normalizzaIndirizzo,
   provaCasella, salvaServerPosta, type CasellaEmail, type ImpostazioniEmail as Impostazioni,
@@ -33,7 +35,7 @@ const SceltaDocumenti = ({ valore, onChange, disabled, prefisso }: { valore: Con
 );
 
 /** Una casella già salvata: documenti abilitati, password, prova, attiva sì/no. */
-const SchedaCasella = ({ casella, firmaSalvata, firmeDisponibili, imp, puoModificare, ricarica }: { casella: CasellaEmail; firmaSalvata: string; firmeDisponibili: boolean; imp: Impostazioni; puoModificare: boolean; ricarica: () => Promise<void> }) => {
+const SchedaCasella = ({ casella, firmaSalvata, logo, firmeDisponibili, imp, puoModificare, ricarica }: { casella: CasellaEmail; firmaSalvata: string; logo: string; firmeDisponibili: boolean; imp: Impostazioni; puoModificare: boolean; ricarica: () => Promise<void> }) => {
   const [firma, setFirma] = useState(firmaSalvata);
   useEffect(() => { setFirma(firmaSalvata); }, [firmaSalvata]);
   const [nome, setNome] = useState(casella.nome);
@@ -76,6 +78,7 @@ const SchedaCasella = ({ casella, firmaSalvata, firmeDisponibili, imp, puoModifi
           {occupato === "firma" && <Loader2 className="w-4 h-4 mr-1 animate-spin" />} Salva firma
         </Button>}
       </div>
+      <LogoFirmaEmail indirizzo={casella.indirizzo} logo={logo} disabled={!puoModificare || !firmeDisponibili || occupato !== ""} onSaved={ricarica} />
       {puoModificare && (
         <div className="flex flex-wrap items-end gap-2">
           <Button size="sm" data-f10 disabled={!cambiata || occupato !== ""} onClick={() => esegui("salva", () => aggiornaCasella(casella.id, { nome: nome.trim(), documenti }), "Casella salvata")}>
@@ -111,12 +114,13 @@ export const ImpostazioniEmail = () => {
   const [documentiNuova, setDocumentiNuova] = useState<ContestoEmail[] | null>(null);
   const [occupato, setOccupato] = useState(false);
   const [firme, setFirme] = useState<FirmeEmail | null>(null);
+  const [loghi, setLoghi] = useState<LoghiEmail>({});
   const [erroreFirme, setErroreFirme] = useState("");
 
   const ricarica = useCallback(async () => {
     const letto = await leggiImpostazioniEmail();
     setImp(letto); setHost(letto.smtp.host); setPorta(String(letto.smtp.porta));
-    try { setFirme(await leggiFirmeEmail()); setErroreFirme(""); }
+    try { const [firmeLette, loghiLetti] = await Promise.all([leggiFirmeEmail(), leggiLoghiEmail()]); setFirme(firmeLette); setLoghi(loghiLetti); setErroreFirme(""); }
     catch (e) { setFirme(null); setErroreFirme(e instanceof Error ? e.message : String(e)); }
   }, []);
   useEffect(() => { void ricarica().catch(errore); }, [ricarica]);
@@ -171,7 +175,7 @@ export const ImpostazioniEmail = () => {
         </p>
         {imp.caselle.length === 0 && <p className="text-sm border-2 border-ink/20 bg-paper rounded-sm px-3 py-4 text-center text-muted-foreground">Nessuna casella: aggiungi la prima qui sotto.</p>}
         {erroreFirme && <div role="alert" className="text-sm text-destructive">{erroreFirme} <Button size="sm" variant="outline" onClick={() => void ricarica().catch(errore)}>Riprova</Button></div>}
-        {imp.caselle.map((c) => <SchedaCasella key={c.id} casella={c} firmaSalvata={firme?.[c.indirizzo] ?? ""} firmeDisponibili={firme !== null} imp={imp} puoModificare={isAdmin} ricarica={ricarica} />)}
+        {imp.caselle.map((c) => <SchedaCasella key={c.id} casella={c} firmaSalvata={firme?.[c.indirizzo] ?? ""} logo={loghi[c.indirizzo] ?? ""} firmeDisponibili={firme !== null} imp={imp} puoModificare={isAdmin} ricarica={ricarica} />)}
       </section>
 
       {isAdmin && (

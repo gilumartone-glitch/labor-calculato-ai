@@ -19,6 +19,6 @@ it("manda esattamente il messaggio mostrato, con la firma della casella in calce
     email={{ a: "cliente@example.it", oggetto: "Preventivo", nomeFile: "preventivo.pdf", contesto: "preventivo", testo: "Buongiorno,\nin allegato il preventivo.\n\nCordiali saluti\nAzienda" }} />);
   const atteso = "Buongiorno,\nin allegato il preventivo.\n\nCordiali saluti\nMario Rossi\nTecnofra";
   await waitFor(() => expect(document.querySelector("textarea")?.value).toBe(atteso));
-  fireEvent.click(screen.getByRole("button", { name: "Invia", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: /^Invia$/ }));
   await waitFor(() => expect(mocks.invia).toHaveBeenCalledWith(expect.objectContaining({ da: "commerciale@example.it", a: ["cliente@example.it"], testo: atteso })));
 });

@@ -3,13 +3,14 @@
 ALTER TABLE public.gest_articoli
   ADD COLUMN IF NOT EXISTS reparti text[] NOT NULL DEFAULT '{}'::text[];
 
--- Solo i reparti che esistono davvero, senza doppioni.
+-- Solo i reparti che esistono davvero. I doppioni li toglie il codice prima di scrivere
+-- (REPARTI.filter in api.ts): un vincolo non può contare i valori distinti senza una sottoquery,
+-- e le sottoquery nei CHECK Postgres non le accetta.
 ALTER TABLE public.gest_articoli
   DROP CONSTRAINT IF EXISTS gest_articoli_reparti_validi;
 ALTER TABLE public.gest_articoli
   ADD CONSTRAINT gest_articoli_reparti_validi CHECK (
     reparti <@ ARRAY['danza', 'pavimenti', 'ignifugo', 'stampa', 'tessuti', 'nastri']::text[]
-    AND array_length(reparti, 1) IS NOT DISTINCT FROM array_length(ARRAY(SELECT DISTINCT unnest(reparti)), 1)
   );
 
 -- I reparti chiedono «dammi i tuoi articoli»: con l'indice la domanda resta veloce.

@@ -66,7 +66,7 @@ export const InviaEmailDialog = ({ email, onClose, creaPdf }: {
 
   useEffect(() => {
     if (!email || !caselle) return;
-    const firma = firme[da] || firmaPredefinita(email.testo);
+    const firma = firme[da] || Object.values(firme).find((f) => f.trim()) || firmaPredefinita(email.testo);
     const precedente = ultimaFirma.current;
     setTesto((t) => cambiaFirma(t, precedente, firma));
     ultimaFirma.current = firma;
@@ -151,7 +151,21 @@ export const InviaEmailDialog = ({ email, onClose, creaPdf }: {
           <div><Label>Cc</Label><Input value={cc} onChange={(e) => setCc(e.target.value)} placeholder="facoltativo" /></div>
           <div><Label>Oggetto</Label><Input value={oggetto} onChange={(e) => setOggetto(e.target.value)} /></div>
           <div><Label>Messaggio</Label><Textarea rows={11} value={testo} onChange={(e) => setTesto(e.target.value)} /></div>
-          {loghi[da] && <img src={loghi[da]} alt="Logo azienda nella firma" className="max-w-full w-auto h-auto max-h-28 object-contain object-left" />}
+          {loghi[da] && (() => {
+            const righe = testo.split("\n");
+            let pos = -1;
+            for (let i = righe.length - 1; i >= 0; i--) if (/^\s*cordiali saluti\b/i.test(righe[i])) { pos = i; break; }
+            const prima = pos < 0 ? testo : righe.slice(0, pos + 1).join("\n");
+            const dopo = pos < 0 ? "" : righe.slice(pos + 1).join("\n");
+            return (
+              <div className="border-2 border-ink/20 rounded-sm p-3 text-sm bg-white">
+                <p className="text-xs text-muted-foreground mb-2">Anteprima di come arriva al cliente</p>
+                <div className="whitespace-pre-wrap">{prima.split("\n").slice(-1)}</div>
+                <img src={loghi[da]} alt="Logo azienda nella firma" className="my-2 max-w-full w-auto h-auto max-h-28 object-contain object-left" />
+                <div className="whitespace-pre-wrap">{dopo}</div>
+              </div>
+            );
+          })()}
           <p className="text-xs text-muted-foreground">
             Allegato: <span className="font-mono">{email.nomeFile}</span>.
             {diretto && " Una copia del messaggio arriva anche alla casella che spedisce."}

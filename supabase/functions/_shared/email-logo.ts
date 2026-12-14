@@ -16,7 +16,15 @@ export function interpretaLogo(valore: unknown): { base64: string; contentType: 
   } catch { return null; }
 }
 
+const escape = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+/** The logo goes right after the closing greeting ("Cordiali saluti"), before the rest of the signature. */
 export function emailHtmlConLogo(testo: string): string {
-  const sicuro = testo.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-  return `<div>${sicuro.replace(/\r?\n/g, "<br>")}</div><br><img src="cid:${LOGO_CID}" alt="Logo azienda" style="max-width:240px;max-height:120px;width:auto;height:auto;display:block">`;
+  const righe = testo.split(/\r?\n/);
+  let pos = -1;
+  for (let i = righe.length - 1; i >= 0; i--) if (/^\s*cordiali saluti\b/i.test(righe[i])) { pos = i; break; }
+  const img = `<img src="cid:${LOGO_CID}" alt="Logo azienda" style="max-width:240px;max-height:120px;width:auto;height:auto;display:block;margin:8px 0">`;
+  const html = (r: string[]) => r.map(escape).join("<br>");
+  if (pos < 0) return `<div>${html(righe)}</div><br>${img}`;
+  return `<div>${html(righe.slice(0, pos + 1))}</div>${img}<div>${html(righe.slice(pos + 1))}</div>`;
 }

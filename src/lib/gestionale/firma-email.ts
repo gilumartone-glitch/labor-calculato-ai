@@ -19,7 +19,8 @@ export async function salvaFirmaEmail(indirizzo: string, firma: string): Promise
 
 /** La chiusura precompilata può essere sostituita dalla firma della casella. */
 export function firmaPredefinita(testo: string): string {
-  const inizio = testo.lastIndexOf("\nCordiali saluti\n");
+  const m = [...testo.matchAll(/\nCordiali saluti\n/gi)].pop();
+  const inizio = m ? m.index! : -1;
   return inizio < 0 ? "" : testo.slice(inizio + 1).trimEnd();
 }
 

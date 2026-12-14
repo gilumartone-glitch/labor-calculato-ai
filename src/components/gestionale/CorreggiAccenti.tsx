@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { elencoAnagrafiche } from "@/lib/gestionale/documenti";
 import { elencoArticoli, elencoVarianti } from "@/lib/gestionale/api";
 import { daMexal, leggiExportMexal } from "@/lib/gestionale/import-mexal";
-import { leggiArticoliMexal } from "@/lib/gestionale/import-articoli-mexal";
+import { leggiArticoliMexal, proponiArticoli } from "@/lib/gestionale/import-articoli-mexal";
 import { testoFileMexal } from "@/lib/gestionale/mexal-export";
 import { confronta, eRotto, riassuntoCorrezioni, type Correzione, type EsitoConfronto } from "@/lib/gestionale/correggi-accenti";
 
@@ -16,6 +16,9 @@ const db = supabase as any;
 type Quale = "anagrafiche" | "articoli";
 
 const TABELLA: Record<Quale, string> = { anagrafiche: "gest_anagrafiche", articoli: "gest_articoli" };
+
+/** Un gruppo di correzioni e la tabella su cui vanno scritte. */
+type Gruppo = { tabella: string; titolo: string; esito: EsitoConfronto };
 
 /**
  * Rimette gli accenti ai dati importati da Mexal quando i file venivano letti come UTF-8.
@@ -27,7 +30,7 @@ const TABELLA: Record<Quale, string> = { anagrafiche: "gest_anagrafiche", artico
  */
 export const CorreggiAccenti = () => {
   const [quale, setQuale] = useState<Quale>("anagrafiche");
-  const [esito, setEsito] = useState<EsitoConfronto | null>(null);
+  const [gruppi, setGruppi] = useState<Gruppo[] | null>(null);
   const [lavoro, setLavoro] = useState<string | null>(null);
   const [fatto, setFatto] = useState<{ corrette: number; falliti: number } | null>(null);
   const [rottiInTutto, setRottiInTutto] = useState<number | null>(null);
@@ -47,7 +50,7 @@ export const CorreggiAccenti = () => {
 
   const leggiFile = async (file: File) => {
     setLavoro("Leggo il file e confronto…");
-    setEsito(null);
+    setGruppi(null);
     setFatto(null);
     try {
       const testo = await testoFileMexal(file);
@@ -56,27 +59,41 @@ export const CorreggiAccenti = () => {
         const adesso = new Date().toISOString();
         const dalFile = new Map<string, Record<string, string | null>>();
         for (const riga of lettura.righe) {
-          const s = daMexal(riga, adesso) as Record<string, unknown>;
-          const codice = String(s.codice_mexal ?? "");
+          const sc = daMexal(riga, adesso) as Record<string, unknown>;
+          const codice = String(sc.codice_mexal ?? "");
           if (codice) dalFile.set(codice, {
-            ragione_sociale: (s.ragione_sociale as string) ?? null,
-            indirizzo: (s.indirizzo as string) ?? null,
-            citta: (s.citta as string) ?? null,
+            ragione_sociale: (sc.ragione_sociale as string) ?? null,
+            indirizzo: (sc.indirizzo as string) ?? null,
+            citta: (sc.citta as string) ?? null,
           });
         }
         const righe = (await elencoAnagrafiche())
           .filter((a) => eRotto(a.ragione_sociale) || eRotto(a.indirizzo) || eRotto(a.citta))
           .map((a) => ({ id: a.id, codice: a.codice_mexal ?? "", campi: { ragione_sociale: a.ragione_sociale, indirizzo: a.indirizzo, citta: a.citta } }));
-        setEsito(confronta(righe, dalFile));
+        setGruppi([{ tabella: "gest_anagrafiche", titolo: "Clienti e fornitori", esito: confronta(righe, dalFile) }]);
       } else {
-        const articoli = leggiArticoliMexal(testo);
-        const dalFile = new Map<string, Record<string, string | null>>(
-          articoli.map((a) => [a.codice, { nome: a.descrizione ?? null }]),
+        const mexal = leggiArticoliMexal(testo);
+        // i nomi degli articoli
+        const nomiDalFile = new Map<string, Record<string, string | null>>(
+          mexal.map((a) => [a.codice, { nome: a.descrizione ?? null }]),
         );
-        const righe = (await elencoArticoli())
+        const righeArticoli = (await elencoArticoli())
           .filter((a) => eRotto(a.nome))
           .map((a) => ({ id: a.id, codice: a.codice, campi: { nome: a.nome } }));
-        setEsito(confronta(righe, dalFile));
+
+        // colore e note delle varianti, come li ricava l'import dallo stesso file
+        const varDalFile = new Map<string, Record<string, string | null>>();
+        for (const proposto of proponiArticoli(mexal)) {
+          for (const v of proposto.varianti) varDalFile.set(v.codice, { colore: v.colore ?? null, note: v.note ?? null });
+        }
+        const righeVarianti = (await elencoVarianti())
+          .filter((v) => !v.archiviato_il && (eRotto(v.colore) || eRotto(v.note)))
+          .map((v) => ({ id: v.id, codice: v.codice, campi: { colore: v.colore, note: v.note } }));
+
+        setGruppi([
+          { tabella: "gest_articoli", titolo: "Nomi degli articoli", esito: confronta(righeArticoli, nomiDalFile) },
+          { tabella: "gest_varianti", titolo: "Colori e note delle varianti", esito: confronta(righeVarianti, varDalFile) },
+        ]);
       }
     } catch (e) {
       toast({ title: "Non riesco a leggere il file", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
@@ -84,19 +101,21 @@ export const CorreggiAccenti = () => {
   };
 
   const correggi = async () => {
-    if (!esito || esito.correzioni.length === 0) return;
+    if (!gruppi) return;
     setLavoro("Correggo…");
-    // le correzioni della stessa riga si scrivono insieme
-    const perRiga = new Map<string, Record<string, string>>();
-    for (const c of esito.correzioni) perRiga.set(c.id, { ...(perRiga.get(c.id) ?? {}), [c.campo]: c.a });
     let corrette = 0;
     let falliti = 0;
-    for (const [id, patch] of perRiga) {
-      const res = await db.from(TABELLA[quale]).update(patch).eq("id", id);
-      if (res.error) falliti += 1; else corrette += 1;
+    for (const g of gruppi) {
+      // le correzioni della stessa riga si scrivono insieme
+      const perRiga = new Map<string, Record<string, string>>();
+      for (const c of g.esito.correzioni) perRiga.set(c.id, { ...(perRiga.get(c.id) ?? {}), [c.campo]: c.a });
+      for (const [id, patch] of perRiga) {
+        const res = await db.from(g.tabella).update(patch).eq("id", id);
+        if (res.error) falliti += 1; else corrette += 1;
+      }
     }
     setFatto({ corrette, falliti });
-    setEsito(null);
+    setGruppi(null);
     setRottiInTutto(null);
     setLavoro(null);
   };
@@ -122,7 +141,7 @@ export const CorreggiAccenti = () => {
 
       <div className="flex items-center gap-2 flex-wrap">
         {(["anagrafiche", "articoli"] as Quale[]).map((q) => (
-          <Button key={q} size="sm" variant={quale === q ? "default" : "outline"} onClick={() => { setQuale(q); setEsito(null); setFatto(null); }}>
+          <Button key={q} size="sm" variant={quale === q ? "default" : "outline"} onClick={() => { setQuale(q); setGruppi(null); setFatto(null); }}>
             {q === "anagrafiche" ? "Clienti e fornitori" : "Articoli"}
           </Button>
         ))}
@@ -137,28 +156,32 @@ export const CorreggiAccenti = () => {
 
       {lavoro && <p className="text-sm text-muted-foreground flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> {lavoro}</p>}
 
-      {esito && (
-        <div className="space-y-2">
-          <p className="text-sm font-medium">{riassuntoCorrezioni(esito)}</p>
-          <div className="max-h-[45vh] overflow-auto border rounded-md divide-y text-[12px]">
-            {esito.correzioni.map((c: Correzione) => (
-              <div key={`${c.id}-${c.campo}`} className="flex gap-2 p-2">
-                <span className="font-mono text-[10px] text-muted-foreground w-24 shrink-0">{c.codice}</span>
-                <span className="flex-1 min-w-0 truncate text-destructive">{c.da}</span>
-                <span className="text-muted-foreground">→</span>
-                <span className="flex-1 min-w-0 truncate">{c.a}</span>
-              </div>
-            ))}
-            {esito.correzioni.length === 0 && <p className="p-3 text-muted-foreground">Da questo file non si ricava niente da correggere.</p>}
-          </div>
-          {esito.senzaRiscontro.length > 0 && (
-            <p className="text-[12px] text-muted-foreground">
-              {esito.senzaRiscontro.length} righe restano rotte: nel file non c'è il loro codice, oppure il testo del file è
-              un'altra cosa. Vanno sistemate a mano, o con il file di Mexal giusto.
-            </p>
-          )}
-          <Button disabled={lavoro !== null || esito.correzioni.length === 0} onClick={correggi}>
-            <Wand2 className="w-4 h-4 mr-1" /> Correggi {esito.correzioni.length} righe
+      {gruppi && (
+        <div className="space-y-4">
+          {gruppi.map((g) => (
+            <div key={g.tabella} className="space-y-1">
+              <p className="text-sm font-medium">{g.titolo}: {riassuntoCorrezioni(g.esito)}</p>
+              {g.esito.correzioni.length > 0 && (
+                <div className="max-h-[30vh] overflow-auto border rounded-md divide-y text-[12px]">
+                  {g.esito.correzioni.map((c: Correzione) => (
+                    <div key={`${c.id}-${c.campo}`} className="flex gap-2 p-2">
+                      <span className="font-mono text-[10px] text-muted-foreground w-24 shrink-0">{c.codice}</span>
+                      <span className="flex-1 min-w-0 truncate text-destructive">{c.da}</span>
+                      <span className="text-muted-foreground">→</span>
+                      <span className="flex-1 min-w-0 truncate">{c.a}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {g.esito.senzaRiscontro.length > 0 && (
+                <p className="text-[12px] text-muted-foreground">
+                  {g.esito.senzaRiscontro.length} righe restano rotte: nel file non c'è il loro codice, oppure il testo del file è un'altra cosa.
+                </p>
+              )}
+            </div>
+          ))}
+          <Button disabled={lavoro !== null || gruppi.every((g) => g.esito.correzioni.length === 0)} onClick={correggi}>
+            <Wand2 className="w-4 h-4 mr-1" /> Correggi {gruppi.reduce((s2, g) => s2 + g.esito.correzioni.length, 0)} righe
           </Button>
         </div>
       )}

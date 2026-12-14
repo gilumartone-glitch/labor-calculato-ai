@@ -67,6 +67,11 @@ export async function aggiornaVariantiInBlocco(ids: string[], patch: Record<stri
   }
 }
 
+/** Lega una variante del listino all'articolo del magazzino d'officina: sono la stessa cosa. */
+export async function collegaVarianteAInventario(varianteId: string, inventoryItemId: string | null): Promise<void> {
+  esito(await db.from("gest_varianti").update({ inventory_item_id: inventoryItemId }).eq("id", varianteId));
+}
+
 export async function creaVariante(dati: NuovaVariante): Promise<Variante> {
   return normalizzaVariante(esito<Variante>(await db.from("gest_varianti").insert(dati).select("*").single()));
 }

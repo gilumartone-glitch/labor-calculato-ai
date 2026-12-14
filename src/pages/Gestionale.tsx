@@ -37,6 +37,7 @@ import { ArchivioFattureTab } from "@/components/gestionale/ArchivioFattureTab";
 import { ImportaArticoliMexal } from "@/components/gestionale/ImportaArticoliMexal";
 import { ImpostazioniAvvio, ImpostazioniClaude, ImpostazioniIva, ImpostazioniServizi } from "@/components/gestionale/ImpostazioniGenerali";
 import { ImpostazioniSdi } from "@/components/gestionale/ImpostazioniSdi";
+import { PonteMagazzino } from "@/components/gestionale/PonteMagazzino";
 import { archiviaInArrivo } from "@/lib/gestionale/sdi";
 import { leggiAzienda } from "@/lib/gestionale/azienda";
 import { CondizioniDialog } from "@/components/gestionale/ScadenzarioTab";
@@ -59,7 +60,7 @@ const MACRO: { codice: string; nome: string; icona: typeof Boxes; schede: { valo
   { codice: "contabilita", nome: "Contabilità", icona: Landmark, schede: [{ valore: "banche", nome: "Banche" }, { valore: "scadenzario", nome: "Scadenzario" }, { valore: "estratto-conto", nome: "Estratto conto" }, { valore: "prima-nota", nome: "Prima nota" }, { valore: "registri-iva", nome: "Registri IVA" }] },
   { codice: "magazzino", nome: "Magazzino", icona: Warehouse, schede: [{ valore: "articoli", nome: "Articoli e varianti" }, { valore: "pezze", nome: "Bagni e pezze" }, { valore: "movimenti", nome: "Movimenti" }, { valore: "inventario", nome: "Inventario" }] },
   { codice: "documenti", nome: "Documenti", icona: FileText, schede: [{ valore: "documenti", nome: "Documenti" }, { valore: "anagrafiche", nome: "Clienti e fornitori" }] },
-  { codice: "impostazioni", nome: "Impostazioni", icona: Settings, schede: [{ valore: "imp-mail", nome: "Mail" }, { valore: "imp-azienda", nome: "Dati azienda" }, { valore: "imp-iva", nome: "Aliquote IVA" }, { valore: "imp-pagamenti", nome: "Condizioni di pagamento" }, { valore: "imp-avvio", nome: "Avvio e numerazione" }, { valore: "imp-servizi", nome: "Servizi" }, { valore: "imp-copia", nome: "Copia di sicurezza" }, { valore: "archivio", nome: "Importa da Mexal" }] },
+  { codice: "impostazioni", nome: "Impostazioni", icona: Settings, schede: [{ valore: "imp-mail", nome: "Mail" }, { valore: "imp-azienda", nome: "Dati azienda" }, { valore: "imp-iva", nome: "Aliquote IVA" }, { valore: "imp-pagamenti", nome: "Condizioni di pagamento" }, { valore: "imp-avvio", nome: "Avvio e numerazione" }, { valore: "imp-servizi", nome: "Servizi" }, { valore: "imp-magazzino", nome: "Magazzino unico" }, { valore: "imp-copia", nome: "Copia di sicurezza" }, { valore: "archivio", nome: "Importa da Mexal" }] },
 ];
 
 const fmtQta = (n: number) => new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 }).format(n);
@@ -747,6 +748,7 @@ const Gestionale = () => {
               <Button data-nuovo onClick={() => setCondizioniImp(true)}><Settings className="w-4 h-4 mr-1" /> {puoScrivere ? "Aggiungi o modifica" : "Apri"}</Button>
               <CondizioniDialog open={condizioniImp} condizioni={condizioni} puoScrivere={puoScrivere} onOpenChange={setCondizioniImp} onChanged={caricaCondizioni} />
             </TabsContent>
+            <TabsContent value="imp-magazzino"><PonteMagazzino /></TabsContent>
             <TabsContent value="imp-copia" className="space-y-3 max-w-3xl">
               <p className="text-sm text-muted-foreground">
                 Scarica una copia completa del Gestionale (documenti, anagrafiche, magazzino, scadenze, prima nota, storico, email inviate) e controlla che una copia già scaricata sia integra.

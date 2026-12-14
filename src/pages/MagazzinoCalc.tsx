@@ -1,6 +1,6 @@
 import { useReadOnly } from "@/components/ReadOnlyBoundary";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Trash2, Calculator as CalcIcon, Layers, Droplets, ChevronDown, ChevronRight, RotateCw, Printer, Scissors, PackageCheck, Loader2 } from "lucide-react";
+import { Plus, Trash2, Calculator as CalcIcon, Layers, Grid3x3, Droplets, ChevronDown, ChevronRight, RotateCw, Printer, Scissors, PackageCheck, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -20,6 +20,9 @@ import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { CUSTOMER_LABEL, type CustomerType, type PriceMode, priceMultiplier, sellPrice } from "@/lib/pricing";
 import { saleMaterialPrice } from "@/lib/sale-material-pricing";
+import {
+  calcolaPavimentazione, type Area, type ArticoloPavimento, type RegoleAccessori,
+} from "@/lib/pavimentazioni";
 
 /* ============== Tipi ============== */
 type DanceRoll = {
@@ -105,8 +108,10 @@ type MagState = {
   fireProducts: FireProduct[];
   printProducts: SaleProduct[];
   fabricProducts: SaleProduct[];
+  /** Listino pavimentazioni: rotoli e pannelli nello stesso elenco. */
+  floorItems: ArticoloPavimento[];
 };
-const initial: MagState = { version: 5, danceRolls: [], tapeRolls: [], fireProducts: [], printProducts: [], fabricProducts: [] };
+const initial: MagState = { version: 5, danceRolls: [], tapeRolls: [], fireProducts: [], printProducts: [], fabricProducts: [], floorItems: [] };
 const MAGAZZINO_LOCAL_KEYS = ["officina:magazzino-calc:v5", "officina:magazzino-calc:v4", "officina:magazzino-calc:v3"];
 
 const hydrate = (raw: unknown): MagState => {
@@ -131,6 +136,23 @@ const hydrate = (raw: unknown): MagState => {
               : undefined),
         note: r.note,
       }))
+    : [];
+  const floorItems: ArticoloPavimento[] = Array.isArray(p.floorItems)
+    ? (p.floorItems as unknown[]).map((raw): ArticoloPavimento => {
+        const f = (raw ?? {}) as Record<string, unknown>;
+        const n = (v: unknown) => Number(v ?? 0);
+        const comune = {
+          id: typeof f.id === "string" ? f.id : uid(),
+          nome: typeof f.nome === "string" ? f.nome : "",
+          spessoreMm: f.spessoreMm != null ? n(f.spessoreMm) : undefined,
+          colori: Array.isArray(f.colori) ? f.colori.map(String).filter(Boolean) : [],
+          nota: typeof f.nota === "string" ? f.nota : undefined,
+        };
+        return f.tipo === "pannello"
+          ? { ...comune, tipo: "pannello", larghezza: n(f.larghezza), lunghezza: n(f.lunghezza), prezzoPannello: n(f.prezzoPannello) }
+          : { ...comune, tipo: "rotolo", larghezza: n(f.larghezza), lunghezzaPezza: n(f.lunghezzaPezza), prezzoMq: n(f.prezzoMq),
+              altreLunghezze: Array.isArray(f.altreLunghezze) ? f.altreLunghezze.map(n).filter((x: number) => x > 0) : [] };
+      })
     : [];
   const fireProducts: FireProduct[] = Array.isArray(p.fireProducts)
     ? p.fireProducts.map((f: any) => ({
@@ -215,8 +237,7 @@ const hydrate = (raw: unknown): MagState => {
     tapeRolls,
     fireProducts,
     printProducts: hydrateSale(p.printProducts),
-    fabricProducts: hydrateSale(p.fabricProducts),
-  };
+    fabricProducts: hydrateSale(p.fabricProducts), floorItems };
 };
 
 const fmt = (n: number, d = 2) =>
@@ -392,10 +413,10 @@ export default function MagazzinoCalc({ scopeKey }: { scopeKey?: string } = {}) 
     hydrate,
     localStorageKeys: MAGAZZINO_LOCAL_KEYS,
   });
-  const [sub, setSub] = useState<"danza" | "ignifugo" | "stampa" | "tessuti">(() => {
+  const [sub, setSub] = useState<"danza" | "pavimenti" | "ignifugo" | "stampa" | "tessuti">(() => {
     const params = new URLSearchParams(window.location.search);
     const v = params.get("sub");
-    if (v === "ignifugo" || v === "stampa" || v === "tessuti") return v;
+    if (v === "ignifugo" || v === "stampa" || v === "tessuti" || v === "pavimenti") return v;
     return "danza";
   });
   const update = (patch: Partial<MagState>) => { if (!readOnly) setState({ ...state, ...patch, version: 5 }); };
@@ -413,6 +434,7 @@ export default function MagazzinoCalc({ scopeKey }: { scopeKey?: string } = {}) 
       <div className="flex gap-1 border-b-2 border-ink/15 flex-wrap">
         {([
           { key: "danza", label: "Tappeto danza", Icon: Layers },
+          { key: "pavimenti", label: "Pavimentazioni", Icon: Grid3x3 },
           { key: "ignifugo", label: "Vernice ignifuga", Icon: Droplets },
           { key: "stampa", label: "Prodotti stampa", Icon: Printer },
           { key: "tessuti", label: "Tessuti", Icon: Scissors },
@@ -436,6 +458,8 @@ export default function MagazzinoCalc({ scopeKey }: { scopeKey?: string } = {}) 
           setTapes={(tapeRolls) => update({ tapeRolls })}
           scopeKey={scopeKey}
         />
+      ) : sub === "pavimenti" ? (
+        <FloorSection items={state.floorItems ?? []} setItems={(floorItems) => update({ floorItems })} scopeKey={scopeKey} />
       ) : sub === "ignifugo" ? (
         <FireSection products={state.fireProducts ?? []} setProducts={(fireProducts) => update({ fireProducts })} />
       ) : sub === "stampa" ? (
@@ -2540,7 +2564,7 @@ function MultiTagInput({ value, onChange, options, placeholder }: { value: strin
    I listini coincidono con quelli del reparto: "stampa" usa il listino del
    Laboratorio, "tessuti" usa il listino della Tappezzeria. Le modifiche al
    catalogo si fanno dalle pagine reparto. */
-type SaleCategory = "stampa" | "tessuti" | "danza" | "ignifugo" | "nastri";
+type SaleCategory = "stampa" | "tessuti" | "danza" | "ignifugo" | "nastri" | "pavimenti";
 type CartLine = {
   id: string;
   materialId: string;
@@ -2983,6 +3007,253 @@ function SaleProductSection({
 
       {/* Cliente e responsabile magazzino sono scelti in "Crea commessa nel Flow" (DraftTabsBar). */}
 
+    </div>
+  );
+}
+
+/* ============== Sezione Pavimentazioni ============== */
+/**
+ * Stesso impianto del Tappeto danza: listino, calcolo della superficie, righe nel carrello
+ * vendite della scheda di Progettazione. Qui però il listino tiene insieme due modi di vendere,
+ * a rotolo e a pannello, e il calcolo aggiunge gli accessori della posa.
+ * Tutta l'aritmetica sta in src/lib/pavimentazioni.ts, con i suoi test.
+ */
+const euroStr = (n: number) => `€ ${fmt(n)}`;
+
+function FloorSection({ items, setItems, scopeKey }: { items: ArticoloPavimento[]; setItems: (v: ArticoloPavimento[]) => void; scopeKey?: string | null }) {
+  const readOnly = useReadOnly();
+  const [mode, setMode] = useState<"calcolo" | "catalogo" | "ordine">("calcolo");
+  const [selectedId, setSelectedId] = useState<string>("");
+  const [aree, setAree] = useState<Area[]>([{ id: uid(), nome: "", larghezza: 0, lunghezza: 0 }]);
+  const [conNastro, setConNastro] = useState(false);
+  const [nastroGiunzioni, setNastroGiunzioni] = useState(true);
+  const [nastroPerimetro, setNastroPerimetro] = useState(false);
+  const [nastroPerRotolo, setNastroPerRotolo] = useState(0);
+  const [conCollante, setConCollante] = useState(false);
+  const [collanteConsumo, setCollanteConsumo] = useState(0);
+  const [collantePerConf, setCollantePerConf] = useState(0);
+  const [collanteUnita, setCollanteUnita] = useState("kg");
+  const [conProfili, setConProfili] = useState(false);
+  const [profiloBarra, setProfiloBarra] = useState(0);
+
+  // Cambiando scheda di progetto si riparte da zero, come nella danza.
+  const lastScope = useRef<string | null | undefined>(null);
+  useEffect(() => {
+    if (lastScope.current === scopeKey) return;
+    lastScope.current = scopeKey;
+    setSelectedId("");
+    setAree([{ id: uid(), nome: "", larghezza: 0, lunghezza: 0 }]);
+    setConNastro(false); setConCollante(false); setConProfili(false);
+  }, [scopeKey]);
+
+  const selected = selectedId ? items.find((i) => i.id === selectedId) : undefined;
+  const regole: RegoleAccessori = {
+    ...(conNastro ? { nastro: { giunzioni: nastroGiunzioni, perimetro: nastroPerimetro, metriPerRotolo: nastroPerRotolo } } : {}),
+    ...(conCollante ? { collante: { consumoPerMq: collanteConsumo, perConfezione: collantePerConf, unita: collanteUnita } } : {}),
+    ...(conProfili ? { profili: { lunghezzaBarra: profiloBarra } } : {}),
+  };
+  const conto = useMemo(() => (selected ? calcolaPavimentazione(aree, selected, regole) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selected, aree, conNastro, nastroGiunzioni, nastroPerimetro, nastroPerRotolo, conCollante, collanteConsumo, collantePerConf, collanteUnita, conProfili, profiloBarra]);
+
+  const setArea = (id: string, patch: Partial<Area>) => setAree(aree.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+  const misure = (a: ArticoloPavimento) => a.tipo === "rotolo"
+    ? `rotolo h ${fmt(a.larghezza)} m · ${euroStr(a.prezzoMq)}/m²`
+    : `pannello ${fmt(a.larghezza)} × ${fmt(a.lunghezza)} m · ${euroStr(a.prezzoPannello)}/pz`;
+
+  /** Le righe calcolate finiscono nel carrello vendite della scheda (salesCarts.pavimenti). */
+  const addToCart = () => {
+    if (!selected || !conto || conto.pose.length === 0) { toast.error("Prima scegli l'articolo e le misure"); return; }
+    const nome = `Pavimentazione ${selected.nome}`.trim();
+    const righe: CartLine[] = [];
+    if (selected.tipo === "rotolo" && conto.mqComprati > 0) {
+      righe.push({ id: uid(), materialId: "", qty: conto.mqComprati, name: nome,
+        variant: `pezza h ${fmt(selected.larghezza)} m · ${fmt(conto.metriLineari)} m lineari`,
+        unit: "m²", priceSell: selected.prezzoMq, pricePurchase: selected.prezzoMq, category: "pavimenti" });
+    }
+    if (selected.tipo === "pannello" && conto.pannelli > 0) {
+      righe.push({ id: uid(), materialId: "", qty: conto.pannelli, name: nome,
+        variant: `pannelli ${fmt(selected.larghezza)} × ${fmt(selected.lunghezza)} m`,
+        unit: "pz", priceSell: selected.prezzoPannello, pricePurchase: selected.prezzoPannello, category: "pavimenti" });
+    }
+    const acc = conto.accessori;
+    if (acc.nastroMetri > 0) {
+      righe.push({ id: uid(), materialId: "", qty: acc.nastroMetri, name: "Nastro per pavimentazione",
+        variant: acc.nastroRotoli ? `${acc.nastroRotoli} rotoli da ${fmt(nastroPerRotolo)} m` : "al metro",
+        unit: "m", priceSell: 0, pricePurchase: 0, category: "pavimenti" });
+    }
+    if (acc.collanteQuantita > 0) {
+      righe.push({ id: uid(), materialId: "", qty: acc.collanteConfezioni ?? acc.collanteQuantita, name: `Collante / fondo${acc.collanteUnita !== "kg" ? ` (${acc.collanteUnita})` : ""}`,
+        variant: acc.collanteConfezioni ? `confezioni da ${fmt(collantePerConf)} ${acc.collanteUnita} (${fmt(acc.collanteQuantita)} ${acc.collanteUnita})` : `${fmt(acc.collanteQuantita)} ${acc.collanteUnita}`,
+        unit: acc.collanteConfezioni ? "pz" : "kg", priceSell: 0, pricePurchase: 0, category: "pavimenti" });
+    }
+    if (acc.profiliMetri > 0) {
+      righe.push({ id: uid(), materialId: "", qty: acc.profiliBarre ?? acc.profiliMetri, name: "Profili / battiscopa",
+        variant: acc.profiliBarre ? `barre da ${fmt(profiloBarra)} m (${fmt(acc.profiliMetri)} m)` : `${fmt(acc.profiliMetri)} m`,
+        unit: acc.profiliBarre ? "pz" : "m", priceSell: 0, pricePurchase: 0, category: "pavimenti" });
+    }
+    if (righe.length === 0) { toast.error("Niente da aggiungere"); return; }
+    writeDraftSalesCart("pavimenti", [...readDraftSalesCart("pavimenti"), ...righe]);
+    toast.success(`Aggiunto al preventivo: ${righe.length} riga/e`);
+  };
+
+  const nuovo = (tipo: "rotolo" | "pannello") => {
+    const base = { id: uid(), nome: tipo === "rotolo" ? "Nuova pavimentazione" : "Nuovo pannello", colori: [] as string[] };
+    const art: ArticoloPavimento = tipo === "rotolo"
+      ? { ...base, tipo: "rotolo", larghezza: 2, lunghezzaPezza: 25, prezzoMq: 0 }
+      : { ...base, tipo: "pannello", larghezza: 1, lunghezza: 2, prezzoPannello: 0 };
+    setItems([...items, art]);
+    setSelectedId(art.id);
+    setMode("catalogo");
+  };
+  /** I due tipi di articolo hanno campi diversi: la modifica arriva per nome di campo e si fonde qui. */
+  const aggiorna = (id: string, patch: Record<string, string | number | undefined>) =>
+    setItems(items.map((i) => (i.id === id ? ({ ...i, ...patch } as ArticoloPavimento) : i)));
+
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-2 flex-wrap">
+        <Button size="sm" variant={mode === "calcolo" ? "default" : "outline"} onClick={() => setMode("calcolo")}>Calcolo superficie</Button>
+        <Button size="sm" variant={mode === "catalogo" ? "default" : "outline"} onClick={() => setMode("catalogo")}>Listino</Button>
+        <Button size="sm" variant={mode === "ordine" ? "default" : "outline"} onClick={() => setMode("ordine")}>Ordine manuale</Button>
+      </div>
+
+      {mode === "ordine" ? (
+        <ManualMagazzinoOrderForm
+          sourceLabel="Pavimentazioni"
+          categoryKey="pavimenti"
+          suggestions={[
+            { descrizione: "Pavimentazione", um: "m²" },
+            { descrizione: "Pannelli", um: "pz" },
+            { descrizione: "Nastro per pavimentazione", um: "rotoli" },
+            { descrizione: "Collante / fondo", um: "kg" },
+            { descrizione: "Profili / battiscopa", um: "m" },
+          ]}
+        />
+      ) : mode === "catalogo" ? (
+        <div className="space-y-3">
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" disabled={readOnly} onClick={() => nuovo("rotolo")}><Plus className="w-3.5 h-3.5 mr-1" /> Articolo a rotolo</Button>
+            <Button size="sm" variant="outline" disabled={readOnly} onClick={() => nuovo("pannello")}><Plus className="w-3.5 h-3.5 mr-1" /> Articolo a pannello</Button>
+          </div>
+          {items.length === 0 && <p className="text-[12px] text-muted-foreground">Il listino è vuoto: aggiungi il primo articolo.</p>}
+          <div className="space-y-2">
+            {items.map((a) => (
+              <div key={a.id} className="border rounded-md p-3 space-y-2">
+                <div className="flex gap-2 items-center">
+                  <span className="text-[10px] uppercase tracking-wider font-mono px-1.5 py-0.5 rounded bg-muted">{a.tipo}</span>
+                  <Input className="h-8 text-[12px] flex-1" value={a.nome} disabled={readOnly} onChange={(e) => aggiorna(a.id, { nome: e.target.value })} placeholder="Nome articolo" />
+                  <Button size="sm" variant="ghost" disabled={readOnly} onClick={() => setItems(items.filter((x) => x.id !== a.id))}><Trash2 className="w-3.5 h-3.5" /></Button>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                  {a.tipo === "rotolo" ? (
+                    <>
+                      <div><Label className="text-[10px]">Larghezza pezza (m)</Label><Input type="number" step="0.01" className="h-8 text-[12px]" value={a.larghezza || ""} disabled={readOnly} onChange={(e) => aggiorna(a.id, { larghezza: Number(e.target.value) })} /></div>
+                      <div><Label className="text-[10px]">Lunghezza pezza (m)</Label><Input type="number" step="0.5" className="h-8 text-[12px]" value={a.lunghezzaPezza || ""} disabled={readOnly} onChange={(e) => aggiorna(a.id, { lunghezzaPezza: Number(e.target.value) })} /></div>
+                      <div><Label className="text-[10px]">Prezzo al m²</Label><Input type="number" step="0.01" className="h-8 text-[12px]" value={a.prezzoMq || ""} disabled={readOnly} onChange={(e) => aggiorna(a.id, { prezzoMq: Number(e.target.value) })} /></div>
+                    </>
+                  ) : (
+                    <>
+                      <div><Label className="text-[10px]">Larghezza (m)</Label><Input type="number" step="0.01" className="h-8 text-[12px]" value={a.larghezza || ""} disabled={readOnly} onChange={(e) => aggiorna(a.id, { larghezza: Number(e.target.value) })} /></div>
+                      <div><Label className="text-[10px]">Lunghezza (m)</Label><Input type="number" step="0.01" className="h-8 text-[12px]" value={a.lunghezza || ""} disabled={readOnly} onChange={(e) => aggiorna(a.id, { lunghezza: Number(e.target.value) })} /></div>
+                      <div><Label className="text-[10px]">Prezzo al pannello</Label><Input type="number" step="0.01" className="h-8 text-[12px]" value={a.prezzoPannello || ""} disabled={readOnly} onChange={(e) => aggiorna(a.id, { prezzoPannello: Number(e.target.value) })} /></div>
+                    </>
+                  )}
+                  <div><Label className="text-[10px]">Spessore (mm)</Label><Input type="number" step="0.1" className="h-8 text-[12px]" value={a.spessoreMm || ""} disabled={readOnly} onChange={(e) => aggiorna(a.id, { spessoreMm: Number(e.target.value) })} /></div>
+                </div>
+                <Input className="h-8 text-[12px]" value={a.nota ?? ""} disabled={readOnly} onChange={(e) => aggiorna(a.id, { nota: e.target.value })} placeholder="Nota (facoltativa)" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label className="text-[11px] uppercase tracking-wider font-mono">Superficie da coprire</Label>
+            {aree.map((a, i) => (
+              <div key={a.id} className="flex gap-2 items-end">
+                <div className="flex-1"><Label className="text-[10px]">Zona</Label><Input className="h-8 text-[12px]" value={a.nome ?? ""} onChange={(e) => setArea(a.id, { nome: e.target.value })} placeholder={`Zona ${i + 1}`} /></div>
+                <div className="w-28"><Label className="text-[10px]">Larghezza (m)</Label><Input type="number" step="0.01" className="h-8 text-[12px]" value={a.larghezza || ""} onChange={(e) => setArea(a.id, { larghezza: Number(e.target.value) })} /></div>
+                <div className="w-28"><Label className="text-[10px]">Lunghezza (m)</Label><Input type="number" step="0.01" className="h-8 text-[12px]" value={a.lunghezza || ""} onChange={(e) => setArea(a.id, { lunghezza: Number(e.target.value) })} /></div>
+                <Button size="sm" variant="ghost" disabled={aree.length === 1} onClick={() => setAree(aree.filter((x) => x.id !== a.id))}><Trash2 className="w-3.5 h-3.5" /></Button>
+              </div>
+            ))}
+            <Button size="sm" variant="outline" onClick={() => setAree([...aree, { id: uid(), nome: "", larghezza: 0, lunghezza: 0 }])}><Plus className="w-3.5 h-3.5 mr-1" /> Aggiungi zona</Button>
+          </div>
+
+          <div>
+            <Label className="text-[11px] uppercase tracking-wider font-mono">Articolo</Label>
+            {items.length === 0 ? (
+              <p className="text-[12px] text-muted-foreground mt-1">Il listino è vuoto: aprilo e aggiungi il primo articolo.</p>
+            ) : (
+              <div className="grid md:grid-cols-2 gap-2 mt-1">
+                {items.map((a) => (
+                  <button key={a.id} onClick={() => setSelectedId(a.id)} className={`text-left border rounded-md p-2 ${selectedId === a.id ? "border-ink bg-muted/60" : "hover:bg-muted/30"}`}>
+                    <div className="text-[12px] font-medium">{a.nome || "(senza nome)"}</div>
+                    <div className="text-[11px] text-muted-foreground">{misure(a)}{a.spessoreMm ? ` · ${fmt(a.spessoreMm)} mm` : ""}</div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="border rounded-md p-3 space-y-2">
+            <Label className="text-[11px] uppercase tracking-wider font-mono">Accessori</Label>
+            <div className="flex flex-wrap gap-4 text-[12px]">
+              <label className="flex items-center gap-1.5"><input type="checkbox" checked={conNastro} onChange={(e) => setConNastro(e.target.checked)} /> Nastro / biadesivo</label>
+              <label className="flex items-center gap-1.5"><input type="checkbox" checked={conCollante} onChange={(e) => setConCollante(e.target.checked)} /> Collante / fondo</label>
+              <label className="flex items-center gap-1.5"><input type="checkbox" checked={conProfili} onChange={(e) => setConProfili(e.target.checked)} /> Profili / battiscopa</label>
+            </div>
+            {conNastro && (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 items-end">
+                <label className="flex items-center gap-1.5 text-[12px]"><input type="checkbox" checked={nastroGiunzioni} onChange={(e) => setNastroGiunzioni(e.target.checked)} /> sulle giunzioni</label>
+                <label className="flex items-center gap-1.5 text-[12px]"><input type="checkbox" checked={nastroPerimetro} onChange={(e) => setNastroPerimetro(e.target.checked)} /> sul perimetro</label>
+                <div><Label className="text-[10px]">Metri per rotolo</Label><Input type="number" step="1" className="h-8 text-[12px]" value={nastroPerRotolo || ""} onChange={(e) => setNastroPerRotolo(Number(e.target.value))} /></div>
+              </div>
+            )}
+            {conCollante && (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                <div><Label className="text-[10px]">Consumo per m²</Label><Input type="number" step="0.01" className="h-8 text-[12px]" value={collanteConsumo || ""} onChange={(e) => setCollanteConsumo(Number(e.target.value))} /></div>
+                <div><Label className="text-[10px]">Unità</Label><Input className="h-8 text-[12px]" value={collanteUnita} onChange={(e) => setCollanteUnita(e.target.value)} /></div>
+                <div><Label className="text-[10px]">Per confezione</Label><Input type="number" step="0.1" className="h-8 text-[12px]" value={collantePerConf || ""} onChange={(e) => setCollantePerConf(Number(e.target.value))} /></div>
+              </div>
+            )}
+            {conProfili && (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                <div><Label className="text-[10px]">Lunghezza barra (m)</Label><Input type="number" step="0.1" className="h-8 text-[12px]" value={profiloBarra || ""} onChange={(e) => setProfiloBarra(Number(e.target.value))} /></div>
+              </div>
+            )}
+          </div>
+
+          {conto && conto.pose.length > 0 && selected && (
+            <div className="border rounded-md p-3 space-y-2 bg-muted/30">
+              <div className="text-[12px] font-medium">{selected.nome}</div>
+              <div className="space-y-1">
+                {conto.pose.map(({ area, posa }, i) => (
+                  <div key={area.id} className="text-[12px] flex flex-wrap gap-x-3">
+                    <span className="text-muted-foreground">{area.nome || `Zona ${i + 1}`} · {fmt(area.larghezza)} × {fmt(area.lunghezza)} m</span>
+                    {posa.tipo === "rotolo"
+                      ? <span>{posa.strisce} strisce da {fmt(posa.lunghezzaStriscia)} m ({posa.verso === "lunghezza" ? "per il lungo" : "per il largo"})</span>
+                      : <span>{posa.pannelli} pannelli ({posa.perLarghezza} × {posa.perLunghezza}{posa.verso === "larghezza" ? ", girati" : ""})</span>}
+                  </div>
+                ))}
+              </div>
+              <div className="text-[12px] grid md:grid-cols-2 gap-x-6 border-t pt-2">
+                <div>Superficie: <b>{fmt(conto.mqUtili)} m²</b> · comprati <b>{fmt(conto.mqComprati)} m²</b></div>
+                <div>Sfrido: <b>{fmt(conto.sfridoMq)} m²</b> ({fmt(conto.sfridoPct)}%)</div>
+                {selected.tipo === "rotolo" && <div>Metri lineari: <b>{fmt(conto.metriLineari)} m</b>{conto.pezze ? ` · ${conto.pezze.pezze} pezze da ${fmt(conto.pezze.lunghezza)} m (avanzo ${fmt(conto.pezze.metriAvanzo)} m)` : ""}</div>}
+                {selected.tipo === "pannello" && <div>Pannelli: <b>{conto.pannelli}</b></div>}
+                <div>Giunzioni: <b>{fmt(conto.metriGiunzioni)} m</b> · perimetro <b>{fmt(conto.perimetro)} m</b></div>
+                {conto.accessori.nastroMetri > 0 && <div>Nastro: <b>{fmt(conto.accessori.nastroMetri)} m</b>{conto.accessori.nastroRotoli ? ` (${conto.accessori.nastroRotoli} rotoli)` : ""}</div>}
+                {conto.accessori.collanteQuantita > 0 && <div>Collante: <b>{fmt(conto.accessori.collanteQuantita)} {conto.accessori.collanteUnita}</b>{conto.accessori.collanteConfezioni ? ` (${conto.accessori.collanteConfezioni} confezioni)` : ""}</div>}
+                {conto.accessori.profiliMetri > 0 && <div>Profili: <b>{fmt(conto.accessori.profiliMetri)} m</b>{conto.accessori.profiliBarre ? ` (${conto.accessori.profiliBarre} barre)` : ""}</div>}
+                <div className="md:col-span-2 border-t mt-1 pt-1">Materiale: <b>{euroStr(conto.prezzoMateriale)}</b> <span className="text-muted-foreground">(accessori a parte, prezzo da mettere nell'ordine)</span></div>
+              </div>
+              <Button size="sm" disabled={readOnly} onClick={addToCart}><PackageCheck className="w-3.5 h-3.5 mr-1" /> Aggiungi al preventivo</Button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -72,6 +72,7 @@ const App = () => (
             <Route path="/vendite" element={<Navigate to="/preventivi?tab=magazzino" replace />} />
             <Route path="/tappeti-danza" element={<Navigate to="/preventivi?tab=magazzino&sub=danza" replace />} />
             <Route path="/vernici-ignifughe" element={<Navigate to="/preventivi?tab=magazzino&sub=ignifugo" replace />} />
+            <Route path="/pavimentazioni" element={<Navigate to="/preventivi?tab=magazzino&sub=pavimenti" replace />} />
             <Route path="/d/:codice" element={<DocumentoPubblico />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/reset-password" element={<ResetPassword />} />

@@ -3146,6 +3146,9 @@ function FloorSection({ items, setItems, scopeKey }: { items: ArticoloPavimento[
             { descrizione: "Collante / fondo", um: "kg" },
             { descrizione: "Profili / battiscopa", um: "m" },
           ]}
+          picker={(onPick, onClose) => (
+            <FloorPickerDialog items={items} onPick={onPick} onClose={onClose} />
+          )}
         />
       ) : mode === "catalogo" ? (
         <div className="space-y-3">
@@ -3338,6 +3341,42 @@ function ScegliDalMagazzino({ onClose, onPick, giaPresi }: {
               </button>
             );
           })}
+        </div>
+        <DialogFooter><Button variant="outline" onClick={onClose}>Chiudi</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Sceglie un articolo del listino pavimentazioni per una riga dell'ordine manuale. */
+function FloorPickerDialog({ items, onPick, onClose }: {
+  items: ArticoloPavimento[]; onPick: (i: PickedItem) => void; onClose: () => void;
+}) {
+  const [cerca, setCerca] = useState("");
+  const q = cerca.trim().toLowerCase();
+  const righe = items.filter((a) => !q || `${a.nome} ${(a.colori ?? []).join(" ")} ${a.nota ?? ""}`.toLowerCase().includes(q));
+  const scegli = (a: ArticoloPavimento) => {
+    const misura = a.tipo === "rotolo" ? `h ${fmt(a.larghezza)} m` : `${fmt(a.larghezza)} × ${fmt(a.lunghezza)} m`;
+    onPick({ label: `${a.nome} · ${misura}`, um: a.tipo === "rotolo" ? "m²" : "pz" });
+    onClose();
+  };
+  return (
+    <Dialog open onOpenChange={(ap) => { if (!ap) onClose(); }}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader><DialogTitle>Scegli dal listino pavimentazioni</DialogTitle></DialogHeader>
+        <Input autoFocus value={cerca} onChange={(e) => setCerca(e.target.value)} placeholder="Cerca per nome o colore…" className="h-9 text-[13px]" />
+        <div className="max-h-[55vh] overflow-auto space-y-1">
+          {items.length === 0 && <p className="text-[12px] text-muted-foreground p-2">Il listino è vuoto: aggiungi gli articoli da «Listino».</p>}
+          {items.length > 0 && righe.length === 0 && <p className="text-[12px] text-muted-foreground p-2">Nessun articolo con questo nome.</p>}
+          {righe.map((a) => (
+            <button key={a.id} onClick={() => scegli(a)} className="w-full text-left border rounded-md p-2 hover:bg-muted/40">
+              <div className="text-[12px] font-medium">{a.nome || "(senza nome)"}</div>
+              <div className="text-[11px] text-muted-foreground">
+                {a.tipo === "rotolo" ? `rotolo h ${fmt(a.larghezza)} m · ${euroStr(a.prezzoMq)}/m²` : `pannello ${fmt(a.larghezza)} × ${fmt(a.lunghezza)} m · ${euroStr(a.prezzoPannello)}/pz`}
+                {a.spessoreMm ? ` · ${fmt(a.spessoreMm)} mm` : ""}
+              </div>
+            </button>
+          ))}
         </div>
         <DialogFooter><Button variant="outline" onClick={onClose}>Chiudi</Button></DialogFooter>
       </DialogContent>

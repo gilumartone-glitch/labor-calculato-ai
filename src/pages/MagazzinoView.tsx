@@ -7,6 +7,7 @@ import { InventoryDeptView } from "@/components/produzione/InventoryDeptView";
 import { InvDept, INV_DEPT_LABEL } from "@/lib/produzione/types";
 import { loadCatalogCloud } from "@/lib/catalog";
 import { Catalog, DepartmentKey } from "@/components/calculator/types";
+import { MagazzinoUnificato } from "@/components/magazzino/MagazzinoUnificato";
 
 /**
  * Magazzino virtuale unico — mostra TUTTO il listino per reparto con:
@@ -19,15 +20,18 @@ import { Catalog, DepartmentKey } from "@/components/calculator/types";
 
 const TABS: InvDept[] = ["stampa", "tappezzeria", "falegnameria"];
 
+/** «Tutto»: la fotografia del magazzino unico. Le altre schede restano quelle di officina. */
+type Scheda = "tutto" | InvDept;
+
 const MagazzinoView = () => {
   const { user, loading: authLoading } = useAuth();
   const { loading: permLoading, isAdmin, approved } = usePermissions();
-  const [tab, setTab] = useState<InvDept>("stampa");
+  const [tab, setTab] = useState<Scheda>("tutto");
   const [catalogs, setCatalogs] = useState<Partial<Record<InvDept, Catalog | null>>>({});
   const [loadingCat, setLoadingCat] = useState(false);
 
   useEffect(() => {
-    if (catalogs[tab] !== undefined) return;
+    if (tab === "tutto" || catalogs[tab] !== undefined) return;
     let cancelled = false;
     (async () => {
       setLoadingCat(true);
@@ -56,7 +60,7 @@ const MagazzinoView = () => {
               <Package className="w-7 h-7" /> Magazzino virtuale
             </h1>
             <p className="text-xs text-muted-foreground mt-1">
-              Tutto il listino, carico/scarico immediato, sfridi e misure personalizzate.
+              Un elenco solo: quello del Gestionale e quello d'officina insieme, diviso per reparto.
               Condiviso con <Link to="/produzione/magazzino" className="text-primary hover:underline inline-flex items-center gap-1">Produzione → Magazzino <ExternalLink className="w-3 h-3" /></Link>
             </p>
           </div>
@@ -64,7 +68,15 @@ const MagazzinoView = () => {
       </header>
 
       <main className="w-full px-8 py-6 space-y-5">
-        <div className="flex gap-1 border-b-2 border-ink/15">
+        <div className="flex gap-1 border-b-2 border-ink/15 overflow-x-auto">
+          <button
+            onClick={() => setTab("tutto")}
+            className={`px-6 py-3 text-sm uppercase tracking-wider font-bold border-b-2 -mb-[2px] transition-colors whitespace-nowrap ${
+              tab === "tutto" ? "border-primary text-primary" : "border-transparent text-ink/50 hover:text-ink"
+            }`}
+          >
+            Tutto il magazzino
+          </button>
           {TABS.map((d) => {
             const active = d === tab;
             return (
@@ -81,7 +93,9 @@ const MagazzinoView = () => {
           })}
         </div>
 
-        {loadingCat && catalogs[tab] === undefined ? (
+        {tab === "tutto" ? (
+          <MagazzinoUnificato />
+        ) : loadingCat && catalogs[tab] === undefined ? (
           <div className="p-10 grid place-items-center text-muted-foreground">
             <Loader2 className="w-5 h-5 animate-spin" />
           </div>

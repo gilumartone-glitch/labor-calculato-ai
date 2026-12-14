@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, Loader2, Mail, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
 import { collegamentoPosta, indirizzi } from "@/lib/gestionale/email-documento";
+import { cambiaFirma, firmaPredefinita, leggiFirmeEmail, type FirmeEmail } from "@/lib/gestionale/firma-email";
 import {
   casellaProposta, casellePerContesto, CONTESTI_EMAIL, inviaEmail, leggiCaselle, ricordaCasella, storicoEmail,
   type Caselle, type ContestoEmail, type EmailInviata,
@@ -39,19 +40,34 @@ export const InviaEmailDialog = ({ email, onClose, creaPdf }: {
   const [da, setDa] = useState("");
   const [storico, setStorico] = useState<EmailInviata[]>([]);
   const [occupato, setOccupato] = useState(false);
+  const [firme, setFirme] = useState<FirmeEmail>({});
+  const ultimaFirma = useRef("");
+  const [erroreFirme, setErroreFirme] = useState("");
+  const [tentativo, setTentativo] = useState(0);
 
   useEffect(() => {
     if (!email) return;
     setA(email.a); setCc(""); setOggetto(email.oggetto); setTesto(email.testo); setCaselle(null); setDa(""); setStorico([]);
+    ultimaFirma.current = firmaPredefinita(email.testo);
+    setFirme({}); setErroreFirme("");
     let vivo = true;
-    void leggiCaselle().then((c) => {
+    void Promise.all([leggiCaselle(), leggiFirmeEmail()]).then(([c, firmeLette]) => {
       if (!vivo) return;
+      setFirme(firmeLette);
       setCaselle(c);
       setDa(casellaProposta(email.contesto, casellePerContesto(email.contesto, c).map((x) => x.indirizzo)));
-    });
+    }).catch((e: unknown) => { if (vivo) setErroreFirme(e instanceof Error ? e.message : String(e)); });
     void storicoEmail({ documento_id: email.documentoId, anagrafica_id: email.anagraficaId, contesto: email.contesto }).then((s) => { if (vivo) setStorico(s); });
     return () => { vivo = false; };
-  }, [email]);
+  }, [email, tentativo]);
+
+  useEffect(() => {
+    if (!email || !caselle) return;
+    const firma = firme[da] || firmaPredefinita(email.testo);
+    const precedente = ultimaFirma.current;
+    setTesto((t) => cambiaFirma(t, precedente, firma));
+    ultimaFirma.current = firma;
+  }, [da, firme, email, caselle]);
 
   if (!email) return null;
 
@@ -106,7 +122,7 @@ export const InviaEmailDialog = ({ email, onClose, creaPdf }: {
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader><DialogTitle>Invia per email</DialogTitle></DialogHeader>
         <div className="grid gap-3">
-          {caselle === null ? (
+          {erroreFirme ? <div role="alert" className="text-sm text-destructive">{erroreFirme} <Button size="sm" variant="outline" onClick={() => setTentativo((t) => t + 1)}>Riprova</Button></div> : caselle === null ? (
             <p className="text-sm text-muted-foreground flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Leggo le caselle da cui si può spedire…</p>
           ) : diretto ? (
             <div>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, KeyRound, Loader2, Plus, PlugZap, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -9,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "@/hooks/use-toast";
 import { usePermissions } from "@/hooks/usePermissions";
 import { CONTESTI_EMAIL, type ContestoEmail } from "@/lib/gestionale/invio-email";
+import { leggiFirmeEmail, salvaFirmaEmail, type FirmeEmail } from "@/lib/gestionale/firma-email";
 import {
   aggiornaCasella, creaCasella, documentiProposti, impostaPassword, leggiImpostazioniEmail, mancanzeCasella, normalizzaIndirizzo,
   provaCasella, salvaServerPosta, type CasellaEmail, type ImpostazioniEmail as Impostazioni,
@@ -31,11 +33,13 @@ const SceltaDocumenti = ({ valore, onChange, disabled, prefisso }: { valore: Con
 );
 
 /** Una casella già salvata: documenti abilitati, password, prova, attiva sì/no. */
-const SchedaCasella = ({ casella, imp, puoModificare, ricarica }: { casella: CasellaEmail; imp: Impostazioni; puoModificare: boolean; ricarica: () => Promise<void> }) => {
+const SchedaCasella = ({ casella, firmaSalvata, firmeDisponibili, imp, puoModificare, ricarica }: { casella: CasellaEmail; firmaSalvata: string; firmeDisponibili: boolean; imp: Impostazioni; puoModificare: boolean; ricarica: () => Promise<void> }) => {
+  const [firma, setFirma] = useState(firmaSalvata);
+  useEffect(() => { setFirma(firmaSalvata); }, [firmaSalvata]);
   const [nome, setNome] = useState(casella.nome);
   const [documenti, setDocumenti] = useState<ContestoEmail[]>(casella.documenti);
   const [password, setPassword] = useState("");
-  const [occupato, setOccupato] = useState<"" | "salva" | "password" | "prova">("");
+  const [occupato, setOccupato] = useState<"" | "salva" | "password" | "prova" | "firma">("");
   useEffect(() => { setNome(casella.nome); setDocumenti(casella.documenti); }, [casella]);
 
   const salvata = imp.conPassword[casella.id];
@@ -62,6 +66,15 @@ const SchedaCasella = ({ casella, imp, puoModificare, ricarica }: { casella: Cas
       <div className="grid md:grid-cols-[16rem_1fr] gap-3">
         <div><Label>Nome (come la vede l'operatore)</Label><Input value={nome} disabled={!puoModificare} onChange={(e) => setNome(e.target.value)} placeholder="es. Commerciale" /></div>
         <div><Label>Può spedire</Label><div className="pt-2"><SceltaDocumenti prefisso={casella.id} valore={documenti} onChange={setDocumenti} disabled={!puoModificare} /></div></div>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={`firma-${casella.id}`}>Firma delle email</Label>
+        <Textarea id={`firma-${casella.id}`} rows={5} value={firma} disabled={!puoModificare || !firmeDisponibili || occupato !== ""}
+          onChange={(e) => setFirma(e.target.value)} placeholder="Cordiali saluti&#10;Nome e cognome&#10;Azienda · Telefono · Sito web" />
+        {puoModificare && <Button size="sm" variant="outline" disabled={!firmeDisponibili || firma.trim() === firmaSalvata || occupato !== ""}
+          onClick={() => esegui("firma", () => salvaFirmaEmail(casella.indirizzo, firma), "Firma salvata")}>
+          {occupato === "firma" && <Loader2 className="w-4 h-4 mr-1 animate-spin" />} Salva firma
+        </Button>}
       </div>
       {puoModificare && (
         <div className="flex flex-wrap items-end gap-2">
@@ -97,10 +110,14 @@ export const ImpostazioniEmail = () => {
   const [nuova, setNuova] = useState({ indirizzo: "", nome: "", password: "" });
   const [documentiNuova, setDocumentiNuova] = useState<ContestoEmail[] | null>(null);
   const [occupato, setOccupato] = useState(false);
+  const [firme, setFirme] = useState<FirmeEmail | null>(null);
+  const [erroreFirme, setErroreFirme] = useState("");
 
   const ricarica = useCallback(async () => {
     const letto = await leggiImpostazioniEmail();
     setImp(letto); setHost(letto.smtp.host); setPorta(String(letto.smtp.porta));
+    try { setFirme(await leggiFirmeEmail()); setErroreFirme(""); }
+    catch (e) { setFirme(null); setErroreFirme(e instanceof Error ? e.message : String(e)); }
   }, []);
   useEffect(() => { void ricarica().catch(errore); }, [ricarica]);
 
@@ -153,7 +170,8 @@ export const ImpostazioniEmail = () => {
           La password si scrive una volta, viene conservata cifrata sul server e non si può più rileggere, solo sostituire. Una casella non si cancella: si disattiva.
         </p>
         {imp.caselle.length === 0 && <p className="text-sm border-2 border-ink/20 bg-paper rounded-sm px-3 py-4 text-center text-muted-foreground">Nessuna casella: aggiungi la prima qui sotto.</p>}
-        {imp.caselle.map((c) => <SchedaCasella key={c.id} casella={c} imp={imp} puoModificare={isAdmin} ricarica={ricarica} />)}
+        {erroreFirme && <div role="alert" className="text-sm text-destructive">{erroreFirme} <Button size="sm" variant="outline" onClick={() => void ricarica().catch(errore)}>Riprova</Button></div>}
+        {imp.caselle.map((c) => <SchedaCasella key={c.id} casella={c} firmaSalvata={firme?.[c.indirizzo] ?? ""} firmeDisponibili={firme !== null} imp={imp} puoModificare={isAdmin} ricarica={ricarica} />)}
       </section>
 
       {isAdmin && (

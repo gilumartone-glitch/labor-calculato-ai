@@ -1,6 +1,7 @@
 import { num } from "@/lib/format";
 import type { Catalog, DepartmentState, DepartmentTotals, PieceLine, SubProject } from "@/components/calculator/types";
 import { pieceTotal } from "@/lib/piece";
+import { laboratoryMinimumByPiece } from "@/lib/laboratory-minimum";
 import type { CustomerType } from "@/lib/pricing";
 import { getProductWorks } from "@/components/calculator/types";
 import type { AliquotaIva, RigaBozza } from "./documenti";
@@ -72,7 +73,8 @@ function vociReparto(d: RiepilogoProgetto["departments"][number]): Voce[] {
   const totalePezzi = Number(d.totals.pieces) || 0;
   if (pezzi.length > 0 && totalePezzi > 0) {
     const copie = (p: PieceLine) => (Number(p.quantity) > 0 ? Number(p.quantity) : 1);
-    let pesi = pezzi.map((p) => pesoPezzo(p, d.catalog, d.customer));
+    const minimo = d.key === "stampa" && d.catalog ? laboratoryMinimumByPiece(pezzi, d.catalog, d.customer) : new Map<string, number>();
+    let pesi = pezzi.map((p) => pesoPezzo(p, d.catalog, d.customer) + (minimo.get(p.id) ?? 0));
     if (pesi.some((x) => x <= 0)) pesi = pezzi.map(copie);
     const somma = pesi.reduce((a, x) => a + x, 0);
     const uniti = new Map<string, Voce>();

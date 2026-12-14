@@ -1,5 +1,7 @@
 # Tasks
 
+- [x] Apply the Laboratory order-wide 0.5 m² material/thickness minimum to department rows, summary and quote allocation; 23 focused tests passed and signed-in existing Laboratory/summary both show 82.17 EUR without editing records. Ten pre-existing sfrido tests fail in unchanged calculation code; no publication requested.
+
 - [x] Add per-mailbox company-logo upload/removal and preview in signatures; embed the saved raster logo by CID in direct email with escaped HTML and a plain-text alternative. Focused tests, local MIME composition and signed-in browser upload/reopen/preview/removal with intercepted storage passed; email function deployed and unauthenticated request denied. No company logos changed or customer email sent; frontend not published.
 
 - [x] Add per-mailbox plain-text signatures in Gestionale > Impostazioni > Mail using existing protected settings; verify composition, sender switching and dispatch payload in focused tests, plus signed-in browser save/reopen and quote preview with intercepted signature storage. No company signatures changed, customer emails sent, or publication requested.

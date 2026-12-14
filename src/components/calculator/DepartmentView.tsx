@@ -31,6 +31,7 @@ import {
   recomputeGroupWithMixedBins,
 } from "@/lib/nesting";
 import { materialAwareCatalog, withoutInitialScrap } from "@/lib/piece-catalog";
+import { laboratoryMinimumByPiece } from "@/lib/laboratory-minimum";
 import { CustomerType, CUSTOMER_LABEL, priceMultiplier } from "@/lib/pricing";
 import { CreateCommessaButton } from "./CreateCommessaButton";
 import { CommessaReparto } from "@/components/flow/types";
@@ -119,6 +120,11 @@ export const DepartmentView = ({
     (s, m) => s + m.quantity * m.unitCost, 0
   );
   const allPieces = state.pieces ?? [];
+  // Calculate over the whole order, even when consulting one finished product.
+  const laboratoryMinimum = useMemo(
+    () => deptKey === "stampa" ? laboratoryMinimumByPiece(allPieces, catalog, customerType) : new Map<string, number>(),
+    [deptKey, allPieces, catalog, customerType],
+  );
   // Se un sub-progetto è attivo, TUTTI i calcoli e la vista del reparto sono
   // limitati alle lavorazioni di quel prodotto finito. Su "Tutti" (activeSubProjectId=null)
   // si vedono tutte, raggruppate. Le mutazioni di stato usano `allPieces` per non
@@ -349,12 +355,12 @@ export const DepartmentView = ({
   const effectivePieceMaterialTotalQty = (p: PieceLine): number => {
     const dist = distributedMaterialByPieceId[p.id];
     if (dist != null) return dist.total; // sostituisce il naive
-    return pieceMaterialTotalQty(p, matCat(p), customerType);
+    return pieceMaterialTotalQty(p, matCat(p), customerType) + (laboratoryMinimum.get(p.id) ?? 0);
   };
   // Totale pezzo (materiale + lavorazioni + sfridi + surcharge) con override.
   const effectivePieceTotal = (p: PieceLine): number => {
     const dist = distributedMaterialByPieceId[p.id];
-    if (dist == null) return pieceTotal(p, matCat(p), customerType);
+    if (dist == null) return pieceTotal(p, matCat(p), customerType) + (laboratoryMinimum.get(p.id) ?? 0);
     // Ricalcolo: distribuito + lavorazioni per copia × qty. No sfrido iniziale
     // (Tappezzeria) e no leftoverScrap per pezzo (già dentro al nesting).
     const wb = pieceWorkBreakdown(p, matCat(p), customerType); // già × qty
@@ -466,7 +472,7 @@ export const DepartmentView = ({
     return base.map((b) => {
       const override = Number(b.piece.priceOverridePerSqm ?? 0);
       if (override > 0) {
-        const total = b.areaTot * override;
+        const total = b.areaTot * override + (laboratoryMinimum.get(b.piece.id) ?? 0);
         return {
           piece: b.piece,
           qty: b.qty,
@@ -483,7 +489,7 @@ export const DepartmentView = ({
       // materiale calcolato per-pezzo con la quota nesting e azzero lo sfrido
       // iniziale (già incluso — o assente — nel prezzo del nesting).
       const dist = distributedMaterialByPieceId[b.piece.id];
-      let material = b.material;
+      let material = b.material + (laboratoryMinimum.get(b.piece.id) ?? 0);
       let initialScrap = 0;
       let leftoverScrap = b.leftoverScrap;
       if (dist != null) {
@@ -1248,8 +1254,8 @@ export const DepartmentView = ({
                                 labCatalog={labCatalog}
                                 labPieces={labPieces}
                                 scrapDeducted={scrapDeducted}
-                                extraSurcharge={nestingScrapByPieceId[p.id] ?? 0}
-                                extraSurchargeLabel="Sfrido lastre"
+                                extraSurcharge={(nestingScrapByPieceId[p.id] ?? 0) + (laboratoryMinimum.get(p.id) ?? 0)}
+                                extraSurchargeLabel={laboratoryMinimum.get(p.id) ? "Minimo materiale 0,5 m² / sfrido lastre" : "Sfrido lastre"}
                                 materialCostOverrideSingle={getMaterialOverride(p.id)}
                                 materialMetersOverrideTotal={getMaterialMetersOverride(p.id)}
                                 nestingPanels={getNestingPanels(p.id)}

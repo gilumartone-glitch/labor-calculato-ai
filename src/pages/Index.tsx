@@ -14,6 +14,7 @@ import { buildPerimeterOpsForDept, perimeterCost } from "@/lib/perimeter";
 import { pieceTotal, aggregateScrapDeduction } from "@/lib/piece";
 import { computeNesting } from "@/lib/nesting";
 import { upholsteryPiecesTotal } from "@/lib/upholstery-totals";
+import { laboratoryMinimumByPiece } from "@/lib/laboratory-minimum";
 import { buildGhostMaterialsForLab } from "@/lib/ghost-materials";
 import { materialAwareCatalog, withoutInitialScrap } from "@/lib/piece-catalog";
 import { syncMaterialFromLabDimensions } from "@/lib/lab-sync";
@@ -470,6 +471,7 @@ const Index = () => {
     const s = stateForDept(key);
     const base = computeTotals(s);
     const piecesArr = s.pieces ?? [];
+    const minimum = key === "stampa" ? laboratoryMinimumByPiece(piecesArr, catalogs[key], customerForDept(key)) : new Map<string, number>();
     const matCat = (p: PieceLine) => {
       const c = materialAwareCatalog(p, catalogs[key], catalogs.stampa);
       return key === "tappezzeria" ? withoutInitialScrap(c) : c;
@@ -477,7 +479,7 @@ const Index = () => {
     const piecesT = key === "tappezzeria"
       ? upholsteryPiecesTotal(s, withoutInitialScrap(catalogs[key]), customerForDept(key))
       : piecesArr.reduce(
-        (acc, p) => acc + pieceTotal(p, matCat(p), customerForDept(key)),
+        (acc, p) => acc + pieceTotal(p, matCat(p), customerForDept(key)) + (minimum.get(p.id) ?? 0),
         0,
       ) -
       // Sfrido (1,5 m) una sola volta per stesso materiale nel reparto

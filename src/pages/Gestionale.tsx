@@ -39,6 +39,7 @@ import { ImpostazioniAvvio, ImpostazioniClaude, ImpostazioniIva, ImpostazioniSer
 import { ImpostazioniSdi } from "@/components/gestionale/ImpostazioniSdi";
 import { PonteMagazzino } from "@/components/gestionale/PonteMagazzino";
 import { CorreggiAccenti } from "@/components/gestionale/CorreggiAccenti";
+import { RaggruppaArticoli } from "@/components/gestionale/RaggruppaArticoli";
 import { archiviaInArrivo } from "@/lib/gestionale/sdi";
 import { leggiAzienda } from "@/lib/gestionale/azienda";
 import { CondizioniDialog } from "@/components/gestionale/ScadenzarioTab";
@@ -749,7 +750,7 @@ const Gestionale = () => {
               <Button data-nuovo onClick={() => setCondizioniImp(true)}><Settings className="w-4 h-4 mr-1" /> {puoScrivere ? "Aggiungi o modifica" : "Apri"}</Button>
               <CondizioniDialog open={condizioniImp} condizioni={condizioni} puoScrivere={puoScrivere} onOpenChange={setCondizioniImp} onChanged={caricaCondizioni} />
             </TabsContent>
-            <TabsContent value="imp-magazzino"><div className="space-y-10"><PonteMagazzino /><CorreggiAccenti /></div></TabsContent>
+            <TabsContent value="imp-magazzino"><div className="space-y-10"><PonteMagazzino /><RaggruppaArticoli /><CorreggiAccenti /></div></TabsContent>
             <TabsContent value="imp-copia" className="space-y-3 max-w-3xl">
               <p className="text-sm text-muted-foreground">
                 Scarica una copia completa del Gestionale (documenti, anagrafiche, magazzino, scadenze, prima nota, storico, email inviate) e controlla che una copia già scaricata sia integra.

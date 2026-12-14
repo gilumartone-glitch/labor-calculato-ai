@@ -13,7 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
 import {
-  elencoArticoli, elencoVarianti, creaArticolo, creaVariante, archiviaArticolo, archiviaVariante,
+  elencoArticoli, elencoVarianti, creaArticolo, creaVariante, archiviaArticolo, archiviaVariante, impostaRepartiArticolo,
   giacenzeVarianti, giacenzeBagni, elencoPezze, caricaPezza, tagliaPezza, elencoMovimenti, stornaMovimento,
 } from "@/lib/gestionale/api";
 import { elencoAnagrafiche, elencoAliquote, type Anagrafica, type AliquotaIva } from "@/lib/gestionale/documenti";
@@ -45,8 +45,8 @@ import { elencoCondizioni, type CondizionePagamento } from "@/lib/gestionale/sca
 import AnagraficheTab from "@/components/gestionale/AnagraficheTab";
 import type { ModoInvio } from "@/components/gestionale/DocumentiTab";
 import {
-  CATEGORIA_LABEL, descriviVariante, numeroOppureNull,
-  type Articolo, type Variante, type Categoria, type UnitaMisura, type GiacenzaBagno,
+  CATEGORIA_LABEL, REPARTI, REPARTO_LABEL, descriviVariante, numeroOppureNull,
+  type Articolo, type Variante, type Categoria, type UnitaMisura, type Reparto, type GiacenzaBagno,
   type PezzaGiacenza, type Movimento,
 } from "@/lib/gestionale/types";
 
@@ -70,6 +70,61 @@ const errore = (e: unknown) => toast({ title: "Errore", description: messaggio(e
 const UM_DEFAULT: Record<Categoria, UnitaMisura> = { tessuto: "m", pannello: "pz", altro: "pz" };
 
 /* ------------------------------------------------------------------ */
+/* Reparti: chi può usare un articolo del listino                      */
+/* ------------------------------------------------------------------ */
+/** Le caselle dei reparti: un articolo può stare in più d'uno. */
+const RepartiPicker = ({ valore, onChange }: { valore: Reparto[]; onChange: (v: Reparto[]) => void }) => (
+  <div className="flex flex-wrap gap-2 mt-1">
+    {REPARTI.map((r) => {
+      const scelto = valore.includes(r);
+      return (
+        <Button
+          key={r}
+          type="button"
+          size="sm"
+          variant={scelto ? "default" : "outline"}
+          onClick={() => onChange(scelto ? valore.filter((x) => x !== r) : [...valore, r])}
+        >
+          {REPARTO_LABEL[r]}
+        </Button>
+      );
+    })}
+  </div>
+);
+
+/** Cambia i reparti di un articolo che esiste già. */
+const RepartiDialog = ({ articolo, onClose, onSaved }: { articolo: Articolo | null; onClose: () => void; onSaved: () => void }) => {
+  const [scelti, setScelti] = useState<Reparto[]>([]);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { setScelti(articolo?.reparti ?? []); }, [articolo]);
+  if (!articolo) return null;
+  const salva = async () => {
+    setSaving(true);
+    try {
+      await impostaRepartiArticolo(articolo.id, scelti);
+      toast({ title: "Reparti aggiornati", description: scelti.length ? `${articolo.nome}: ${scelti.map((r) => REPARTO_LABEL[r]).join(", ")}.` : `${articolo.nome} non è assegnato a nessun reparto: resta a listino ma i reparti non lo vedono.` });
+      onSaved();
+      onClose();
+    } catch (e) { errore(e); } finally { setSaving(false); }
+  };
+  return (
+    <Dialog open onOpenChange={(a) => { if (!a) onClose(); }}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Reparti di «{articolo.nome}»</DialogTitle></DialogHeader>
+        <p className="text-sm text-muted-foreground">
+          In Vendite ogni reparto vede solo gli articoli che gli sono stati assegnati. Un articolo può stare in più reparti.
+        </p>
+        <RepartiPicker valore={scelti} onChange={setScelti} />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Annulla</Button>
+          <Button disabled={saving} onClick={salva}>{saving ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : null}Salva</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+/* ------------------------------------------------------------------ */
 /* Dialog: nuovo articolo                                              */
 /* ------------------------------------------------------------------ */
 const ArticoloDialog = ({ open, onOpenChange, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; onSaved: () => void }) => {
@@ -77,10 +132,11 @@ const ArticoloDialog = ({ open, onOpenChange, onSaved }: { open: boolean; onOpen
   const [nome, setNome] = useState("");
   const [categoria, setCategoria] = useState<Categoria>("tessuto");
   const [um, setUm] = useState<UnitaMisura>("m");
+  const [reparti, setReparti] = useState<Reparto[]>([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (open) { setCodice(""); setNome(""); setCategoria("tessuto"); setUm("m"); }
+    if (open) { setCodice(""); setNome(""); setCategoria("tessuto"); setUm("m"); setReparti([]); }
   }, [open]);
 
   const salva = async () => {
@@ -90,7 +146,7 @@ const ArticoloDialog = ({ open, onOpenChange, onSaved }: { open: boolean; onOpen
     }
     setSaving(true);
     try {
-      await creaArticolo({ codice: codice.trim().toUpperCase(), nome: nome.trim(), categoria, um });
+      await creaArticolo({ codice: codice.trim().toUpperCase(), nome: nome.trim(), categoria, um, reparti });
       onSaved();
       onOpenChange(false);
     } catch (e) { errore(e); } finally { setSaving(false); }
@@ -126,6 +182,10 @@ const ArticoloDialog = ({ open, onOpenChange, onSaved }: { open: boolean; onOpen
                 </SelectContent>
               </Select>
             </div>
+          </div>
+          <div>
+            <Label>Reparti che possono usarlo</Label>
+            <RepartiPicker valore={reparti} onChange={setReparti} />
           </div>
         </div>
         <DialogFooter>
@@ -406,6 +466,7 @@ const Gestionale = () => {
   const [articoliScelti, setArticoliScelti] = useState<Set<string>>(new Set());
   const [archiviaScelti, setArchiviaScelti] = useState<"no" | "chiedi" | string>("no");
   const [varianteDi, setVarianteDi] = useState<Articolo | null>(null);
+  const [repartiDi, setRepartiDi] = useState<Articolo | null>(null);
 
   const [varianteSel, setVarianteSel] = useState<string>("");
   const [bagni, setBagni] = useState<GiacenzaBagno[]>([]);
@@ -711,9 +772,11 @@ const Gestionale = () => {
                         <span className="font-mono text-xs text-muted-foreground">{a.codice}</span>
                         <h2 className="font-display text-lg font-semibold truncate">{a.nome}</h2>
                         <Badge variant="outline">{CATEGORIA_LABEL[a.categoria]}</Badge>
+                        {a.reparti.map((r) => <Badge key={r} variant="secondary">{REPARTO_LABEL[r]}</Badge>)}
                       </div>
                       {puoScrivere && (
                         <div className="flex items-center gap-1">
+                          <Button size="sm" variant="outline" onClick={() => setRepartiDi(a)} title="Scegli in quali reparti di Vendite si può usare">Reparti</Button>
                           <Button size="sm" variant="outline" onClick={() => setVarianteDi(a)}><Plus className="w-4 h-4 mr-1" /> Variante</Button>
                           <Button size="sm" variant="ghost" title="Archivia articolo" onClick={() => archivia("articolo", a.id, a.nome)}><Archive className="w-4 h-4" /></Button>
                         </div>
@@ -942,6 +1005,7 @@ const Gestionale = () => {
       </footer>
 
       <ArticoloDialog open={articoloDialog} onOpenChange={setArticoloDialog} onSaved={caricaAnagrafiche} />
+      <RepartiDialog articolo={repartiDi} onClose={() => setRepartiDi(null)} onSaved={caricaAnagrafiche} />
       <VarianteDialog articolo={varianteDi} onClose={() => setVarianteDi(null)} onSaved={caricaAnagrafiche} />
       <CaricoDialog variante={varianteCorrente} open={caricoDialog} onOpenChange={setCaricoDialog} onSaved={dopoMovimento} />
       <TaglioDialog pezza={taglioDi} onClose={() => setTaglioDi(null)} onSaved={dopoMovimento} />

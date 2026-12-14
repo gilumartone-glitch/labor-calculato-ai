@@ -1,4 +1,15 @@
 export type Categoria = "tessuto" | "pannello" | "altro";
+/** I reparti di Vendite che possono usare un articolo del listino. */
+export type Reparto = "danza" | "pavimenti" | "ignifugo" | "stampa" | "tessuti" | "nastri";
+export const REPARTI: Reparto[] = ["danza", "pavimenti", "ignifugo", "stampa", "tessuti", "nastri"];
+export const REPARTO_LABEL: Record<Reparto, string> = {
+  danza: "Tappeto danza",
+  pavimenti: "Pavimentazioni",
+  ignifugo: "Vernici ignifughe",
+  stampa: "Prodotti stampa",
+  tessuti: "Tessuti",
+  nastri: "Nastri",
+};
 export type UnitaMisura = "m" | "m2" | "pz";
 
 export const CATEGORIA_LABEL: Record<Categoria, string> = {
@@ -14,6 +25,8 @@ export type Articolo = {
   categoria: Categoria;
   um: UnitaMisura;
   note: string | null;
+  /** In quali reparti di Vendite si può usare. Vuoto = a listino ma nessun reparto se lo prende. */
+  reparti: Reparto[];
   archiviato_il: string | null;
 };
 
@@ -38,7 +51,7 @@ export type Variante = {
   archiviato_il: string | null;
 };
 
-export type NuovoArticolo = Pick<Articolo, "codice" | "nome" | "categoria" | "um"> & { note?: string | null };
+export type NuovoArticolo = Pick<Articolo, "codice" | "nome" | "categoria" | "um"> & { note?: string | null; reparti?: Reparto[] };
 
 export type NuovaVariante = Pick<Variante, "articolo_id" | "codice"> &
   Partial<Omit<Variante, "id" | "articolo_id" | "codice" | "archiviato_il">>;

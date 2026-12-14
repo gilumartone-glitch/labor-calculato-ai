@@ -3,6 +3,7 @@ import type {
   Articolo, Variante, NuovoArticolo, NuovaVariante, GiacenzaVariante, GiacenzaBagno,
   PezzaGiacenza, Movimento,
 } from "./types";
+import { REPARTI, type Reparto } from "./types";
 
 // Le tabelle gest_* non sono ancora nei tipi generati (src/integrations/supabase/types.ts):
 // finché non vengono rigenerati, l'accesso passa da qui con i tipi dichiarati a mano.
@@ -26,10 +27,23 @@ const normalizzaVariante = (r: Variante): Variante => ({
   prezzo_um: numNull(r.prezzo_um),
 });
 
+/** I reparti arrivano sempre come elenco, anche da un articolo scritto prima che il campo esistesse. */
+const normalizzaArticolo = (a: Articolo): Articolo => ({
+  ...a,
+  reparti: Array.isArray(a?.reparti) ? REPARTI.filter((r) => a.reparti.includes(r)) : [],
+});
+
 export async function elencoArticoli(): Promise<Articolo[]> {
   return esito<Articolo[]>(
     await db.from("gest_articoli").select("*").is("archiviato_il", null).order("nome"),
-  );
+  ).map(normalizzaArticolo);
+}
+
+/** Cambia i reparti che possono usare un articolo. Non tocca nient'altro della scheda. */
+export async function impostaRepartiArticolo(articoloId: string, reparti: Reparto[]): Promise<void> {
+  // senza doppioni e nell'ordine fisso dei reparti, così il campo resta leggibile
+  const puliti = REPARTI.filter((r) => reparti.includes(r));
+  esito(await db.from("gest_articoli").update({ reparti: puliti }).eq("id", articoloId));
 }
 
 export async function elencoVarianti(): Promise<Variante[]> {
@@ -40,7 +54,8 @@ export async function elencoVarianti(): Promise<Variante[]> {
 }
 
 export async function creaArticolo(dati: NuovoArticolo): Promise<Articolo> {
-  return esito<Articolo>(await db.from("gest_articoli").insert(dati).select("*").single());
+  const reparti = REPARTI.filter((r) => (dati.reparti ?? []).includes(r));
+  return normalizzaArticolo(esito<Articolo>(await db.from("gest_articoli").insert({ ...dati, reparti }).select("*").single()));
 }
 
 export async function creaVariante(dati: NuovaVariante): Promise<Variante> {

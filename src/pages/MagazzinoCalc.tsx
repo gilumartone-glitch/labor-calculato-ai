@@ -21,11 +21,12 @@ import { useNavigate } from "react-router-dom";
 import { CUSTOMER_LABEL, type CustomerType, type PriceMode, priceMultiplier, sellPrice } from "@/lib/pricing";
 import { saleMaterialPrice } from "@/lib/sale-material-pricing";
 import {
-  calcolaPavimentazione, daMagazzino, etichettaMagazzino,
-  type Area, type ArticoloPavimento, type RegoleAccessori,
+  calcolaPavimentazione, cosaManca, daVoceListino,
+  type Area, type ArticoloPavimento, type DatiReparto, type RegoleAccessori,
 } from "@/lib/pavimentazioni";
-import { elencoArticoli, elencoVarianti } from "@/lib/gestionale/api";
-import type { Articolo as ArticoloGest, Variante as VarianteGest } from "@/lib/gestionale/types";
+import { elencoArticoli, elencoVarianti, impostaRepartiArticolo } from "@/lib/gestionale/api";
+import { cercaVoci, conReparto, voceDi, vociDelReparto, type VoceListino } from "@/lib/gestionale/listino-reparti";
+import { REPARTO_LABEL, type Articolo as ArticoloGest, type Variante as VarianteGest } from "@/lib/gestionale/types";
 
 /* ============== Tipi ============== */
 type DanceRoll = {
@@ -111,8 +112,9 @@ type MagState = {
   fireProducts: FireProduct[];
   printProducts: SaleProduct[];
   fabricProducts: SaleProduct[];
-  /** Listino pavimentazioni: rotoli e pannelli nello stesso elenco. */
-  floorItems: ArticoloPavimento[];
+  /** Dati tecnici del reparto pavimentazioni, agganciati alla variante del listino generale.
+   *  I prodotti stanno nel listino del Gestionale: qui c'è solo quello che lui non sa. */
+  floorItems: ({ id: string } & DatiReparto)[];
 };
 const initial: MagState = { version: 5, danceRolls: [], tapeRolls: [], fireProducts: [], printProducts: [], fabricProducts: [], floorItems: [] };
 const MAGAZZINO_LOCAL_KEYS = ["officina:magazzino-calc:v5", "officina:magazzino-calc:v4", "officina:magazzino-calc:v3"];
@@ -140,22 +142,17 @@ const hydrate = (raw: unknown): MagState => {
         note: r.note,
       }))
     : [];
-  const floorItems: ArticoloPavimento[] = Array.isArray(p.floorItems)
-    ? (p.floorItems as unknown[]).map((raw): ArticoloPavimento => {
-        const f = (raw ?? {}) as Record<string, unknown>;
-        const n = (v: unknown) => Number(v ?? 0);
-        const comune = {
-          id: typeof f.id === "string" ? f.id : uid(),
-          nome: typeof f.nome === "string" ? f.nome : "",
-          spessoreMm: f.spessoreMm != null ? n(f.spessoreMm) : undefined,
-          colori: Array.isArray(f.colori) ? f.colori.map(String).filter(Boolean) : [],
-          nota: typeof f.nota === "string" ? f.nota : undefined,
-        };
-        return f.tipo === "pannello"
-          ? { ...comune, tipo: "pannello", larghezza: n(f.larghezza), lunghezza: n(f.lunghezza), prezzoPannello: n(f.prezzoPannello) }
-          : { ...comune, tipo: "rotolo", larghezza: n(f.larghezza), lunghezzaPezza: n(f.lunghezzaPezza), prezzoMq: n(f.prezzoMq),
-              altreLunghezze: Array.isArray(f.altreLunghezze) ? f.altreLunghezze.map(n).filter((x: number) => x > 0) : [] };
-      })
+  const floorItems: ({ id: string } & DatiReparto)[] = Array.isArray(p.floorItems)
+    ? (p.floorItems as unknown[])
+        .map((raw) => {
+          const f = (raw ?? {}) as Record<string, unknown>;
+          return {
+            id: typeof f.id === "string" ? f.id : "",
+            lunghezzaPezza: Number(f.lunghezzaPezza ?? 0) || 0,
+            altreLunghezze: Array.isArray(f.altreLunghezze) ? f.altreLunghezze.map(Number).filter((n: number) => n > 0) : [],
+          };
+        })
+        .filter((f) => f.id)
     : [];
   const fireProducts: FireProduct[] = Array.isArray(p.fireProducts)
     ? p.fireProducts.map((f: any) => ({
@@ -462,7 +459,7 @@ export default function MagazzinoCalc({ scopeKey }: { scopeKey?: string } = {}) 
           scopeKey={scopeKey}
         />
       ) : sub === "pavimenti" ? (
-        <FloorSection items={state.floorItems ?? []} setItems={(floorItems) => update({ floorItems })} scopeKey={scopeKey} />
+        <FloorSection extra={state.floorItems ?? []} setExtra={(floorItems) => update({ floorItems })} scopeKey={scopeKey} />
       ) : sub === "ignifugo" ? (
         <FireSection products={state.fireProducts ?? []} setProducts={(fireProducts) => update({ fireProducts })} />
       ) : sub === "stampa" ? (
@@ -3015,17 +3012,25 @@ function SaleProductSection({
 }
 
 /* ============== Sezione Pavimentazioni ============== */
-/**
- * Stesso impianto del Tappeto danza: listino, calcolo della superficie, righe nel carrello
- * vendite della scheda di Progettazione. Qui però il listino tiene insieme due modi di vendere,
- * a rotolo e a pannello, e il calcolo aggiunge gli accessori della posa.
- * Tutta l'aritmetica sta in src/lib/pavimentazioni.ts, con i suoi test.
- */
 const euroStr = (n: number) => `€ ${fmt(n)}`;
 
-function FloorSection({ items, setItems, scopeKey }: { items: ArticoloPavimento[]; setItems: (v: ArticoloPavimento[]) => void; scopeKey?: string | null }) {
+/**
+ * I prodotti vengono dal listino generale (gli articoli del Gestionale assegnati al reparto
+ * «pavimenti»): qui non si crea e non si copia niente. Il reparto tiene solo i dati tecnici che
+ * il listino non ha — la lunghezza della pezza — agganciati alla variante.
+ * L'aritmetica sta in src/lib/pavimentazioni.ts, con i suoi test.
+ */
+function FloorSection({ extra, setExtra, scopeKey }: {
+  extra: ({ id: string } & DatiReparto)[];
+  setExtra: (v: ({ id: string } & DatiReparto)[]) => void;
+  scopeKey?: string | null;
+}) {
   const readOnly = useReadOnly();
   const [mode, setMode] = useState<"calcolo" | "catalogo" | "ordine">("calcolo");
+  const [articoli, setArticoli] = useState<ArticoloGest[]>([]);
+  const [varianti, setVarianti] = useState<VarianteGest[]>([]);
+  const [stato, setStato] = useState<"carico" | "pronto" | "errore">("carico");
+  const [assegnaAperto, setAssegnaAperto] = useState(false);
   const [selectedId, setSelectedId] = useState<string>("");
   const [aree, setAree] = useState<Area[]>([{ id: uid(), nome: "", larghezza: 0, lunghezza: 0 }]);
   const [conNastro, setConNastro] = useState(false);
@@ -3038,9 +3043,16 @@ function FloorSection({ items, setItems, scopeKey }: { items: ArticoloPavimento[
   const [collanteUnita, setCollanteUnita] = useState("kg");
   const [conProfili, setConProfili] = useState(false);
   const [profiloBarra, setProfiloBarra] = useState(0);
-  const [magazzinoAperto, setMagazzinoAperto] = useState(false);
 
-  // Cambiando scheda di progetto si riparte da zero, come nella danza.
+  const carica = () => {
+    setStato("carico");
+    Promise.all([elencoArticoli(), elencoVarianti()])
+      .then(([a, v]) => { setArticoli(a); setVarianti(v); setStato("pronto"); })
+      .catch(() => setStato("errore"));
+  };
+  useEffect(carica, []);
+
+  // Cambiando scheda di progetto il calcolo riparte da zero, come nella danza.
   const lastScope = useRef<string | null | undefined>(null);
   useEffect(() => {
     if (lastScope.current === scopeKey) return;
@@ -3050,35 +3062,55 @@ function FloorSection({ items, setItems, scopeKey }: { items: ArticoloPavimento[
     setConNastro(false); setConCollante(false); setConProfili(false);
   }, [scopeKey]);
 
-  const selected = selectedId ? items.find((i) => i.id === selectedId) : undefined;
+  const voci = useMemo(() => vociDelReparto(articoli, varianti, "pavimenti"), [articoli, varianti]);
+  const datiDi = (id: string): DatiReparto => extra.find((e) => e.id === id) ?? {};
+  const prodotti = useMemo(() => voci.map((v) => ({ voce: v, art: daVoceListino(v, datiDi(v.id)) })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [voci, extra]);
+  const selected = selectedId ? prodotti.find((p) => p.art.id === selectedId) : undefined;
+
   const regole: RegoleAccessori = {
     ...(conNastro ? { nastro: { giunzioni: nastroGiunzioni, perimetro: nastroPerimetro, metriPerRotolo: nastroPerRotolo } } : {}),
     ...(conCollante ? { collante: { consumoPerMq: collanteConsumo, perConfezione: collantePerConf, unita: collanteUnita } } : {}),
     ...(conProfili ? { profili: { lunghezzaBarra: profiloBarra } } : {}),
   };
-  const conto = useMemo(() => (selected ? calcolaPavimentazione(aree, selected, regole) : null),
+  const conto = useMemo(() => (selected ? calcolaPavimentazione(aree, selected.art, regole) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [selected, aree, conNastro, nastroGiunzioni, nastroPerimetro, nastroPerRotolo, conCollante, collanteConsumo, collantePerConf, collanteUnita, conProfili, profiloBarra]);
 
   const setArea = (id: string, patch: Partial<Area>) => setAree(aree.map((a) => (a.id === id ? { ...a, ...patch } : a)));
-  const misure = (a: ArticoloPavimento) => a.tipo === "rotolo"
+  const setPezza = (id: string, lunghezzaPezza: number) =>
+    setExtra([...extra.filter((e) => e.id !== id), { ...datiDi(id), id, lunghezzaPezza }]);
+
+  const descrivi = (a: ArticoloPavimento) => a.tipo === "rotolo"
     ? `rotolo h ${fmt(a.larghezza)} m · ${euroStr(a.prezzoMq)}/m²`
     : `pannello ${fmt(a.larghezza)} × ${fmt(a.lunghezza)} m · ${euroStr(a.prezzoPannello)}/pz`;
+
+  /** Toglie l'articolo dal reparto: resta nel listino generale, ma qui non si vede più. */
+  const togliDalReparto = async (voce: VoceListino) => {
+    const art = articoli.find((a) => a.id === voce.articoloId);
+    if (!art) return;
+    try {
+      await impostaRepartiArticolo(art.id, conReparto(art.reparti, "pavimenti", false));
+      toast.success(`${art.nome} tolto da ${REPARTO_LABEL.pavimenti}`);
+      carica();
+    } catch { toast.error("Non riesco a cambiare i reparti dell'articolo"); }
+  };
 
   /** Le righe calcolate finiscono nel carrello vendite della scheda (salesCarts.pavimenti). */
   const addToCart = () => {
     if (!selected || !conto || conto.pose.length === 0) { toast.error("Prima scegli l'articolo e le misure"); return; }
-    const nome = `Pavimentazione ${selected.nome}`.trim();
+    const art = selected.art;
     const righe: CartLine[] = [];
-    if (selected.tipo === "rotolo" && conto.mqComprati > 0) {
-      righe.push({ id: uid(), materialId: "", qty: conto.mqComprati, name: nome,
-        variant: `pezza h ${fmt(selected.larghezza)} m · ${fmt(conto.metriLineari)} m lineari`,
-        unit: "m²", priceSell: selected.prezzoMq, pricePurchase: selected.prezzoMq, category: "pavimenti" });
+    if (art.tipo === "rotolo" && conto.mqComprati > 0) {
+      righe.push({ id: uid(), materialId: "", qty: conto.mqComprati, name: art.nome,
+        variant: `pezza h ${fmt(art.larghezza)} m · ${fmt(conto.metriLineari)} m lineari`,
+        unit: "m²", priceSell: art.prezzoMq, pricePurchase: art.prezzoMq, category: "pavimenti" });
     }
-    if (selected.tipo === "pannello" && conto.pannelli > 0) {
-      righe.push({ id: uid(), materialId: "", qty: conto.pannelli, name: nome,
-        variant: `pannelli ${fmt(selected.larghezza)} × ${fmt(selected.lunghezza)} m`,
-        unit: "pz", priceSell: selected.prezzoPannello, pricePurchase: selected.prezzoPannello, category: "pavimenti" });
+    if (art.tipo === "pannello" && conto.pannelli > 0) {
+      righe.push({ id: uid(), materialId: "", qty: conto.pannelli, name: art.nome,
+        variant: `pannelli ${fmt(art.larghezza)} × ${fmt(art.lunghezza)} m`,
+        unit: "pz", priceSell: art.prezzoPannello, pricePurchase: art.prezzoPannello, category: "pavimenti" });
     }
     const acc = conto.accessori;
     if (acc.nastroMetri > 0) {
@@ -3087,8 +3119,9 @@ function FloorSection({ items, setItems, scopeKey }: { items: ArticoloPavimento[
         unit: "m", priceSell: 0, pricePurchase: 0, category: "pavimenti" });
     }
     if (acc.collanteQuantita > 0) {
-      righe.push({ id: uid(), materialId: "", qty: acc.collanteConfezioni ?? acc.collanteQuantita, name: `Collante / fondo${acc.collanteUnita !== "kg" ? ` (${acc.collanteUnita})` : ""}`,
-        variant: acc.collanteConfezioni ? `confezioni da ${fmt(collantePerConf)} ${acc.collanteUnita} (${fmt(acc.collanteQuantita)} ${acc.collanteUnita})` : `${fmt(acc.collanteQuantita)} ${acc.collanteUnita}`,
+      righe.push({ id: uid(), materialId: "", qty: acc.collanteConfezioni ?? acc.collanteQuantita,
+        name: `Collante / fondo${acc.collanteUnita !== "kg" ? ` (${acc.collanteUnita})` : ""}`,
+        variant: acc.collanteConfezioni ? `confezioni da ${fmt(collantePerConf)} ${acc.collanteUnita}` : `${fmt(acc.collanteQuantita)} ${acc.collanteUnita}`,
         unit: acc.collanteConfezioni ? "pz" : "kg", priceSell: 0, pricePurchase: 0, category: "pavimenti" });
     }
     if (acc.profiliMetri > 0) {
@@ -3101,37 +3134,34 @@ function FloorSection({ items, setItems, scopeKey }: { items: ArticoloPavimento[
     toast.success(`Aggiunto al preventivo: ${righe.length} riga/e`);
   };
 
-  const nuovo = (tipo: "rotolo" | "pannello") => {
-    const base = { id: uid(), nome: tipo === "rotolo" ? "Nuova pavimentazione" : "Nuovo pannello", colori: [] as string[] };
-    const art: ArticoloPavimento = tipo === "rotolo"
-      ? { ...base, tipo: "rotolo", larghezza: 2, lunghezzaPezza: 25, prezzoMq: 0 }
-      : { ...base, tipo: "pannello", larghezza: 1, lunghezza: 2, prezzoPannello: 0 };
-    setItems([...items, art]);
-    setSelectedId(art.id);
-    setMode("catalogo");
-  };
-  /** I due tipi di articolo hanno campi diversi: la modifica arriva per nome di campo e si fonde qui. */
-  const aggiorna = (id: string, patch: Record<string, string | number | undefined>) =>
-    setItems(items.map((i) => (i.id === id ? ({ ...i, ...patch } as ArticoloPavimento) : i)));
+  const vuoto = stato === "pronto" && voci.length === 0;
 
   return (
     <div className="space-y-4">
       <div className="flex gap-2 flex-wrap">
         <Button size="sm" variant={mode === "calcolo" ? "default" : "outline"} onClick={() => setMode("calcolo")}>Calcolo superficie</Button>
-        <Button size="sm" variant={mode === "catalogo" ? "default" : "outline"} onClick={() => setMode("catalogo")}>Listino</Button>
+        <Button size="sm" variant={mode === "catalogo" ? "default" : "outline"} onClick={() => setMode("catalogo")}>Listino del reparto</Button>
         <Button size="sm" variant={mode === "ordine" ? "default" : "outline"} onClick={() => setMode("ordine")}>Ordine manuale</Button>
       </div>
 
-      {magazzinoAperto && (
-        <ScegliDalMagazzino
-          onClose={() => setMagazzinoAperto(false)}
-          giaPresi={items.map((i) => i.nota ?? "")}
-          onPick={(art, v) => {
-            const nuovoArt = daMagazzino(art, v, uid());
-            setItems([...items, nuovoArt]);
-            setSelectedId(nuovoArt.id);
-            toast.success(`${nuovoArt.nome} aggiunto al listino`);
-          }}
+      {stato === "carico" && <p className="text-[12px] text-muted-foreground">Carico il listino…</p>}
+      {stato === "errore" && (
+        <p className="text-[12px] text-destructive">Non riesco a leggere il listino del Gestionale. <button className="underline" onClick={carica}>Riprova</button></p>
+      )}
+      {vuoto && (
+        <div className="border rounded-md p-3 text-[12px] space-y-2 bg-muted/30">
+          <p>Nessun articolo assegnato a questo reparto. I prodotti stanno nel listino del Gestionale: scegli quali può usare Pavimentazioni.</p>
+          <Button size="sm" disabled={readOnly} onClick={() => setAssegnaAperto(true)}><PackageCheck className="w-3.5 h-3.5 mr-1" /> Assegna articoli al reparto</Button>
+        </div>
+      )}
+
+      {assegnaAperto && (
+        <AssegnaAlReparto
+          reparto="pavimenti"
+          articoli={articoli}
+          varianti={varianti}
+          onClose={() => setAssegnaAperto(false)}
+          onFatto={carica}
         />
       )}
 
@@ -3147,44 +3177,39 @@ function FloorSection({ items, setItems, scopeKey }: { items: ArticoloPavimento[
             { descrizione: "Profili / battiscopa", um: "m" },
           ]}
           picker={(onPick, onClose) => (
-            <FloorPickerDialog items={items} onPick={onPick} onClose={onClose} />
+            <FloorPickerDialog prodotti={prodotti} onPick={onPick} onClose={onClose} />
           )}
         />
       ) : mode === "catalogo" ? (
         <div className="space-y-3">
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline" disabled={readOnly} onClick={() => nuovo("rotolo")}><Plus className="w-3.5 h-3.5 mr-1" /> Articolo a rotolo</Button>
-            <Button size="sm" variant="outline" disabled={readOnly} onClick={() => nuovo("pannello")}><Plus className="w-3.5 h-3.5 mr-1" /> Articolo a pannello</Button>
-            <Button size="sm" disabled={readOnly} onClick={() => setMagazzinoAperto(true)}><PackageCheck className="w-3.5 h-3.5 mr-1" /> Prendi dal magazzino</Button>
+          <div className="flex gap-2 items-center flex-wrap">
+            <Button size="sm" disabled={readOnly} onClick={() => setAssegnaAperto(true)}><Plus className="w-3.5 h-3.5 mr-1" /> Assegna articoli al reparto</Button>
+            <span className="text-[11px] text-muted-foreground">I prodotti si creano e si prezzano nel Gestionale; qui si dice quali usa questo reparto.</span>
           </div>
-          {items.length === 0 && <p className="text-[12px] text-muted-foreground">Il listino è vuoto: aggiungi il primo articolo.</p>}
           <div className="space-y-2">
-            {items.map((a) => (
-              <div key={a.id} className="border rounded-md p-3 space-y-2">
-                <div className="flex gap-2 items-center">
-                  <span className="text-[10px] uppercase tracking-wider font-mono px-1.5 py-0.5 rounded bg-muted">{a.tipo}</span>
-                  <Input className="h-8 text-[12px] flex-1" value={a.nome} disabled={readOnly} onChange={(e) => aggiorna(a.id, { nome: e.target.value })} placeholder="Nome articolo" />
-                  <Button size="sm" variant="ghost" disabled={readOnly} onClick={() => setItems(items.filter((x) => x.id !== a.id))}><Trash2 className="w-3.5 h-3.5" /></Button>
-                </div>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                  {a.tipo === "rotolo" ? (
-                    <>
-                      <div><Label className="text-[10px]">Larghezza pezza (m)</Label><Input type="number" step="0.01" className="h-8 text-[12px]" value={a.larghezza || ""} disabled={readOnly} onChange={(e) => aggiorna(a.id, { larghezza: Number(e.target.value) })} /></div>
-                      <div><Label className="text-[10px]">Lunghezza pezza (m)</Label><Input type="number" step="0.5" className="h-8 text-[12px]" value={a.lunghezzaPezza || ""} disabled={readOnly} onChange={(e) => aggiorna(a.id, { lunghezzaPezza: Number(e.target.value) })} /></div>
-                      <div><Label className="text-[10px]">Prezzo al m²</Label><Input type="number" step="0.01" className="h-8 text-[12px]" value={a.prezzoMq || ""} disabled={readOnly} onChange={(e) => aggiorna(a.id, { prezzoMq: Number(e.target.value) })} /></div>
-                    </>
-                  ) : (
-                    <>
-                      <div><Label className="text-[10px]">Larghezza (m)</Label><Input type="number" step="0.01" className="h-8 text-[12px]" value={a.larghezza || ""} disabled={readOnly} onChange={(e) => aggiorna(a.id, { larghezza: Number(e.target.value) })} /></div>
-                      <div><Label className="text-[10px]">Lunghezza (m)</Label><Input type="number" step="0.01" className="h-8 text-[12px]" value={a.lunghezza || ""} disabled={readOnly} onChange={(e) => aggiorna(a.id, { lunghezza: Number(e.target.value) })} /></div>
-                      <div><Label className="text-[10px]">Prezzo al pannello</Label><Input type="number" step="0.01" className="h-8 text-[12px]" value={a.prezzoPannello || ""} disabled={readOnly} onChange={(e) => aggiorna(a.id, { prezzoPannello: Number(e.target.value) })} /></div>
-                    </>
+            {prodotti.map(({ voce, art }) => {
+              const manca = cosaManca(art);
+              return (
+                <div key={voce.id} className="border rounded-md p-3 space-y-2">
+                  <div className="flex gap-2 items-center flex-wrap">
+                    <span className="font-mono text-[10px] text-muted-foreground">{voce.codice}/{voce.codiceVariante}</span>
+                    <span className="text-[12px] font-medium flex-1">{art.nome}</span>
+                    <span className="text-[11px] text-muted-foreground">{descrivi(art)}</span>
+                    <Button size="sm" variant="ghost" disabled={readOnly} title="Toglilo da questo reparto" onClick={() => togliDalReparto(voce)}><Trash2 className="w-3.5 h-3.5" /></Button>
+                  </div>
+                  {art.tipo === "rotolo" && (
+                    <div className="w-44">
+                      <Label className="text-[10px]">Lunghezza pezza (m)</Label>
+                      <Input type="number" step="0.5" className="h-8 text-[12px]" value={art.lunghezzaPezza || ""} disabled={readOnly}
+                        onChange={(e) => setPezza(voce.id, Number(e.target.value))} />
+                    </div>
                   )}
-                  <div><Label className="text-[10px]">Spessore (mm)</Label><Input type="number" step="0.1" className="h-8 text-[12px]" value={a.spessoreMm || ""} disabled={readOnly} onChange={(e) => aggiorna(a.id, { spessoreMm: Number(e.target.value) })} /></div>
+                  {manca.length > 0 && (
+                    <p className="text-[11px] text-muted-foreground">Manca {manca.join(", ")}. {art.tipo === "rotolo" && !art.prezzoMq ? "Il prezzo si sistema nel Gestionale." : ""}</p>
+                  )}
                 </div>
-                <Input className="h-8 text-[12px]" value={a.nota ?? ""} disabled={readOnly} onChange={(e) => aggiorna(a.id, { nota: e.target.value })} placeholder="Nota (facoltativa)" />
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       ) : (
@@ -3202,21 +3227,19 @@ function FloorSection({ items, setItems, scopeKey }: { items: ArticoloPavimento[
             <Button size="sm" variant="outline" onClick={() => setAree([...aree, { id: uid(), nome: "", larghezza: 0, lunghezza: 0 }])}><Plus className="w-3.5 h-3.5 mr-1" /> Aggiungi zona</Button>
           </div>
 
-          <div>
-            <Label className="text-[11px] uppercase tracking-wider font-mono">Articolo</Label>
-            {items.length === 0 ? (
-              <p className="text-[12px] text-muted-foreground mt-1">Il listino è vuoto: aprilo e aggiungi il primo articolo.</p>
-            ) : (
+          {prodotti.length > 0 && (
+            <div>
+              <Label className="text-[11px] uppercase tracking-wider font-mono">Articolo</Label>
               <div className="grid md:grid-cols-2 gap-2 mt-1">
-                {items.map((a) => (
-                  <button key={a.id} onClick={() => setSelectedId(a.id)} className={`text-left border rounded-md p-2 ${selectedId === a.id ? "border-ink bg-muted/60" : "hover:bg-muted/30"}`}>
-                    <div className="text-[12px] font-medium">{a.nome || "(senza nome)"}</div>
-                    <div className="text-[11px] text-muted-foreground">{misure(a)}{a.spessoreMm ? ` · ${fmt(a.spessoreMm)} mm` : ""}</div>
+                {prodotti.map(({ voce, art }) => (
+                  <button key={voce.id} onClick={() => setSelectedId(art.id)} className={`text-left border rounded-md p-2 ${selectedId === art.id ? "border-ink bg-muted/60" : "hover:bg-muted/30"}`}>
+                    <div className="text-[12px] font-medium">{art.nome}</div>
+                    <div className="text-[11px] text-muted-foreground">{descrivi(art)}{art.spessoreMm ? ` · ${fmt(art.spessoreMm)} mm` : ""}</div>
                   </button>
                 ))}
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
           <div className="border rounded-md p-3 space-y-2">
             <Label className="text-[11px] uppercase tracking-wider font-mono">Accessori</Label>
@@ -3248,7 +3271,7 @@ function FloorSection({ items, setItems, scopeKey }: { items: ArticoloPavimento[
 
           {conto && conto.pose.length > 0 && selected && (
             <div className="border rounded-md p-3 space-y-2 bg-muted/30">
-              <div className="text-[12px] font-medium">{selected.nome}</div>
+              <div className="text-[12px] font-medium">{selected.art.nome}</div>
               <div className="space-y-1">
                 {conto.pose.map(({ area, posa }, i) => (
                   <div key={area.id} className="text-[12px] flex flex-wrap gap-x-3">
@@ -3262,8 +3285,8 @@ function FloorSection({ items, setItems, scopeKey }: { items: ArticoloPavimento[
               <div className="text-[12px] grid md:grid-cols-2 gap-x-6 border-t pt-2">
                 <div>Superficie: <b>{fmt(conto.mqUtili)} m²</b> · comprati <b>{fmt(conto.mqComprati)} m²</b></div>
                 <div>Sfrido: <b>{fmt(conto.sfridoMq)} m²</b> ({fmt(conto.sfridoPct)}%)</div>
-                {selected.tipo === "rotolo" && <div>Metri lineari: <b>{fmt(conto.metriLineari)} m</b>{conto.pezze ? ` · ${conto.pezze.pezze} pezze da ${fmt(conto.pezze.lunghezza)} m (avanzo ${fmt(conto.pezze.metriAvanzo)} m)` : ""}</div>}
-                {selected.tipo === "pannello" && <div>Pannelli: <b>{conto.pannelli}</b></div>}
+                {selected.art.tipo === "rotolo" && <div>Metri lineari: <b>{fmt(conto.metriLineari)} m</b>{conto.pezze ? ` · ${conto.pezze.pezze} pezze da ${fmt(conto.pezze.lunghezza)} m (avanzo ${fmt(conto.pezze.metriAvanzo)} m)` : ""}</div>}
+                {selected.art.tipo === "pannello" && <div>Pannelli: <b>{conto.pannelli}</b></div>}
                 <div>Giunzioni: <b>{fmt(conto.metriGiunzioni)} m</b> · perimetro <b>{fmt(conto.perimetro)} m</b></div>
                 {conto.accessori.nastroMetri > 0 && <div>Nastro: <b>{fmt(conto.accessori.nastroMetri)} m</b>{conto.accessori.nastroRotoli ? ` (${conto.accessori.nastroRotoli} rotoli)` : ""}</div>}
                 {conto.accessori.collanteQuantita > 0 && <div>Collante: <b>{fmt(conto.accessori.collanteQuantita)} {conto.accessori.collanteUnita}</b>{conto.accessori.collanteConfezioni ? ` (${conto.accessori.collanteConfezioni} confezioni)` : ""}</div>}
@@ -3279,66 +3302,60 @@ function FloorSection({ items, setItems, scopeKey }: { items: ArticoloPavimento[
   );
 }
 
-/**
- * Sceglie una variante dal listino del Gestionale (gli articoli portati da Mexal) e la porta
- * nel listino pavimentazioni. Non tocca il magazzino: ne fa solo una copia come articolo di listino,
- * che da lì si corregge a mano (lunghezza pezza, prezzo se l'unità di misura non si convertiva).
- */
-function ScegliDalMagazzino({ onClose, onPick, giaPresi }: {
+/** Sceglie dal listino generale quali articoli può usare un reparto. Scrive solo il campo reparti. */
+function AssegnaAlReparto({ reparto, articoli, varianti, onClose, onFatto }: {
+  reparto: "pavimenti";
+  articoli: ArticoloGest[];
+  varianti: VarianteGest[];
   onClose: () => void;
-  onPick: (art: ArticoloGest, v: VarianteGest) => void;
-  giaPresi: string[];
+  onFatto: () => void;
 }) {
-  const [articoli, setArticoli] = useState<ArticoloGest[]>([]);
-  const [varianti, setVarianti] = useState<VarianteGest[]>([]);
   const [cerca, setCerca] = useState("");
-  const [stato, setStato] = useState<"carico" | "pronto" | "errore">("carico");
+  const [occupato, setOccupato] = useState<string | null>(null);
+  const tutte = useMemo(() => {
+    const perId = new Map(articoli.map((a) => [a.id, a]));
+    return varianti.map((v) => voceDi(perId.get(v.articolo_id), v)).filter((v): v is VoceListino => v != null);
+  }, [articoli, varianti]);
+  const righe = cercaVoci(tutte, cerca).slice(0, 200);
 
-  useEffect(() => {
-    let vivo = true;
-    Promise.all([elencoArticoli(), elencoVarianti()])
-      .then(([a, v]) => { if (!vivo) return; setArticoli(a); setVarianti(v); setStato("pronto"); })
-      .catch(() => { if (vivo) setStato("errore"); });
-    return () => { vivo = false; };
-  }, []);
-
-  const righe = useMemo(() => {
-    const perArticolo = new Map(articoli.map((a) => [a.id, a]));
-    const q = cerca.trim().toLowerCase();
-    return varianti
-      .map((v) => ({ v, a: perArticolo.get(v.articolo_id) }))
-      .filter((r): r is { v: VarianteGest; a: ArticoloGest } => r.a != null)
-      // le pavimentazioni stanno fra i pannelli e gli «altro»: i tessuti sono un'altra cosa
-      .filter((r) => r.a.categoria !== "tessuto")
-      .filter((r) => !q || `${r.a.nome} ${r.a.codice} ${r.v.codice} ${r.v.colore ?? ""}`.toLowerCase().includes(q))
-      .slice(0, 200);
-  }, [articoli, varianti, cerca]);
+  const cambia = async (voce: VoceListino, dentro: boolean) => {
+    const art = articoli.find((a) => a.id === voce.articoloId);
+    if (!art) return;
+    setOccupato(art.id);
+    try {
+      await impostaRepartiArticolo(art.id, conReparto(art.reparti, reparto, dentro));
+      toast.success(`${art.nome} ${dentro ? "assegnato a" : "tolto da"} ${REPARTO_LABEL[reparto]}`);
+      onFatto();
+    } catch { toast.error("Non riesco a cambiare i reparti dell'articolo"); } finally { setOccupato(null); }
+  };
 
   return (
     <Dialog open onOpenChange={(a) => { if (!a) onClose(); }}>
       <DialogContent className="max-w-3xl">
-        <DialogHeader><DialogTitle>Prendi dal listino del magazzino</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>Articoli di {REPARTO_LABEL[reparto]}</DialogTitle></DialogHeader>
+        <p className="text-[12px] text-muted-foreground">
+          L'elenco è il listino del Gestionale. Assegnare un articolo al reparto non lo copia e non lo cambia:
+          dice solo che questo reparto può usarlo. Lo stesso articolo può stare in più reparti.
+        </p>
         <Input autoFocus value={cerca} onChange={(e) => setCerca(e.target.value)} placeholder="Cerca per nome, codice o colore…" className="h-9 text-[13px]" />
         <div className="max-h-[55vh] overflow-auto space-y-1">
-          {stato === "carico" && <p className="text-[12px] text-muted-foreground p-2">Carico il listino…</p>}
-          {stato === "errore" && <p className="text-[12px] text-destructive p-2">Non riesco a leggere il listino del magazzino.</p>}
-          {stato === "pronto" && righe.length === 0 && (
-            <p className="text-[12px] text-muted-foreground p-2">
-              Nessun articolo trovato. I tessuti restano fuori: qui ci sono pannelli e articoli generici.
-            </p>
-          )}
-          {righe.map(({ a, v }) => {
-            const preso = giaPresi.includes(`Magazzino ${a.codice}/${v.codice}`);
+          {righe.length === 0 && <p className="text-[12px] text-muted-foreground p-2">Nessun articolo con questo nome.</p>}
+          {righe.map((v) => {
+            const dentro = v.reparti.includes(reparto);
             return (
-              <button
-                key={v.id}
-                disabled={preso}
-                onClick={() => { onPick(a, v); onClose(); }}
-                className={`w-full text-left border rounded-md p-2 ${preso ? "opacity-50" : "hover:bg-muted/40"}`}
-              >
-                <div className="text-[12px] font-medium">{a.nome} <span className="text-muted-foreground font-mono text-[11px]">{a.codice}</span></div>
-                <div className="text-[11px] text-muted-foreground">{etichettaMagazzino({ nome: a.nome, codice: a.codice, um: a.um }, v)}{preso ? " · già nel listino" : ""}</div>
-              </button>
+              <div key={v.id} className="flex items-center gap-2 border rounded-md p-2">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[12px] font-medium truncate">{v.nome} <span className="font-mono text-[10px] text-muted-foreground">{v.codice}/{v.codiceVariante}</span></div>
+                  <div className="text-[11px] text-muted-foreground">
+                    {v.formatoMm ? `${fmt(v.formatoMm.larghezza / 1000)} × ${fmt(v.formatoMm.altezza / 1000)} m` : v.altezzaCm ? `h ${fmt(v.altezzaCm / 100)} m` : "misure non indicate"}
+                    {v.prezzoUm ? ` · € ${fmt(v.prezzoUm)}/${v.um === "m2" ? "m²" : v.um}` : " · prezzo non indicato"}
+                    {v.reparti.length > 0 ? ` · ${v.reparti.map((r) => REPARTO_LABEL[r]).join(", ")}` : ""}
+                  </div>
+                </div>
+                <Button size="sm" variant={dentro ? "outline" : "default"} disabled={occupato === v.articoloId} onClick={() => cambia(v, !dentro)}>
+                  {occupato === v.articoloId ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : dentro ? "Togli" : "Assegna"}
+                </Button>
+              </div>
             );
           })}
         </div>
@@ -3348,32 +3365,33 @@ function ScegliDalMagazzino({ onClose, onPick, giaPresi }: {
   );
 }
 
-/** Sceglie un articolo del listino pavimentazioni per una riga dell'ordine manuale. */
-function FloorPickerDialog({ items, onPick, onClose }: {
-  items: ArticoloPavimento[]; onPick: (i: PickedItem) => void; onClose: () => void;
+/** Sceglie un articolo del reparto per una riga dell'ordine manuale. */
+function FloorPickerDialog({ prodotti, onPick, onClose }: {
+  prodotti: { voce: VoceListino; art: ArticoloPavimento }[];
+  onPick: (i: PickedItem) => void;
+  onClose: () => void;
 }) {
   const [cerca, setCerca] = useState("");
   const q = cerca.trim().toLowerCase();
-  const righe = items.filter((a) => !q || `${a.nome} ${(a.colori ?? []).join(" ")} ${a.nota ?? ""}`.toLowerCase().includes(q));
-  const scegli = (a: ArticoloPavimento) => {
-    const misura = a.tipo === "rotolo" ? `h ${fmt(a.larghezza)} m` : `${fmt(a.larghezza)} × ${fmt(a.lunghezza)} m`;
-    onPick({ label: `${a.nome} · ${misura}`, um: a.tipo === "rotolo" ? "m²" : "pz" });
+  const righe = prodotti.filter(({ voce, art }) => !q || `${art.nome} ${voce.codice} ${voce.codiceVariante}`.toLowerCase().includes(q));
+  const scegli = (art: ArticoloPavimento) => {
+    const misura = art.tipo === "rotolo" ? `h ${fmt(art.larghezza)} m` : `${fmt(art.larghezza)} × ${fmt(art.lunghezza)} m`;
+    onPick({ label: `${art.nome} · ${misura}`, um: art.tipo === "rotolo" ? "m²" : "pz" });
     onClose();
   };
   return (
-    <Dialog open onOpenChange={(ap) => { if (!ap) onClose(); }}>
+    <Dialog open onOpenChange={(a) => { if (!a) onClose(); }}>
       <DialogContent className="max-w-2xl">
-        <DialogHeader><DialogTitle>Scegli dal listino pavimentazioni</DialogTitle></DialogHeader>
-        <Input autoFocus value={cerca} onChange={(e) => setCerca(e.target.value)} placeholder="Cerca per nome o colore…" className="h-9 text-[13px]" />
+        <DialogHeader><DialogTitle>Scegli dal listino di Pavimentazioni</DialogTitle></DialogHeader>
+        <Input autoFocus value={cerca} onChange={(e) => setCerca(e.target.value)} placeholder="Cerca per nome o codice…" className="h-9 text-[13px]" />
         <div className="max-h-[55vh] overflow-auto space-y-1">
-          {items.length === 0 && <p className="text-[12px] text-muted-foreground p-2">Il listino è vuoto: aggiungi gli articoli da «Listino».</p>}
-          {items.length > 0 && righe.length === 0 && <p className="text-[12px] text-muted-foreground p-2">Nessun articolo con questo nome.</p>}
-          {righe.map((a) => (
-            <button key={a.id} onClick={() => scegli(a)} className="w-full text-left border rounded-md p-2 hover:bg-muted/40">
-              <div className="text-[12px] font-medium">{a.nome || "(senza nome)"}</div>
+          {prodotti.length === 0 && <p className="text-[12px] text-muted-foreground p-2">Nessun articolo assegnato al reparto: assegnali dal «Listino del reparto».</p>}
+          {prodotti.length > 0 && righe.length === 0 && <p className="text-[12px] text-muted-foreground p-2">Nessun articolo con questo nome.</p>}
+          {righe.map(({ voce, art }) => (
+            <button key={voce.id} onClick={() => scegli(art)} className="w-full text-left border rounded-md p-2 hover:bg-muted/40">
+              <div className="text-[12px] font-medium">{art.nome}</div>
               <div className="text-[11px] text-muted-foreground">
-                {a.tipo === "rotolo" ? `rotolo h ${fmt(a.larghezza)} m · ${euroStr(a.prezzoMq)}/m²` : `pannello ${fmt(a.larghezza)} × ${fmt(a.lunghezza)} m · ${euroStr(a.prezzoPannello)}/pz`}
-                {a.spessoreMm ? ` · ${fmt(a.spessoreMm)} mm` : ""}
+                {art.tipo === "rotolo" ? `rotolo h ${fmt(art.larghezza)} m · ${euroStr(art.prezzoMq)}/m²` : `pannello ${fmt(art.larghezza)} × ${fmt(art.lunghezza)} m · ${euroStr(art.prezzoPannello)}/pz`}
               </div>
             </button>
           ))}

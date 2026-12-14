@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   accessoriPer, areaTotale, calcolaPavimentazione, perimetroTotale, pezzeIntere,
-  daMagazzino, etichettaMagazzino, posaMigliore, posaPannelli, posaRotolo, poseDi,
+  cosaManca, daMagazzino, daVoceListino, etichettaMagazzino, posaMigliore, posaPannelli, posaRotolo, poseDi,
   type ArticoloPavimento,
 } from "./pavimentazioni";
 
@@ -220,5 +220,54 @@ describe("daMagazzino", () => {
   it("l'etichetta dice codice, colore, misura e prezzo", () => {
     expect(etichettaMagazzino(art, { codice: "V1", colore: "Nero", altezza_cm: 200, prezzo_um: 12 })).toBe("V1 · Nero · h 2 m · € 12.00/m²");
     expect(etichettaMagazzino({ ...art, um: "pz" }, { codice: "V3", formato_larghezza_mm: 1000, formato_altezza_mm: 2000 })).toBe("V3 · 1 × 2 m");
+  });
+});
+
+describe("daVoceListino", () => {
+  const voce = { id: "v1", nome: "PVC · Nero", um: "m2" as const, spessoreMm: 2, altezzaCm: 200, formatoMm: null, prezzoUm: 12, colore: "Nero" };
+
+  it("legge un rotolo dall'altezza e tiene i dati di reparto", () => {
+    const a = daVoceListino(voce, { lunghezzaPezza: 25, altreLunghezze: [20, 0] });
+    expect(a.tipo).toBe("rotolo");
+    if (a.tipo === "rotolo") expect([a.larghezza, a.prezzoMq, a.lunghezzaPezza, a.altreLunghezze]).toEqual([2, 12, 25, [20]]);
+  });
+
+  it("converte il prezzo dal metro lineare con l'altezza", () => {
+    const a = daVoceListino({ ...voce, um: "m", prezzoUm: 8, altezzaCm: 160 });
+    if (a.tipo === "rotolo") expect(a.prezzoMq).toBe(5);
+  });
+
+  it("col formato diventa un pannello", () => {
+    const a = daVoceListino({ ...voce, um: "pz", formatoMm: { larghezza: 1000, altezza: 2000 }, prezzoUm: 30 });
+    expect(a.tipo).toBe("pannello");
+    if (a.tipo === "pannello") expect([a.larghezza, a.lunghezza, a.prezzoPannello]).toEqual([1, 2, 30]);
+  });
+
+  it("senza dati di reparto il rotolo non ha lunghezza pezza", () => {
+    const a = daVoceListino(voce);
+    if (a.tipo === "rotolo") expect(a.lunghezzaPezza).toBe(0);
+  });
+
+  it("il calcolo funziona lo stesso senza lunghezza pezza, solo senza contare le pezze", () => {
+    const c = calcolaPavimentazione([{ id: "a", larghezza: 5, lunghezza: 8 }], daVoceListino(voce));
+    expect(c.mqComprati).toBe(40);
+    expect(c.pezze).toBeNull();
+  });
+});
+
+describe("cosaManca", () => {
+  it("elenca quello che impedisce il calcolo", () => {
+    const vuoto = daVoceListino({ id: "v", nome: "X", um: "pz", spessoreMm: null, altezzaCm: null, formatoMm: null, prezzoUm: null, colore: null });
+    expect(cosaManca(vuoto)).toHaveLength(3);
+  });
+
+  it("su un rotolo completo resta solo la lunghezza pezza se manca", () => {
+    const a = daVoceListino({ id: "v", nome: "X", um: "m2", spessoreMm: null, altezzaCm: 200, formatoMm: null, prezzoUm: 10, colore: null });
+    expect(cosaManca(a)).toEqual(["la lunghezza della pezza (serve solo per contare le pezze intere)"]);
+  });
+
+  it("un pannello completo non manca di niente", () => {
+    const a = daVoceListino({ id: "v", nome: "X", um: "pz", spessoreMm: null, altezzaCm: null, formatoMm: { larghezza: 1000, altezza: 2000 }, prezzoUm: 30, colore: null });
+    expect(cosaManca(a)).toEqual([]);
   });
 });

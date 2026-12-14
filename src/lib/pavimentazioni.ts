@@ -312,3 +312,65 @@ export function etichettaMagazzino(art: ArticoloMagazzino, v: VarianteMagazzino)
   const prezzo = Number(v.prezzo_um ?? 0) > 0 ? `€ ${Number(v.prezzo_um).toFixed(2)}/${art.um === "m2" ? "m²" : art.um}` : "";
   return [v.codice, v.colore?.trim(), misura, prezzo].filter(Boolean).join(" · ");
 }
+
+/* ====== Dal listino generale (articoli del Gestionale assegnati al reparto) ====== */
+
+/** Quel poco che serve qui di una voce del listino generale. */
+export type VoceDiListino = {
+  id: string;
+  nome: string;
+  um: "m" | "m2" | "pz";
+  spessoreMm: number | null;
+  altezzaCm: number | null;
+  formatoMm: { larghezza: number; altezza: number } | null;
+  prezzoUm: number | null;
+  colore: string | null;
+};
+
+/** Quello che il listino generale non sa: lo tiene il reparto, agganciato alla voce. */
+export type DatiReparto = { lunghezzaPezza?: number; altreLunghezze?: number[] };
+
+/**
+ * La voce del listino generale letta come articolo di pavimentazione.
+ * Il tipo lo dicono le misure: col formato è un pannello, altrimenti un rotolo alto `altezzaCm`.
+ * Il prezzo si converte solo quando il conto è sicuro (al m², o dal metro lineare con l'altezza
+ * nota); altrimenti resta a zero, da sistemare nel listino del Gestionale.
+ */
+export function daVoceListino(v: VoceDiListino, extra: DatiReparto = {}): ArticoloPavimento {
+  const prezzo = v.prezzoUm ?? 0;
+  const comune = {
+    id: v.id,
+    nome: v.nome,
+    spessoreMm: v.spessoreMm ?? undefined,
+    colori: v.colore ? [v.colore] : [],
+  };
+  if (v.formatoMm) {
+    return {
+      ...comune, tipo: "pannello",
+      larghezza: arrotonda(v.formatoMm.larghezza / 1000, 3),
+      lunghezza: arrotonda(v.formatoMm.altezza / 1000, 3),
+      prezzoPannello: v.um === "pz" ? prezzo : 0,
+    };
+  }
+  const larghezza = arrotonda((v.altezzaCm ?? 0) / 100, 3);
+  return {
+    ...comune, tipo: "rotolo", larghezza,
+    lunghezzaPezza: Math.max(0, extra.lunghezzaPezza ?? 0),
+    altreLunghezze: (extra.altreLunghezze ?? []).filter((n) => n > 0),
+    prezzoMq: v.um === "m2" ? prezzo : v.um === "m" && larghezza > 0 ? arrotonda(prezzo / larghezza, 4) : 0,
+  };
+}
+
+/** Che cosa manca a una voce per poterci calcolare sopra: si dice all'utente, non si indovina. */
+export function cosaManca(a: ArticoloPavimento): string[] {
+  const mancanze: string[] = [];
+  if (a.tipo === "rotolo") {
+    if (!a.larghezza) mancanze.push("l'altezza della pezza");
+    if (!a.prezzoMq) mancanze.push("il prezzo al m²");
+    if (!a.lunghezzaPezza) mancanze.push("la lunghezza della pezza (serve solo per contare le pezze intere)");
+  } else {
+    if (!a.larghezza || !a.lunghezza) mancanze.push("le misure del pannello");
+    if (!a.prezzoPannello) mancanze.push("il prezzo al pannello");
+  }
+  return mancanze;
+}

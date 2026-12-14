@@ -24,9 +24,10 @@ import {
   calcolaPavimentazione, cosaManca, daVoceListino,
   type Area, type ArticoloPavimento, type DatiReparto, type RegoleAccessori,
 } from "@/lib/pavimentazioni";
-import { elencoArticoli, elencoVarianti, impostaRepartiArticolo } from "@/lib/gestionale/api";
+import { creaArticolo, creaVariante, elencoArticoli, elencoVarianti, impostaRepartiArticolo } from "@/lib/gestionale/api";
+import { preparaPiano, riassunto, type ProdottoDiReparto } from "@/lib/gestionale/porta-listini";
 import { cercaVoci, conReparto, voceDi, vociDelReparto, type VoceListino } from "@/lib/gestionale/listino-reparti";
-import { REPARTO_LABEL, type Articolo as ArticoloGest, type Variante as VarianteGest } from "@/lib/gestionale/types";
+import { REPARTO_LABEL, type Articolo as ArticoloGest, type Categoria, type Reparto, type Variante as VarianteGest } from "@/lib/gestionale/types";
 
 /* ============== Tipi ============== */
 type DanceRoll = {
@@ -420,12 +421,17 @@ export default function MagazzinoCalc({ scopeKey }: { scopeKey?: string } = {}) 
     return "danza";
   });
   const update = (patch: Partial<MagState>) => { if (!readOnly) setState({ ...state, ...patch, version: 5 }); };
+  const [portaAperto, setPortaAperto] = useState(false);
 
   return (
     <div className="space-y-6">
+      {portaAperto && <PortaListiniDialog state={state} onClose={() => setPortaAperto(false)} />}
       <div>
         <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-dept">// Vendite</div>
         <h2 className="font-display text-2xl font-semibold">Vendite · Calcolo & schede magazzino</h2>
+        <Button size="sm" variant="outline" className="mt-2" onClick={() => setPortaAperto(true)}>
+          <PackageCheck className="w-3.5 h-3.5 mr-1" /> Porta i listini nel listino generale
+        </Button>
         <p className="text-[12px] text-muted-foreground mt-0.5">
           {status === "saving" ? "Salvataggio listini…" : status === "error" ? "Errore salvataggio: non chiudere la pagina" : "Listini salvati"}
         </p>
@@ -3397,6 +3403,164 @@ function FloorPickerDialog({ prodotti, onPick, onClose }: {
           ))}
         </div>
         <DialogFooter><Button variant="outline" onClick={onClose}>Chiudi</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ============== Porta i listini dei reparti nel listino generale ============== */
+/**
+ * I prodotti dei listini di reparto diventano articoli del Gestionale, col loro reparto
+ * già assegnato. Aggiunge soltanto: i listini dei reparti restano dove sono e continuano
+ * a funzionare, e un prodotto che nel listino generale c'è già non si tocca.
+ */
+function prodottiDeiReparti(state: MagState): ProdottoDiReparto[] {
+  const fuori: ProdottoDiReparto[] = [];
+
+  for (const r of state.danceRolls ?? []) {
+    fuori.push({
+      id: r.id, nome: r.name, reparto: "danza", categoria: "altro", um: "m2",
+      nota: [r.note, r.rollLength ? `pezza ${r.rollLength} m` : ""].filter(Boolean).join(" · ") || null,
+      varianti: (r.colors?.length ? r.colors : [""]).map((c) => ({
+        codice: c || "STD", colore: c || null, prezzo: r.pricePerSqm ?? null,
+        altezzaCm: r.rollWidth ? r.rollWidth * 100 : null, spessoreMm: r.thicknessMm || null,
+      })),
+    });
+  }
+
+  for (const t of state.tapeRolls ?? []) {
+    fuori.push({
+      id: t.id, nome: t.name, reparto: "nastri", categoria: "altro", um: "pz",
+      nota: [t.note, t.rollLength ? `rotoli da ${t.rollLength} m` : "", t.widthMm ? `larghezza ${t.widthMm} mm` : ""].filter(Boolean).join(" · ") || null,
+      varianti: (t.colors?.length ? t.colors : [""]).map((c) => ({
+        codice: c || "STD", colore: c || null, prezzo: t.pricePerRoll ?? null,
+      })),
+    });
+  }
+
+  for (const f of state.fireProducts ?? []) {
+    // una variante per formato di latta: è lì che stanno i prezzi
+    const latte = f.cans?.length ? f.cans : [];
+    fuori.push({
+      id: f.id, nome: f.name, reparto: "ignifugo", categoria: "altro", um: "pz",
+      nota: [f.note, f.treatedMaterials ? `su ${f.treatedMaterials}` : "", f.colors?.length ? `colori: ${f.colors.join(", ")}` : ""].filter(Boolean).join(" · ") || null,
+      varianti: latte.length
+        ? latte.map((c) => ({ codice: c.label || `${c.kg}KG`, prezzo: c.price || null, nota: `latta ${c.label || c.kg} kg` }))
+        : [{ codice: "STD" }],
+    });
+  }
+
+  const daVendita = (p: SaleProduct, reparto: Reparto, categoria: Categoria): ProdottoDiReparto => ({
+    id: p.id, nome: p.name, reparto, categoria,
+    // il listino generale non ha i kg: restano pezzi, e il kg si legge nella nota
+    um: p.unit === "m" ? "m" : p.unit === "m²" ? "m2" : "pz",
+    nota: [p.detail, p.note, p.unit === "kg" ? "prezzo al kg" : ""].filter(Boolean).join(" · ") || null,
+    varianti: (p.variants?.length ? p.variants : [""]).map((v) => ({
+      codice: v || "STD", colore: v || null, prezzo: p.priceSell ?? null, costo: p.pricePurchase ?? null,
+    })),
+  });
+  for (const p of state.printProducts ?? []) fuori.push(daVendita(p, "stampa", "altro"));
+  for (const p of state.fabricProducts ?? []) fuori.push(daVendita(p, "tessuti", "tessuto"));
+
+  return fuori;
+}
+
+function PortaListiniDialog({ state, onClose }: { state: MagState; onClose: () => void }) {
+  const [articoli, setArticoli] = useState<ArticoloGest[] | null>(null);
+  const [errore, setErrore] = useState<string | null>(null);
+  const [occupato, setOccupato] = useState(false);
+  const [fatto, setFatto] = useState<{ creati: number; assegnati: number; falliti: string[] } | null>(null);
+
+  useEffect(() => {
+    elencoArticoli().then(setArticoli).catch(() => setErrore("Non riesco a leggere il listino del Gestionale."));
+  }, []);
+
+  const prodotti = useMemo(() => prodottiDeiReparti(state), [state]);
+  const piano = useMemo(() => (articoli ? preparaPiano(prodotti, articoli) : null), [prodotti, articoli]);
+
+  const esegui = async () => {
+    if (!piano) return;
+    setOccupato(true);
+    const falliti: string[] = [];
+    let creati = 0;
+    let assegnati = 0;
+    for (const v of piano.daCreare) {
+      try {
+        const art = await creaArticolo(v.articolo);
+        for (const variante of v.varianti) await creaVariante({ ...variante, articolo_id: art.id });
+        creati += 1;
+      } catch { falliti.push(v.articolo.nome); }
+    }
+    for (const g of piano.giaPresenti.filter((x) => !x.haIlReparto)) {
+      try {
+        await impostaRepartiArticolo(g.articoloId, conReparto(g.repartiAttuali, g.reparto, true));
+        assegnati += 1;
+      } catch { falliti.push(g.nome); }
+    }
+    setFatto({ creati, assegnati, falliti });
+    setOccupato(false);
+  };
+
+  return (
+    <Dialog open onOpenChange={(a) => { if (!a && !occupato) onClose(); }}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader><DialogTitle>Porta i listini dei reparti nel listino generale</DialogTitle></DialogHeader>
+        {errore && <p className="text-[12px] text-destructive">{errore}</p>}
+        {!articoli && !errore && <p className="text-[12px] text-muted-foreground">Leggo il listino del Gestionale…</p>}
+
+        {piano && !fatto && (
+          <div className="space-y-3 text-[12px]">
+            <p className="text-muted-foreground">
+              I prodotti qui sotto diventano articoli del Gestionale, già assegnati al loro reparto.
+              I listini dei reparti restano dove sono: non si cancella e non si sostituisce niente.
+              Un prodotto che nel listino generale c'è già non viene duplicato.
+            </p>
+            <p className="font-medium">{riassunto(piano)}</p>
+            <div className="max-h-[40vh] overflow-auto space-y-1 border rounded-md p-2">
+              {piano.daCreare.map((v) => (
+                <div key={v.origineId} className="flex gap-2">
+                  <span className="font-mono text-[10px] text-muted-foreground w-24 shrink-0">{v.articolo.codice}</span>
+                  <span className="flex-1">{v.articolo.nome}</span>
+                  <span className="text-muted-foreground">{REPARTO_LABEL[v.articolo.reparti![0]]} · {v.varianti.length} var.</span>
+                </div>
+              ))}
+              {piano.giaPresenti.map((g) => (
+                <div key={g.origineId} className="flex gap-2 text-muted-foreground">
+                  <span className="font-mono text-[10px] w-24 shrink-0">{g.codice}</span>
+                  <span className="flex-1">{g.nome}</span>
+                  <span>{g.haIlReparto ? "già a posto" : `da assegnare a ${REPARTO_LABEL[g.reparto]}`}</span>
+                </div>
+              ))}
+              {piano.scartati.map((s) => (
+                <div key={s.origineId} className="flex gap-2 text-muted-foreground">
+                  <span className="w-24 shrink-0">—</span>
+                  <span className="flex-1">{s.nome}</span>
+                  <span>saltato: {s.motivo}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {fatto && (
+          <div className="space-y-2 text-[12px]">
+            <p className="font-medium">Fatto: {fatto.creati} articoli creati, {fatto.assegnati} assegnati al reparto.</p>
+            {fatto.falliti.length > 0 && (
+              <p className="text-destructive">Non sono riuscito con: {fatto.falliti.join(", ")}. Riprova: quelli già creati non si ripetono.</p>
+            )}
+            <p className="text-muted-foreground">Da ora questi prodotti si modificano nel Gestionale. I listini dei reparti sono rimasti come erano.</p>
+          </div>
+        )}
+
+        <DialogFooter>
+          <Button variant="outline" disabled={occupato} onClick={onClose}>{fatto ? "Chiudi" : "Annulla"}</Button>
+          {!fatto && (
+            <Button disabled={occupato || !piano || piano.daCreare.length + piano.giaPresenti.filter((g) => !g.haIlReparto).length === 0} onClick={esegui}>
+              {occupato ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <PackageCheck className="w-4 h-4 mr-1" />}
+              Porta nel listino generale
+            </Button>
+          )}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

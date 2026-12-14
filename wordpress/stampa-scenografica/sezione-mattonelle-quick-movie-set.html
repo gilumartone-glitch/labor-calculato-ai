@@ -3,54 +3,90 @@
 .tfs .qms{margin:70px 0;padding:56px 48px;border-radius:18px;background:var(--light)}
 .tfs .qms .kick{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--teal);font-weight:700;margin-bottom:10px}
 .tfs .qms h2{font-size:clamp(28px,3.4vw,42px);line-height:1.1;margin-bottom:16px}
-.tfs .qms .lede{font-size:17px;max-width:820px;color:#444;margin:0 0 30px}
-.tfs .qms-vis{display:grid;grid-template-columns:2fr 1fr 1fr;gap:14px;margin:0 0 34px}
-.tfs .qms-vis>div{border-radius:12px;min-height:260px;background-size:cover;background-position:center}
-.tfs .qms-pt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:0 0 36px}
+.tfs .qms h3.qms-t{font-size:clamp(22px,2.4vw,30px);line-height:1.15;margin:46px 0 8px}
+.tfs .qms .lede{font-size:17px;max-width:840px;color:#444;margin:0 0 30px}
+.tfs .qms .sotto{color:#555;max-width:780px;margin:0 0 20px}
+.tfs .qms-f{margin:0;position:relative;border-radius:12px;overflow:hidden;background:#dde3e4}
+.tfs .qms-f img{display:block;width:100%;height:100%;object-fit:cover;aspect-ratio:16/9}
+.tfs .qms-f figcaption{position:absolute;left:0;right:0;bottom:0;padding:26px 16px 12px;font-size:13.5px;line-height:1.35;color:#fff;background:linear-gradient(0deg,rgba(10,20,24,.82),rgba(10,20,24,0))}
+.tfs .qms-vis{display:grid;grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr;gap:14px;margin:0 0 34px}
+.tfs .qms-vis .big{grid-row:1/3}.tfs .qms-vis .big img{aspect-ratio:auto}
+.tfs .qms-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0 0 10px}
+.tfs .qms-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:0 0 10px}
+.tfs .qms-pt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:0 0 10px}
 .tfs .qms-pt div{background:#fff;border-radius:12px;padding:22px 20px;border-top:3px solid var(--teal)}
 .tfs .qms-pt h3,.tfs .qms-dove h3{font-size:18px;margin-bottom:8px}
 .tfs .qms-pt p,.tfs .qms-dove p{font-size:14.5px;color:#555;margin:0}
-.tfs .qms-dove{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:0 0 36px}
-.tfs .qms-dove>div{background:linear-gradient(135deg,var(--p1),var(--p2));color:#dfe9eb;border-radius:12px;padding:26px 24px}
+.tfs .qms-dove{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:0 0 10px}
+.tfs .qms-dove>div{background:linear-gradient(135deg,var(--p1),var(--p2));color:#dfe9eb;border-radius:12px;overflow:hidden}
+.tfs .qms-dove .tx{padding:22px 24px 26px}
+.tfs .qms-dove .qms-f{border-radius:0}
 .tfs .qms-dove h3{color:#fff}.tfs .qms-dove p{color:#cfe0e3}
 .tfs .qms-dove .et{display:inline-block;font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:700;color:#7fe3e8;margin-bottom:8px}
-.tfs .qms-passi{list-style:none;counter-reset:q;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:0 0 34px;padding:0}
+.tfs .qms-passi{list-style:none;counter-reset:q;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:46px 0 34px;padding:0}
 .tfs .qms-passi li{counter-increment:q;position:relative;padding:46px 0 0;margin:0}
 .tfs .qms-passi li:before{content:"0" counter(q);position:absolute;top:0;left:0;font:800 32px/1 Ubuntu,Arial,sans-serif;color:var(--teal)}
 .tfs .qms-passi strong{display:block;font-family:Ubuntu,Arial,sans-serif;font-size:16px;margin-bottom:4px}
 .tfs .qms-passi span{font-size:14px;color:#555}
 .tfs .qms-cta{display:flex;flex-wrap:wrap;gap:10px}
 .tfs .qms .btn-light{background:#fff;border:1px solid var(--line)}
+.tfs .qms-form{margin-top:46px;background:#fff;border-radius:14px;padding:34px 34px 20px;border-top:4px solid var(--teal)}
+.tfs .qms-form h3{font-size:clamp(22px,2.4vw,30px);margin-bottom:6px}
+.tfs .qms-form>p{color:#555;margin:0 0 18px}
 @media(max-width:1024px){.tfs .qms{padding:40px 26px}.tfs .qms-pt,.tfs .qms-passi{grid-template-columns:1fr 1fr}}
-@media(max-width:640px){.tfs .qms{padding:32px 18px;border-radius:0;margin:50px -15px}.tfs .qms-vis{grid-template-columns:1fr}.tfs .qms-vis>div{min-height:200px}.tfs .qms-pt,.tfs .qms-passi,.tfs .qms-dove{grid-template-columns:1fr}}
+@media(max-width:640px){.tfs .qms{padding:32px 18px;border-radius:0;margin:50px -15px}.tfs .qms-vis,.tfs .qms-3,.tfs .qms-2,.tfs .qms-pt,.tfs .qms-passi,.tfs .qms-dove{grid-template-columns:1fr}.tfs .qms-vis{grid-template-rows:auto}.tfs .qms-vis .big{grid-row:auto}.tfs .qms-form{padding:24px 16px 10px}}
 </style>
-<div class="kick">Novità · Sistema Quick Movie Set</div>
-<h2>Mattonelle vere,<br><span class="tl">in scena in pochi minuti.</span></h2>
-<p class="lede">Stampiamo qualsiasi immagine su mattonelle in ceramica vera, in tutti i formati: cementine, maioliche, marmi, decori d'epoca o il disegno della vostra scenografia. Non è un adesivo né un pannello che le imita: è ceramica, con la luce, i bordi e le fughe di un rivestimento vero. Per questo regge anche i primi piani, in cucine e bagni di scena.</p>
+<div class="kick">Novità · Mattonelle personalizzate · Sistema Quick Movie Set</div>
+<h2>Mattonelle vere, personalizzate,<br><span class="tl">in scena in pochi minuti.</span></h2>
+<p class="lede">Stampiamo la vostra immagine su mattonelle in ceramica vera, in tutti i formati: il bozzetto dello scenografo, una maiolica d'epoca, una cementina, un marmo, perfino un panorama intero diviso su cento mattonelle. Non è un adesivo né un pannello che le imita: è ceramica, con la luce, i bordi e le fughe di un rivestimento vero. Per questo regge anche i primi piani, in cucine e bagni di scena.</p>
 <div class="qms-vis">
-<div class="ph">FOTO: cucina di scena rivestita con mattonelle stampate<br>(da caricare)</div>
-<div class="ph">FOTO: pannello Quick Movie Set montato in location<br>(da caricare)</div>
-<div class="ph">FOTO: dettaglio della mattonella e della fuga<br>(da caricare)</div>
+<figure class="qms-f big"><img src="https://tecnofra.it/wp-content/uploads/2026/12/mattonelle-quick-movie-set-cucina-di-scena-1300x743.jpg" alt="Cucina di scena rivestita con maioliche stampate su ceramica" loading="lazy" width="1300" height="743"><figcaption>Una cucina di scena rivestita con maioliche stampate su misura.</figcaption></figure>
+<figure class="qms-f "><img src="https://tecnofra.it/wp-content/uploads/2026/12/mattonelle-quick-movie-set-maioliche-limoni-1300x743.jpg" alt="Maioliche in ceramica stampate con limoni e decori blu" loading="lazy" width="1300" height="743"></figure>
+<figure class="qms-f "><img src="https://tecnofra.it/wp-content/uploads/2026/12/mattonelle-quick-movie-set-maioliche-vietri-1300x743.jpg" alt="Parete di maioliche in ceramica stile Vietri stampate" loading="lazy" width="1300" height="743"></figure>
 </div>
 <div class="qms-pt">
-<div><h3>Ceramica vera</h3><p>Mattonelle in ceramica da 8 mm stampate in sublimazione: il colore entra nella superficie smaltata e resiste ai lavaggi e alle riprese ravvicinate.</p></div>
-<div><h3>Qualsiasi immagine, ogni formato</h3><p>Tutti i formati delle mattonelle per sublimazione, dal 10×10 al 30×45 cm. Un'unica immagine può correre su più mattonelle e rivestire una parete intera.</p></div>
-<div><h3>Senza colla</h3><p>Con il sistema Quick Movie Set le mattonelle arrivano già montate su pannelli autoposanti a incastro: si applicano alla parete e si uniscono tra loro. Se preferite la posa tradizionale, si incollano come qualsiasi piastrella.</p></div>
+<div><h3>Personalizzate su misura</h3><p>Qualsiasi immagine, qualsiasi colore: dal vostro file o da un decoro scelto con noi. Un'unica immagine può correre su più mattonelle e rivestire una parete intera.</p></div>
+<div><h3>Ceramica vera</h3><p>Mattonelle in ceramica da 8 mm stampate in sublimazione, in tutti i formati dal 10×10 al 30×45 cm. Il colore entra nella superficie smaltata e resiste ai lavaggi.</p></div>
+<div><h3>Senza colla</h3><p>Con il sistema Quick Movie Set le mattonelle arrivano già montate su pannelli autoposanti a incastro: si applicano alla parete e si uniscono tra loro. Oppure si incollano come qualsiasi piastrella.</p></div>
 <div><h3>Si smonta e si conserva</h3><p>A fine replica o a fine riprese i pannelli si smontano, si impilano e tornano in magazzino, pronti per la prossima stagione.</p></div>
 </div>
+<h3 class="qms-t">La vostra immagine, stampata sulla ceramica</h3>
+<p class="sotto">Ogni mattonella nasce dal vostro progetto: controlliamo il file, stampiamo un campione e poi l'intera fornitura, identica al bozzetto.</p>
+<div class="qms-3">
+<figure class="qms-f "><img src="https://tecnofra.it/wp-content/uploads/2026/12/mattonelle-quick-movie-set-personalizzate-stampa-1300x743.jpg" alt="Mattonella in ceramica personalizzata appena stampata in sublimazione" loading="lazy" width="1300" height="743"><figcaption>Il vostro disegno, stampato in sublimazione sulla ceramica.</figcaption></figure>
+<figure class="qms-f "><img src="https://tecnofra.it/wp-content/uploads/2026/12/mattonelle-quick-movie-set-personalizzate-bozzetto-1300x743.jpg" alt="Scenografo che confronta il bozzetto con le mattonelle in ceramica stampate su misura" loading="lazy" width="1300" height="743"><figcaption>Dal bozzetto dello scenografo alla mattonella, colore per colore.</figcaption></figure>
+<figure class="qms-f "><img src="https://tecnofra.it/wp-content/uploads/2026/12/mattonelle-quick-movie-set-personalizzate-murale-napoli-1300x743.jpg" alt="Golfo di Napoli stampato su mattonelle in ceramica come fondale di scena" loading="lazy" width="1300" height="743"><figcaption>Un'unica immagine su tutta la parete, divisa su tante mattonelle.</figcaption></figure>
+</div>
+<h3 class="qms-t">Dove si usano</h3>
 <div class="qms-dove">
-<div><span class="et">Teatro · spettacoli in tournée</span><h3>La cucina viaggia con lo spettacolo</h3><p>Il rivestimento si monta e si smonta a ogni piazza in pochi minuti, senza rifare la posa e senza attrezzi speciali. Ogni sera è identico alla prima.</p></div>
-<div><span class="et">Cinema e TV · location esistenti</span><h3>La location cambia, la parete no</h3><p>Case, hotel, negozi in cui non si possono fare modifiche: il pannello si applica sulla parete esistente e la trasforma, senza colla e senza lavori di muratura. A fine set la location torna com'era.</p></div>
+<div><figure class="qms-f "><img src="https://tecnofra.it/wp-content/uploads/2026/12/mattonelle-quick-movie-set-tournee-teatro-1300x743.jpg" alt="Montaggio notturno dei pannelli Quick Movie Set con mattonelle vere durante una tournée teatrale" loading="lazy" width="1300" height="743"></figure><div class="tx"><span class="et">Teatro · spettacoli in tournée</span><h3>La cucina viaggia con lo spettacolo</h3><p>Il rivestimento si monta e si smonta a ogni piazza in pochi minuti, senza rifare la posa e senza attrezzi speciali. Ogni sera è identico alla prima.</p></div></div>
+<div><figure class="qms-f "><img src="https://tecnofra.it/wp-content/uploads/2026/12/mattonelle-quick-movie-set-location-cinema-1300x743.jpg" alt="Pannello di mattonelle applicato a una parete esistente in una location cinematografica" loading="lazy" width="1300" height="743"></figure><div class="tx"><span class="et">Cinema e TV · location esistenti</span><h3>La location cambia, la parete no</h3><p>Case, hotel, negozi in cui non si possono fare modifiche: il pannello si applica sulla parete esistente e la trasforma, senza colla e senza lavori di muratura. A fine set la location torna com'era.</p></div></div>
+</div>
+<h3 class="qms-t">Anche in una casa vera, abitata</h3>
+<p class="sotto">Si gira in una casa qualsiasi? Il pannello si appoggia alla parete, l'arredo resta al suo posto e nessuno deve rifare il bagno o la cucina.</p>
+<div class="qms-3">
+<figure class="qms-f "><img src="https://tecnofra.it/wp-content/uploads/2026/12/mattonelle-quick-movie-set-cucina-casa-1300x743.jpg" alt="Tecnici che montano un pannello di maioliche nella cucina di una casa" loading="lazy" width="1300" height="743"><figcaption>Cucina di casa: il rivestimento in maiolica arriva su pannello.</figcaption></figure>
+<figure class="qms-f "><img src="https://tecnofra.it/wp-content/uploads/2026/12/mattonelle-quick-movie-set-bagno-casa-1300x743.jpg" alt="Pannello di mattonelle vere appoggiato alla parete del bagno di una casa" loading="lazy" width="1300" height="743"><figcaption>Bagno di famiglia: si applica sopra la vasca, senza colla.</figcaption></figure>
+<figure class="qms-f "><img src="https://tecnofra.it/wp-content/uploads/2026/12/mattonelle-quick-movie-set-soggiorno-casa-1300x743.jpg" alt="Pannelli di mattonelle Quick Movie Set montati nel soggiorno di una casa per le riprese" loading="lazy" width="1300" height="743"><figcaption>Soggiorno: la parete cambia, il resto della casa no.</figcaption></figure>
 </div>
 <ol class="qms-passi">
-<li><strong>Scegliete l'immagine</strong><span>Dal nostro archivio o il vostro file: controlliamo noi risoluzione e colore.</span></li>
+<li><strong>Scegliete l'immagine</strong><span>Il vostro file, il bozzetto o un decoro dal nostro archivio: controlliamo noi risoluzione e colore.</span></li>
 <li><strong>Stampiamo la ceramica</strong><span>Mattonelle stampate in sublimazione nel formato che vi serve.</span></li>
 <li><strong>Montiamo i pannelli</strong><span>Le mattonelle arrivano già posate sui pannelli Quick Movie Set.</span></li>
 <li><strong>Incastrate e girate</strong><span>Sul set basta accostare e unire i pannelli. Poi si smonta e si conserva.</span></li>
 </ol>
-<div class="qms-cta">
-<a class="btn btn-teal" href="#preventivo-stampa">Chiedi un preventivo</a>
+<div class="qms-2">
+<figure class="qms-f "><img src="https://tecnofra.it/wp-content/uploads/2026/12/mattonelle-quick-movie-set-montaggio-a-incastro-1300x743.jpg" alt="Montaggio a incastro di un pannello con mattonelle vere senza colla" loading="lazy" width="1300" height="743"><figcaption>Montaggio a incastro: due persone, pochi minuti, niente colla.</figcaption></figure>
+<figure class="qms-f "><img src="https://tecnofra.it/wp-content/uploads/2026/12/mattonelle-quick-movie-set-magazzino-1300x743.jpg" alt="Pannelli di mattonelle Quick Movie Set conservati in magazzino" loading="lazy" width="1300" height="743"><figcaption>Finito lo spettacolo, i pannelli tornano in magazzino.</figcaption></figure>
+</div>
+<div class="qms-form" id="preventivo-mattonelle">
+<h3>Richiedi il preventivo per le tue mattonelle</h3>
+<p>Raccontaci la parete da rivestire e allega l'immagine o il bozzetto: ti rispondiamo con il preventivo entro 24 ore lavorative.</p>
+[wpforms id="28113" title="false"]
+</div>
+<div class="qms-cta" style="margin-top:18px">
 <a class="btn btn-light" href="https://tecnofra.it/prodotto/mattonelle-ceramica-stampate-quick-movie-set/">Scheda prodotto</a>
-<a class="btn btn-light" href="https://wa.me/390817594411?text=Ciao!%20Vorrei%20informazioni%20sulle%20mattonelle%20stampate%20Quick%20Movie%20Set.">Chiedi su WhatsApp</a>
+<a class="btn btn-light" href="https://wa.me/390817594411?text=Ciao!%20Vorrei%20informazioni%20sulle%20mattonelle%20personalizzate%20Quick%20Movie%20Set.">Chiedi su WhatsApp</a>
+<a class="btn btn-light" href="tel:0817594411">Parla con un tecnico</a>
 </div>
 </section>

@@ -51,7 +51,7 @@ function pesoPezzo(pezzo: PieceLine, listino: Catalog | undefined, cliente: Cust
   } catch { return 0; }
 }
 
-type Voce = { descrizione: string; dettagli: string | null; um: string | null; quantita: number; costo: number; conMargine: boolean; tipo: "lavorazione" | "libera"; schede?: SchedaTecnica[] };
+type Voce = { descrizione: string; dettagli: string | null; um: string | null; quantita: number; costo: number; tipo: "lavorazione" | "libera"; schede?: SchedaTecnica[] };
 
 /**
  * Le voci di un reparto, una per una: ogni pezzo (i pezzi identici si sommano), ogni materiale,
@@ -64,7 +64,7 @@ function vociReparto(d: RiepilogoProgetto["departments"][number]): Voce[] {
   // Vendite: una riga per prodotto, con le sue caratteristiche e il prezzo all'unità di misura
   for (const v of d.vendite ?? []) {
     if (!(v.quantita > 0)) continue;
-    voci.push({ descrizione: v.nome.trim() || "Vendita", dettagli: v.variante?.trim() || null, um: v.um?.trim() || null, quantita: v.quantita, costo: v.quantita * (Number(v.prezzo) || 0), conMargine: true, tipo: "libera" });
+    voci.push({ descrizione: v.nome.trim() || "Vendita", dettagli: v.variante?.trim() || null, um: v.um?.trim() || null, quantita: v.quantita, costo: v.quantita * (Number(v.prezzo) || 0), tipo: "libera" });
   }
   if (!st) return voci;
 
@@ -88,7 +88,7 @@ function vociReparto(d: RiepilogoProgetto["departments"][number]): Voce[] {
       } else {
         uniti.set(chiave, {
           descrizione: `${scheda.titolo} — ${misureScheda(scheda)}`, dettagli: dettagliScheda(scheda).join("\n") || null,
-          um: "pz", quantita: scheda.quantita, costo, conMargine: true, tipo: "lavorazione", schede: [scheda],
+          um: "pz", quantita: scheda.quantita, costo, tipo: "lavorazione", schede: [scheda],
         });
       }
     });
@@ -98,19 +98,19 @@ function vociReparto(d: RiepilogoProgetto["departments"][number]): Voce[] {
     const costo = m.quantity * m.unitCost;
     if (costo <= 0) continue;
     const specifiche = [m.color ? `Colore ${m.color}` : "", m.fireproof ? `Ignifugo ${m.fireproof}` : ""].filter(Boolean).join(" · ");
-    voci.push({ descrizione: m.name || "Materiale", dettagli: specifiche || null, um: m.unit || null, quantita: m.quantity, costo, conMargine: true, tipo: "libera" });
+    voci.push({ descrizione: m.name || "Materiale", dettagli: specifiche || null, um: m.unit || null, quantita: m.quantity, costo, tipo: "libera" });
   }
   for (const op of st.operations ?? []) {
     const costo = op.quantity * op.rate;
     if (costo <= 0) continue;
-    voci.push({ descrizione: op.name || "Lavorazione", dettagli: null, um: op.unit || (op.mode === "ora" ? "h" : null), quantita: op.quantity, costo, conMargine: true, tipo: "lavorazione" });
+    voci.push({ descrizione: op.name || "Lavorazione", dettagli: null, um: op.unit || (op.mode === "ora" ? "h" : null), quantita: op.quantity, costo, tipo: "lavorazione" });
   }
   const perimetrali = Number(d.totals.perimeters) || 0;
-  if (perimetrali > 0) voci.push({ descrizione: "Lavorazioni perimetrali", dettagli: null, um: null, quantita: 1, costo: perimetrali, conMargine: true, tipo: "lavorazione" });
+  if (perimetrali > 0) voci.push({ descrizione: "Lavorazioni perimetrali", dettagli: null, um: null, quantita: 1, costo: perimetrali, tipo: "lavorazione" });
   for (const t of st.transports ?? []) {
     const costo = t.quantity * t.unitCost;
     if (costo <= 0) continue;
-    voci.push({ descrizione: t.description || "Trasporto", dettagli: null, um: null, quantita: t.quantity, costo, conMargine: false, tipo: "libera" });
+    voci.push({ descrizione: t.description || "Trasporto", dettagli: null, um: null, quantita: t.quantity, costo, tipo: "libera" });
   }
   return voci;
 }
@@ -118,7 +118,7 @@ function vociReparto(d: RiepilogoProgetto["departments"][number]): Voce[] {
 /**
  * Trasforma il riepilogo di Progettazione nelle righe di un preventivo del Gestionale, voce per voce:
  * una riga per ogni pezzo (i pezzi identici si sommano), per ogni materiale, lavorazione e trasporto,
- * con il margine del reparto già dentro il prezzo. Ogni pezzo porta la sua scheda tecnica (disegno e lavorazioni).
+ * senza aggiungere margine ai prezzi già calcolati dal reparto. Ogni pezzo porta la sua scheda tecnica (disegno e lavorazioni).
  * La somma delle righe coincide al centesimo con il netto mostrato in Progettazione.
  */
 export function preventivoDaProgettazione(input: RiepilogoProgetto, aliquote: AliquotaIva[]): PreventivoDaProgetto {
@@ -127,7 +127,6 @@ export function preventivoDaProgettazione(input: RiepilogoProgetto, aliquote: Al
   const percentualeIva = input.vat > 0 ? input.vat : 22;
   const aliquota = aliquote.find((a) => a.percentuale === percentualeIva && !a.natura) ?? null;
   const aliquotaId = aliquota?.id ?? null;
-  const margineDi = (k: string) => input.deptMargins?.[k] ?? input.margin;
 
   const righe: RigaBozza[] = [];
   let nettoEsatto = 0;
@@ -148,14 +147,13 @@ export function preventivoDaProgettazione(input: RiepilogoProgetto, aliquote: Al
 
   const reparti = input.departments.filter((d) => d.totals.total > 0);
   for (const d of reparti) {
-    const m = margineDi(d.key) / 100;
-    // prezzo del reparto come lo calcola il Riepilogo generale: il margine non si applica ai trasporti
-    const prezzoReparto = d.totals.total + Math.max(0, d.totals.total - (d.totals.transports ?? 0)) * m;
+    // I prezzi del reparto comprendono già il margine.
+    const prezzoReparto = d.totals.total;
     const voci = vociReparto(d);
     if (reparti.length > 1 && voci.length > 0) nota(d.label.toUpperCase());
     let assegnato = 0;
     for (const v of voci) {
-      const prezzo = v.costo * (v.conMargine ? 1 + m : 1);
+      const prezzo = v.costo;
       assegnato += prezzo;
       aggiungi({ descrizione: v.descrizione, dettagli: v.dettagli, prezzo, quantita: v.quantita, um: v.um, tipo: v.tipo, schede: v.schede });
     }
@@ -169,7 +167,7 @@ export function preventivoDaProgettazione(input: RiepilogoProgetto, aliquote: Al
       const ore = Number(w.hours) || 0;
       const costo = ore * (Number(w.hourlyCost) || 0);
       if (costo <= 0) continue;
-      aggiungi({ descrizione: `${sp.name} — ${w.name || "Lavorazione"}`, dettagli: `${num(ore, 1)} h`, prezzo: costo * (1 + input.margin / 100) });
+      aggiungi({ descrizione: `${sp.name} — ${w.name || "Lavorazione"}`, dettagli: `${num(ore, 1)} h`, prezzo: costo });
     }
   }
 

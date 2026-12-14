@@ -51,17 +51,17 @@ const input: QuoteInput = {
 it.each(["cliente", "interno"] as const)("preserves net, VAT and total in the %s PDF", async (mode) => {
   await generateQuotePdf(input, mode);
   const pdf = saved.document?.output();
-  // 100 × 1.30 + 20 = 150; VAT = 33; total = 183.
-  expect(pdf).toContain("150,00");
-  expect(pdf).toContain("33,00");
-  expect(pdf).toContain("183,00");
+  // Nessun margine aggiuntivo: 120; IVA 26,40; totale 146,40.
+  expect(pdf).toContain("120,00");
+  expect(pdf).toContain("26,40");
+  expect(pdf).toContain("146,40");
 });
 
 it("states the amount per piece: net in the customer quote, VAT included in the internal sheet", async () => {
   await generateQuotePdf(input, "cliente");
-  expect(saved.document?.output()).toContain("75,00");
+  expect(saved.document?.output()).toContain("60,00");
   await generateQuotePdf(input, "interno");
-  expect(saved.document?.output()).toContain("91,50");
+  expect(saved.document?.output()).toContain("73,20");
 });
 
 it("prints the company name in the header of both", async () => {

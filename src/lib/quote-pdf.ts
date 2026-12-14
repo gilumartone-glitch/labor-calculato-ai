@@ -25,9 +25,6 @@ export type DeptForQuote = RiepilogoProgetto["departments"][number];
 const { INCHIOSTRO, GRIGIO, FONDO, MARGINE, LARGHEZZA } = STILE_PDF;
 const eurStr = (n: number) => eur(n).replace(/\u00A0/g, " ");
 const oggiIso = () => new Date().toISOString().slice(0, 10);
-const marginFor = (k: string, input: QuoteInput) => input.deptMargins?.[k] ?? input.margin;
-const marginBaseFor = (d: DeptForQuote) => Math.max(0, d.totals.total - (d.totals.transports ?? 0));
-const applyMarginToLine = (cost: number, marginPct: number) => cost * (1 + marginPct / 100);
 
 /**
  * I dati del preventivo da stampare per il cliente: righe, oggetto e IVA del progetto.
@@ -70,7 +67,7 @@ export function datiStampaPreventivo(input: QuoteInput, aliquote: AliquotaIva[],
 }
 
 /** Le righe di costo di un reparto per la stampa interna: vendite, materiali, pezzi, lavorazioni, trasporti. */
-function righeInterne(d: DeptForQuote, margine: number): string[][] {
+function righeInterne(d: DeptForQuote): string[][] {
   const righe: string[][] = [];
   for (const v of d.vendite ?? []) {
     if (!(v.quantita > 0)) continue;
@@ -78,7 +75,7 @@ function righeInterne(d: DeptForQuote, margine: number): string[][] {
     righe.push([
       [v.nome || "Vendita", v.variante].filter(Boolean).join(" — "),
       `${num(v.quantita, 2)} ${v.um ?? ""}`.trim(),
-      eurStr(Number(v.prezzo) || 0), eurStr(costo), eurStr(applyMarginToLine(costo, margine)),
+      eurStr(Number(v.prezzo) || 0), eurStr(costo), eurStr(costo),
     ]);
   }
   const st = d.state;
@@ -86,7 +83,7 @@ function righeInterne(d: DeptForQuote, margine: number): string[][] {
   for (const m of st.materials ?? []) {
     const costo = m.quantity * m.unitCost;
     if (costo <= 0) continue;
-    righe.push([m.name || "Materiale", `${num(m.quantity, 2)} ${m.unit || ""}`.trim(), eurStr(m.unitCost), eurStr(costo), eurStr(applyMarginToLine(costo, margine))]);
+    righe.push([m.name || "Materiale", `${num(m.quantity, 2)} ${m.unit || ""}`.trim(), eurStr(m.unitCost), eurStr(costo), eurStr(costo)]);
   }
   for (const p of st.pieces ?? []) {
     const copie = Number(p.quantity) || 1;
@@ -96,7 +93,7 @@ function righeInterne(d: DeptForQuote, margine: number): string[][] {
   for (const op of st.operations ?? []) {
     const costo = op.quantity * op.rate;
     if (costo <= 0) continue;
-    righe.push([op.name || "Lavorazione", `${num(op.quantity, 2)} ${op.mode === "ora" ? "h" : op.unit}`.trim(), eurStr(op.rate), eurStr(costo), eurStr(applyMarginToLine(costo, margine))]);
+    righe.push([op.name || "Lavorazione", `${num(op.quantity, 2)} ${op.mode === "ora" ? "h" : op.unit}`.trim(), eurStr(op.rate), eurStr(costo), eurStr(costo)]);
   }
   for (const t of st.transports ?? []) {
     const costo = t.quantity * t.unitCost;
@@ -125,20 +122,19 @@ function pdfInterno(input: QuoteInput, azienda: DatiAzienda, logo: string | null
   stile("normal", 8.5, GRIGIO);
   const sotto = [
     input.quantity > 1 ? `${input.quantity} pz` : "",
-    `margine ${num(input.margin, 1)}%`,
     input.applyVat ? `IVA ${num(input.vat, 1)}%` : "senza IVA",
   ].filter(Boolean).join(" · ");
   doc.text(sotto, MARGINE + LARGHEZZA, y, { align: "right" });
   y += 7;
 
   let costoTotale = 0;
-  let conMargine = 0;
+  let prezzoTotale = 0;
   for (const d of input.departments) {
-    const righe = righeInterne(d, marginFor(d.key, input));
+    const righe = righeInterne(d);
     if (righe.length === 0 && d.totals.total <= 0) continue;
-    const totaleFinale = d.totals.total + marginBaseFor(d) * (marginFor(d.key, input) / 100);
+    const totaleFinale = d.totals.total;
     costoTotale += d.totals.total;
-    conMargine += totaleFinale;
+    prezzoTotale += totaleFinale;
     if (y > 250) { doc.addPage(); y = MARGINE; }
     doc.setFillColor(...INCHIOSTRO);
     doc.rect(MARGINE, y, LARGHEZZA, 8, "F");
@@ -172,14 +168,14 @@ function pdfInterno(input: QuoteInput, azienda: DatiAzienda, logo: string | null
       costoLavorazioni += costo;
       lavorazioni.push([
         `${sp.name} — ${w.name || "Lavorazione"} (${DEPT_LABEL[w.dept as keyof typeof DEPT_LABEL] ?? w.dept})`,
-        `${num(ore, 1)} h`, eurStr(tariffa), eurStr(costo), eurStr(applyMarginToLine(costo, input.margin)),
+        `${num(ore, 1)} h`, eurStr(tariffa), eurStr(costo), eurStr(costo),
       ]);
     }
   }
   if (lavorazioni.length > 0) {
-    const finale = applyMarginToLine(costoLavorazioni, input.margin);
+    const finale = costoLavorazioni;
     costoTotale += costoLavorazioni;
-    conMargine += finale;
+    prezzoTotale += finale;
     if (y > 240) { doc.addPage(); y = MARGINE; }
     doc.setFillColor(...INCHIOSTRO);
     doc.rect(MARGINE, y, LARGHEZZA, 8, "F");
@@ -201,7 +197,7 @@ function pdfInterno(input: QuoteInput, azienda: DatiAzienda, logo: string | null
   }
 
   /* Totali */
-  const netto = conMargine;
+  const netto = prezzoTotale;
   const iva = input.applyVat ? netto * (input.vat / 100) : 0;
   const totale = netto + iva;
   const voci: [string, string, boolean][] = [

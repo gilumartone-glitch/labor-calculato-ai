@@ -1,5 +1,8 @@
 # Tasks
 
+- [x] Remove additional quote margin from summary, Gestionale quote conversion and both PDFs; preserve department prices and verify regression tests/UI.
+- [x] Set the ordinary 2026 quote counter to 3051 so the next quote is 3052, without renumbering existing documents; database read-back verified.
+
 - [x] Extend Nessuno / Vedi / Modifica permissions to both Progettazione and Produzione with independent controls, legacy access for unconfigured departments and database write protection; nine tests passed, temporary-user UI save/reload, read-only design, blocked draft/catalog writes and production read/write/none verified; temporary rows and permissions removed.
 
 - [x] Show project contents in planning popups and save descriptions for manual activities; real Umbria fabric pieces/measurements verified, temporary multiline description saved and read back through calendar and editor, mobile display checked, test data removed.

@@ -1,5 +1,4 @@
 import { motion } from "framer-motion";
-import { useState, useEffect } from "react";
 import { Wrench, FileText, Printer } from "lucide-react";
 import { eur, num } from "@/lib/format";
 import { Catalog, DepartmentState, DepartmentTotals, SubProject, getProductWorks } from "./types";
@@ -43,7 +42,7 @@ interface GeneralSummaryProps {
 
 export const GeneralSummary = ({
   jobName, setJobName, quantity, setQuantity,
-  margin, vat, setVat, applyVat, setApplyVat,
+  vat, setVat, applyVat, setApplyVat,
   departments, subProjects = [],
 }: GeneralSummaryProps) => {
   const allMaterials = departments.reduce((s, d) => s + d.totals.materials, 0);
@@ -72,31 +71,8 @@ export const GeneralSummary = ({
   const assemblyLabTotal = productWorksTotal;
   const cost = departments.reduce((s, d) => s + d.totals.total, 0) + productWorksTotal;
 
-  // Margine per reparto: ogni reparto può avere la sua % oppure usa il margine globale.
-  // Persistito in localStorage per non perdere le scelte tra refresh.
-  const STORAGE = "officina:summary:deptMargins";
-  const [deptMargins] = useState<Record<string, number>>(() => {
-    try {
-      if (typeof window === "undefined") return {};
-      const raw = localStorage.getItem(STORAGE);
-      return raw ? (JSON.parse(raw) ?? {}) : {};
-    } catch { return {}; }
-  });
-  useEffect(() => {
-    try { localStorage.setItem(STORAGE, JSON.stringify(deptMargins)); } catch { /* ignore */ }
-  }, [deptMargins]);
-  // Vendite: i prodotti hanno già il loro prezzo di vendita, quindi niente margine sopra.
-  const SENZA_MARGINE = "magazzino";
-  const marginFor = (k: string) => (k === SENZA_MARGINE ? 0 : deptMargins[k] ?? margin);
-  /** I margini per reparto come li ricevono stampe e preventivo: Vendite sempre a zero. */
-  const marginiReparti = { ...deptMargins, [SENZA_MARGINE]: 0 };
-  // Base margine = costo senza trasferte e trasporti (che passano a costo)
-  const marginBaseFor = (d: GeneralSummaryProps["departments"][number]) =>
-    Math.max(0, d.totals.total - (d.totals.transports ?? 0));
-
-  const marginAmount =
-    departments.reduce((s, d) => s + marginBaseFor(d) * (marginFor(d.key) / 100), 0)
-    + assemblyLabTotal * (margin / 100);
+  // Il margine è già conteggiato nei prezzi dei reparti.
+  const marginAmount = 0;
   const net = cost + marginAmount;
   const vatAmount = applyVat ? net * (vat / 100) : 0;
   const total = net + vatAmount;
@@ -112,12 +88,10 @@ export const GeneralSummary = ({
   /** Il progetto così com'è: lo usano le stampe e il preventivo del Gestionale, così mostrano le stesse voci. */
   const riepilogoProgetto = () => ({
     jobName: jobName || schedinaTitle,
-    quantity, margin, vat, applyVat,
+    quantity, margin: 0, vat, applyVat,
     departments: departments.map((d) => ({ key: d.key, label: d.label, totals: d.totals, state: d.state, catalog: d.catalog, customer: d.customerType, vendite: d.vendite })),
-    subProjects, deptMargins: marginiReparti,
+    subProjects,
   });
-
-  const perPiece = quantity > 0 ? total / quantity : total;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-8">
@@ -252,19 +226,13 @@ export const GeneralSummary = ({
                   <dt className="text-xs uppercase tracking-wider">{d.label}</dt>
                   <dd className="tabular-nums">{eur(d.totals.total)}</dd>
                 </div>
-                {d.key === SENZA_MARGINE ? (
-                  <div className="mt-1 text-[10px] text-paper/50 uppercase tracking-wider">Prezzi di vendita · senza margine</div>
-                ) : null}
+
               </div>
           ))}
           <div className="h-px bg-paper/20 my-3" />
           <div className="flex justify-between items-center">
             <dt className="text-xs uppercase tracking-wider text-paper/60">Subtotale costi</dt>
             <dd className="tabular-nums text-paper/70">{eur(cost)}</dd>
-          </div>
-          <div className="flex justify-between items-center">
-            <dt className="text-xs uppercase tracking-wider text-paper/60">Margine</dt>
-            <dd className="tabular-nums text-paper/70">{eur(marginAmount)}</dd>
           </div>
           <div className="flex justify-between items-center">
             <dt className="text-xs uppercase tracking-wider text-paper/60">
@@ -345,7 +313,7 @@ export const GeneralSummary = ({
               source: "summary",
               jobName,
               quantity,
-              margin,
+              margin: 0,
               vat,
               applyVat,
               cost,

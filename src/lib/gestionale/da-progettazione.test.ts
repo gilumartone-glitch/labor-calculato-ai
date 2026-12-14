@@ -29,8 +29,7 @@ const base: RiepilogoProgetto = {
 
 /** Netto come lo calcola il Riepilogo generale di Progettazione. */
 const nettoProgettazione = (i: RiepilogoProgetto, lavorazioniProdotto = 0) =>
-  i.departments.reduce((s, d) => s + d.totals.total + Math.max(0, d.totals.total - (d.totals.transports ?? 0)) * ((i.deptMargins?.[d.key] ?? i.margin) / 100), 0)
-  + lavorazioniProdotto * (1 + i.margin / 100);
+  i.departments.reduce((s, d) => s + d.totals.total, 0) + lavorazioniProdotto;
 
 describe("preventivo del Gestionale da una scheda di Progettazione", () => {
   it("crea una riga per reparto con costo, senza i reparti a zero", () => {
@@ -40,11 +39,11 @@ describe("preventivo del Gestionale da una scheda di Progettazione", () => {
     expect(p.righe.every((r) => r.tipo_riga === "lavorazione" && r.quantita === 1 && r.aliquota_id === "a22")).toBe(true);
   });
 
-  it("applica il margine del reparto, escludendo i trasporti dalla base", () => {
+  it("non aggiunge margine ai prezzi dei reparti, inclusi i trasporti", () => {
     const p = preventivoDaProgettazione(base, aliquote);
-    // 333,33 + (333,33 − 33,33) × 30% = 423,33 ; 100,10 + 100,10 × 12,5% = 112,6125
-    expect(p.righe[0].prezzo_unitario).toBe(423.33);
-    expect(p.netto).toBe(535.94);
+    // I margini legacy non cambiano i prezzi dei reparti: 333,33 + 100,10.
+    expect(p.righe[0].prezzo_unitario).toBe(333.33);
+    expect(p.netto).toBe(433.43);
   });
 
   it("dà un imponibile identico al netto di Progettazione, anche con arrotondamenti sfavorevoli", () => {
@@ -61,7 +60,7 @@ describe("preventivo del Gestionale da una scheda di Progettazione", () => {
     }
   });
 
-  it("aggiunge le lavorazioni prodotto con il margine generale", () => {
+  it("aggiunge le lavorazioni prodotto senza altro margine", () => {
     const input: RiepilogoProgetto = {
       ...base,
       subProjects: [{ id: "s1", name: "Quinta", order: 0, productWorks: [
@@ -71,12 +70,12 @@ describe("preventivo del Gestionale da una scheda di Progettazione", () => {
     };
     const p = preventivoDaProgettazione(input, aliquote);
     const riga = p.righe.find((r) => r.descrizione === "Quinta — Ignifugazione");
-    expect(riga).toMatchObject({ prezzo_unitario: 130, dettagli: "2,5 h" });
+    expect(riga).toMatchObject({ prezzo_unitario: 100, dettagli: "2,5 h" });
     expect(p.righe.some((r) => r.descrizione.includes("Senza ore"))).toBe(false);
     expect(p.netto).toBe(Math.round(nettoProgettazione(input, 100) * 100) / 100);
   });
 
-  it("voce per voce: una riga per ogni pezzo, materiale, lavorazione e trasporto, con il margine dentro il prezzo", () => {
+  it("voce per voce: una riga per ogni pezzo, materiale, lavorazione e trasporto, senza maggiorare i prezzi", () => {
     const input: RiepilogoProgetto = {
       ...base, deptMargins: {}, margin: 20,
       departments: [{
@@ -96,16 +95,16 @@ describe("preventivo del Gestionale da una scheda di Progettazione", () => {
     };
     const p = preventivoDaProgettazione(input, aliquote);
     expect(p.righe.map((r) => [r.descrizione, r.quantita, r.um, r.prezzo_unitario])).toEqual([
-      // senza listino il totale pezzi (600) si divide per copie: 2 su 3 al velluto, 1 su 3 alla fodera; poi +20%
-      ["Velluto — 450 × 320 cm", 2, "pz", 240],
-      ["Fodera — 450 × 320 cm", 1, "pz", 240],
-      ["Fettuccia", 9, "m", 1.44],
-      ["Confezione", 3, "h", 36],
+      // senza listino il totale pezzi (600) si divide per copie: 2 su 3 al velluto, 1 su 3 alla fodera; senza aggiunte
+      ["Velluto — 450 × 320 cm", 2, "pz", 200],
+      ["Fodera — 450 × 320 cm", 1, "pz", 200],
+      ["Fettuccia", 9, "m", 1.2],
+      ["Confezione", 3, "h", 30],
       ["Consegna a Roma", 1, null, 50],       // sui trasporti niente margine
     ]);
     expect(p.righe[0].dettagli).toBe("Colore nero");
-    expect(p.netto).toBe(890.96);             // 750,80 + (750,80 − 50) × 20%
-    expect(calcolaTotali(p.righe, aliquote).imponibile).toBe(890.96);
+    expect(p.netto).toBe(750.8);             // Totale del reparto già comprensivo del margine
+    expect(calcolaTotali(p.righe, aliquote).imponibile).toBe(750.8);
     expect(p.righe.some((r) => /altre voci|conguaglio|Arrotondamento/.test(r.descrizione))).toBe(false);
   });
 
@@ -178,14 +177,14 @@ describe("preventivo del Gestionale da una scheda di Progettazione", () => {
       ["libera", "Velluto Verdi", "nero · 500 g/m² · h 300 cm · ignifugo classe 1", 25.5, "m", 14.9],
       ["libera", "Tappeto danza — rotolo intero", "20 × 1,6 m", 1, "rotoli", 81.55],
       ["libera", "Nastro biadesivo", null, 3, "pz", 0],
-      ["lavorazione", "Stampa", null, 1, null, 130],
+      ["lavorazione", "Stampa", null, 1, null, 100],
     ]);
     expect(p.righe.some((r) => r.descrizione === "Vendite" || /altre voci/.test(r.descrizione))).toBe(false);
-    expect(p.netto).toBe(591.5);
-    expect(calcolaTotali(p.righe, aliquote).imponibile).toBe(591.5);
-    // con il margine del reparto, il prezzo all'unità lo comprende
+    expect(p.netto).toBe(561.5);
+    expect(calcolaTotali(p.righe, aliquote).imponibile).toBe(561.5);
+    // Anche il margine legacy per reparto non deve maggiorare il prezzo.
     const conMargine = preventivoDaProgettazione({ ...input, deptMargins: { magazzino: 10 } }, aliquote);
-    expect(conMargine.righe[1].prezzo_unitario).toBe(16.39);
+    expect(conMargine.righe[1].prezzo_unitario).toBe(14.9);
     expect(calcolaTotali(conMargine.righe, aliquote).imponibile).toBe(conMargine.netto);
   });
 
@@ -204,8 +203,17 @@ describe("preventivo del Gestionale da una scheda di Progettazione", () => {
     const lotto = preventivoDaProgettazione({ ...base, quantity: 4 }, aliquote);
     const nota = lotto.righe[lotto.righe.length - 1];
     expect(nota.tipo_riga).toBe("nota");
-    expect(nota.descrizione).toBe("Quantità: 4 pz — prezzo cadauno 133,99 € + IVA");
-    expect(calcolaTotali(lotto.righe, aliquote).imponibile).toBe(535.94);
+    expect(nota.descrizione).toBe("Quantità: 4 pz — prezzo cadauno 108,36 € + IVA");
+    expect(calcolaTotali(lotto.righe, aliquote).imponibile).toBe(433.43);
+  });
+
+  it("mantiene il prezzo della foto: 2373,40 senza aggiungere i 712,02 di margine", () => {
+    const p = preventivoDaProgettazione({ ...base, margin: 30, departments: [
+      { key: "tappezzeria", label: "Tappezzeria", totals: totali(2373.4) },
+    ] }, aliquote);
+    expect(p.righe[0].prezzo_unitario).toBe(2373.4);
+    expect(p.netto).toBe(2373.4);
+    expect(calcolaTotali(p.righe, aliquote).totale).toBe(2895.55);
   });
 
   it("non crea righe se il progetto non ha costi", () => {

@@ -1,7 +1,8 @@
 # Tasks
 
 - [x] Align General/monthly/filter/chart cash calculations, including paid salaries and advances. Five tests and build passed; owner-session read-only browser verified General and December both at 253872.31 EUR, with writes intercepted. Read protected save/read RPCs and bank reconciliation paths; no records or permissions changed, frontend not published.
-- [ ] Confirm the owner's expected 2026 cash balance and investigate similar-looking cash rows before any cleanup; waiting for expected amount or screenshot. Never delete settled movements based only on matching date/description/amount.
+- [x] Compare 2026 accounting cash against existing bank snapshots without provider refresh or record changes: active BNL 991.09, Credem 126310.38, PayPal 1199.53 EUR total 128501.00 (BNL source date absent), consistent with owner's under-140000 real liquidity. No booked residual allocations through 15 December; matching cash rows have 9312.02 EUR net extra, not proven duplicates and insufficient to explain the gap.
+- [ ] Reconcile the remaining accounting/real-liquidity gap: accounting cash 253872.31 EUR versus bank snapshots 128501.00 plus physical cash. Waiting for owner confirmation of actual 1 January 2026 opening total (configured 96259.60 EUR) and exact physical cash; preserve settled movements and never force opening balance or delete rows based only on matching text/date/amount.
 
 - [x] Apply the Laboratory order-wide 0.5 m² material/thickness minimum to department rows, summary and quote allocation; 23 focused tests passed and signed-in existing Laboratory/summary both show 82.17 EUR without editing records. Ten pre-existing sfrido tests fail in unchanged calculation code; no publication requested.
 

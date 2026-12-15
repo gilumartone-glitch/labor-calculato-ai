@@ -15,8 +15,10 @@ const ORDINE: SettoreFalegnameria[] = ["legno", "plastica", "accessori", "libera
 /** Il trasporto passa al cliente a costo: il margine di Falegnameria vale solo sul costo costruzione (scelta del titolare). */
 export const MARGINE_SUL_TRASPORTO = false;
 
-export type RigaIngresso = { settore: SettoreFalegnameria; nome: string; unita: string; quantita: number; prezzo: number };
-export type RigaMateriale = RigaIngresso & { totale: number };
+export type RigaIngresso = { /** identificativo della riga, per poterla togliere dal preventivo */ id?: string; settore: SettoreFalegnameria; nome: string; unita: string; quantita: number; prezzo: number };
+/** Chiave della manodopera nell'elenco delle voci tolte dal preventivo. */
+export const VOCE_MANODOPERA = "manodopera";
+export type RigaMateriale = RigaIngresso & { totale: number; /** in dettaglio: la voce non si legge nel preventivo, il suo importo sta nella riga «Costo costruzione» */ nascosta: boolean };
 export type RigaTrasporto = { descrizione: string; quantita: number; prezzo: number; totale: number };
 /** Una riga del preventivo: `prezzo` è il totale della riga, margine compreso. */
 export type VoceReparto = { descrizione: string; dettagli: string | null; um: string | null; quantita: number; prezzo: number };
@@ -25,6 +27,7 @@ export type DettaglioFalegnameria = {
   settori: { key: SettoreFalegnameria; label: string; righe: RigaMateriale[]; subtotale: number }[];
   materiali: number;
   manodopera: number;
+  manodoperaNascosta: boolean;
   ore: number;
   montaggio: number;
   /** materiali + manodopera + montaggio in cantiere, prima del margine */
@@ -49,13 +52,16 @@ export function dettaglioFalegnameria(input: {
   trasporti: { descrizione: string; quantita: number; prezzo: number }[];
   marginePct: unknown;
   modo?: ModoPreventivo;
+  /** Voci che in dettaglio non devono leggersi nel preventivo: id delle righe e `VOCE_MANODOPERA`. Il totale non cambia. */
+  nascoste?: string[];
 }): DettaglioFalegnameria {
   const marginePct = Math.max(0, n(input.marginePct));
   const k = 1 + marginePct / 100;
   const kTrasporto = MARGINE_SUL_TRASPORTO ? k : 1;
   const modo: ModoPreventivo = input.modo === "dettaglio" ? "dettaglio" : "insieme";
 
-  const righe: RigaMateriale[] = input.righe.map((r) => ({ ...r, quantita: n(r.quantita), prezzo: n(r.prezzo), totale: n(r.quantita) * n(r.prezzo) }));
+  const nascoste = new Set(modo === "dettaglio" ? input.nascoste ?? [] : []);
+  const righe: RigaMateriale[] = input.righe.map((r) => ({ ...r, quantita: n(r.quantita), prezzo: n(r.prezzo), totale: n(r.quantita) * n(r.prezzo), nascosta: !!r.id && nascoste.has(r.id) }));
   const settori = ORDINE.map((key) => {
     const sue = righe.filter((r) => r.settore === key);
     return { key, label: NOME_SETTORE[key], righe: sue, subtotale: sue.reduce((s, r) => s + r.totale, 0) };
@@ -73,11 +79,14 @@ export function dettaglioFalegnameria(input: {
   if (modo === "insieme") {
     if (prezzoCostruzione > 0) voci.push({ descrizione: "Costo costruzione", dettagli: null, um: null, quantita: 1, prezzo: prezzoCostruzione });
   } else {
+    // Le voci tolte dal preventivo non spariscono dal prezzo: stanno insieme nella riga «Costo costruzione».
+    const raccolto = righe.filter((r) => r.nascosta).reduce((s, r) => s + r.totale, 0) + (nascoste.has(VOCE_MANODOPERA) ? manodopera : 0) ;
+    if (raccolto > 0) voci.push({ descrizione: "Costo costruzione", dettagli: null, um: null, quantita: 1, prezzo: raccolto * k });
     for (const r of righe) {
-      if (r.totale <= 0) continue;
+      if (r.totale <= 0 || r.nascosta) continue;
       voci.push({ descrizione: r.nome || "Materiale", dettagli: NOME_SETTORE[r.settore], um: r.unita || null, quantita: r.quantita, prezzo: r.totale * k });
     }
-    if (manodopera > 0) voci.push({ descrizione: "Manodopera", dettagli: null, um: input.ore > 0 ? "h" : null, quantita: input.ore > 0 ? n(input.ore) : 1, prezzo: manodopera * k });
+    if (manodopera > 0 && !nascoste.has(VOCE_MANODOPERA)) voci.push({ descrizione: "Manodopera", dettagli: null, um: input.ore > 0 ? "h" : null, quantita: input.ore > 0 ? n(input.ore) : 1, prezzo: manodopera * k });
     if (montaggio > 0) voci.push({ descrizione: "Montaggio in cantiere", dettagli: null, um: null, quantita: 1, prezzo: montaggio * k });
   }
   // Il trasporto è sempre una riga a parte, qualunque sia il modo scelto.
@@ -88,7 +97,7 @@ export function dettaglioFalegnameria(input: {
   }
 
   return {
-    settori, materiali, manodopera, ore: n(input.ore), montaggio, costoCostruzione, trasporti, costoTrasporto,
+    settori, materiali, manodopera, manodoperaNascosta: nascoste.has(VOCE_MANODOPERA), ore: n(input.ore), montaggio, costoCostruzione, trasporti, costoTrasporto,
     marginePct, prezzoCostruzione, prezzoTrasporto, totale: prezzoCostruzione + prezzoTrasporto, modo, voci,
   };
 }

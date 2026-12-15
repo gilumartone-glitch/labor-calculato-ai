@@ -29,6 +29,7 @@ import { eur, uid } from "@/lib/format";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ListinoPicker } from "@/components/falegnameria/ListinoPicker";
 import { materialeDaListino } from "@/lib/falegnameria-listino";
+import { VOCE_MANODOPERA } from "@/lib/falegnameria-preventivo";
 import type { Articolo, Variante } from "@/lib/gestionale/types";
 import { AdminUsersLink } from "@/components/AdminUsersLink";
 import { HubLink } from "@/components/HubLink";
@@ -194,6 +195,8 @@ type WoodProject = {
   marginPct: number;
   /** Come Falegnameria va sul preventivo: una riga sola «Costo costruzione» oppure le voci una per una. */
   quoteMode?: "insieme" | "dettaglio";
+  /** In dettaglio: le voci che non devono leggersi nel preventivo (id delle righe materiale e «manodopera»). */
+  quoteHidden?: string[];
   elements: DrawingElement[];
   /** Calcolo trasferta squadra (montaggio in cantiere). */
   trasferte?: import("@/components/montaggi/TrasferteCalculator").TrasferteConfig;
@@ -496,6 +499,23 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
     localStorage.setItem(`officina:falegnameria-costi:${draftId}`, JSON.stringify({ manodopera: totals.labor, ore: oreTotali, montaggio: totals.trasferta }));
     window.dispatchEvent(new Event("workshop-summary-updated"));
   }, [projectReady, draftId, totals.labor, totals.trasferta, oreTotali]);
+
+  // Le voci che in dettaglio possono uscire o no nel preventivo: ogni materiale con un importo e la manodopera.
+  const vociPreventivo = [
+    ...project.materials.map((line) => {
+      const item = materialById.get(line.materialId);
+      const lp = line.fromLab && line.labPieceId ? labPieceById.get(line.labPieceId) : undefined;
+      const nome = line.custom ? (line.custom.name || "Materiale") : lp ? labPieceVoceLabel(lp) : materialLabel(item);
+      return { id: line.id, nome, importo: effectiveLineQuantity(line) * effectiveLineUnitCost(line, item) };
+    }).filter((v) => v.importo > 0),
+    ...(totals.labor > 0 ? [{ id: VOCE_MANODOPERA, nome: "Manodopera", importo: totals.labor }] : []),
+  ];
+  const nascoste = new Set(project.quoteHidden ?? []);
+  const mostraVoce = (id: string, mostra: boolean) => {
+    const prossime = new Set(project.quoteHidden ?? []);
+    if (mostra) prossime.delete(id); else prossime.add(id);
+    updateProject({ quoteHidden: [...prossime] });
+  };
 
   const selectedElement = project.elements.find((el) => el.id === selectedId) ?? null;
 
@@ -810,6 +830,20 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
                   ))}
                 </div>
                 <p className="text-xs text-muted-foreground">{(project.quoteMode ?? "insieme") === "insieme" ? "Una riga sola «Costo costruzione» con il totale di tutte le voci." : "Materiali e manodopera una riga per voce."} Il trasporto va sempre in una riga a parte.</p>
+                {(project.quoteMode ?? "insieme") === "dettaglio" && (
+                  <fieldset className="space-y-1 rounded-sm border border-border bg-background p-2">
+                    <legend className="px-1 text-xs font-semibold">Voci che escono nel preventivo</legend>
+                    {vociPreventivo.length === 0 && <p className="text-xs text-muted-foreground">Ancora nessuna voce con un importo.</p>}
+                    {vociPreventivo.map((v) => (
+                      <label key={v.id} className="flex cursor-pointer items-center gap-2 text-sm">
+                        <input type="checkbox" className="h-4 w-4 accent-primary" checked={!nascoste.has(v.id)} onChange={(e) => mostraVoce(v.id, e.target.checked)} />
+                        <span className="min-w-0 flex-1 truncate">{v.nome}</span>
+                        <span className="font-mono text-xs text-muted-foreground">{eur(v.importo)}</span>
+                      </label>
+                    ))}
+                    <p className="text-xs text-muted-foreground">Le voci senza segno non si leggono nel preventivo: il loro importo sta insieme nella riga «Costo costruzione», quindi il totale non cambia.</p>
+                  </fieldset>
+                )}
               </div>
               <div className="flex flex-wrap gap-2 print:hidden"><Button onClick={saveProject}><Save className="h-4 w-4" />Salva</Button><Button variant="outline" data-readonly-allow onClick={() => window.print()}><Printer className="h-4 w-4" />Anteprima stampabile</Button></div>
             </CardContent>

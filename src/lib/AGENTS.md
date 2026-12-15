@@ -22,3 +22,4 @@
 - Falegnameria reaches the summary and the quote through `falegnameria-preventivo.ts`: materials by sector, one "Costo costruzione" (materials, labour, on-site assembly) or the same items one by one (`quoteMode` on the project), transport always its own line at cost (no margin), the Falegnameria margin inside every other price. Labour and assembly costs come from the page (`officina:falegnameria-costi:<draft>`) because the summary's own formulas ignore real employees and the travel calculator.
 - The Falegnameria department is shown to users as "Costruzione" everywhere; the key `falegnameria` (permissions, routes, saved data) is unchanged, so never rename the key.
 - On-site assembly (crew travel) is entered and priced only in Montaggi; Costruzione ignores any `trasferte` saved on older projects.
+- In detail mode `quoteHidden` lists the items not printed on the quote; their amounts are gathered into one "Costo costruzione" line, so hiding never changes the total.

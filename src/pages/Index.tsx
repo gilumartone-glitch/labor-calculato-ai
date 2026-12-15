@@ -604,11 +604,11 @@ const Index = () => {
           const lp = line.fromLab && line.labPieceId ? labPieceById.get(line.labPieceId) : undefined;
           if (lp) {
             const unit = (typeof line.unitCost === "number" && line.unitCost > 0) ? line.unitCost : computeLabUnit(lp);
-            return { settore: "legno", nome: `${lp.productName || "Pezzo Laboratorio"} · ${lp.width || "?"}×${lp.height || "?"} ${lp.dimUnit}`, unita: "pannelli", quantita: computeLabPanels(lp) || Number(line.quantity) || 0, prezzo: unit };
+            return { id: String(line.id), settore: "legno", nome: `${lp.productName || "Pezzo Laboratorio"} · ${lp.width || "?"}×${lp.height || "?"} ${lp.dimUnit}`, unita: "pannelli", quantita: computeLabPanels(lp) || Number(line.quantity) || 0, prezzo: unit };
           }
           const settore: SettoreFalegnameria = line.custom?.libera ? "libera" : (line.custom?.category ?? item?.category ?? "legno");
           const nome = line.custom ? (line.custom.name || "Materiale") : [item?.name, item?.thickness ? `${item.thickness} mm` : "", item?.detail].filter(Boolean).join(" · ") || "Materiale";
-          return { settore, nome, unita: String(line.custom?.unit ?? item?.unit ?? ""), quantita: Number(line.quantity) || 0, prezzo: Number(line.unitCost ?? item?.unitCost) || 0 };
+          return { id: String(line.id), settore, nome, unita: String(line.custom?.unit ?? item?.unit ?? ""), quantita: Number(line.quantity) || 0, prezzo: Number(line.unitCost ?? item?.unitCost) || 0 };
         });
         const d = dettaglioFalegnameria({
           righe,
@@ -618,6 +618,7 @@ const Index = () => {
           trasporti: (project.transports ?? []).map((line: any) => ({ descrizione: String(line.description ?? ""), quantita: Number(line.quantity) || 0, prezzo: Number(line.unitCost) || 0 })),
           marginePct: project.marginPct,
           modo: project.quoteMode,
+          nascoste: Array.isArray(project.quoteHidden) ? project.quoteHidden : [],
         });
         const sub = (k: SettoreFalegnameria) => d.settori.find((x) => x.key === k)?.subtotale ?? 0;
         return {

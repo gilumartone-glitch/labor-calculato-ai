@@ -39,6 +39,16 @@ describe("Falegnameria nel riepilogo e nel preventivo", () => {
     expect(d.voci.reduce((s, v) => s + v.prezzo, 0)).toBeCloseTo(insieme.totale, 6);
   });
 
+  it("una voce tolta dal preventivo non si legge ma resta nel totale", () => {
+    const righe = base.righe.map((r, i) => ({ ...r, id: `r${i}` }));
+    const tutto = dettaglioFalegnameria({ ...base, righe, modo: "dettaglio" });
+    const d = dettaglioFalegnameria({ ...base, righe, modo: "dettaglio", nascoste: ["r2", "manodopera"] });
+    expect(d.voci.map((v) => v.descrizione)).toEqual(["Costo costruzione", "MDF 19 mm", "Plexiglass", "Vernice", "Montaggio in cantiere", "Trasporto — Consegna"]);
+    expect(d.voci[0].prezzo).toBeCloseTo((20 + 200) * 1.3, 6);
+    expect(d.totale).toBeCloseTo(tutto.totale, 6);
+    expect(d.voci.reduce((s, v) => s + v.prezzo, 0)).toBeCloseTo(tutto.totale, 6);
+  });
+
   it("nel preventivo del Gestionale arrivano costo costruzione e trasporto, senza altro margine", () => {
     const d = dettaglioFalegnameria(base);
     const p = preventivoDaProgettazione({

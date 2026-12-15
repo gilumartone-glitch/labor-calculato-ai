@@ -360,7 +360,7 @@ const FalegnameriaDetail = ({ d }: { d: DettaglioFalegnameria }) => {
               <tbody>
                 {s.righe.map((r, i) => (
                   <tr key={i}>
-                    <td className="py-0.5 pr-2">{r.nome || "Materiale"}</td>
+                    <td className="py-0.5 pr-2">{r.nome || "Materiale"}{r.nascosta && <span className="ml-2 rounded-sm border border-ink/20 px-1 text-[10px] uppercase tracking-wide">non in preventivo</span>}</td>
                     <td className="whitespace-nowrap px-2 text-right tabular-nums">{num(r.quantita, 2)} {r.unita}</td>
                     <td className="whitespace-nowrap px-2 text-right tabular-nums">× {eur(r.prezzo)}</td>
                     <td className="whitespace-nowrap pl-2 text-right tabular-nums">{eur(r.totale)}</td>
@@ -373,12 +373,12 @@ const FalegnameriaDetail = ({ d }: { d: DettaglioFalegnameria }) => {
       ))}
       <div className="space-y-1 border-t border-ink/20 pt-2">
         {riga("Totale materiali", d.materiali)}
-        {riga(`Manodopera${d.ore > 0 ? ` · ${num(d.ore, 1)} h` : ""}`, d.manodopera)}
+        {riga(`Manodopera${d.ore > 0 ? ` · ${num(d.ore, 1)} h` : ""}${d.manodoperaNascosta ? " · non in preventivo" : ""}`, d.manodopera)}
         {d.montaggio > 0 && riga("Montaggio in cantiere", d.montaggio)}
         {riga("Costo costruzione", d.prezzoCostruzione, true)}
         {riga("Trasporto (a parte)", d.prezzoTrasporto, true)}
         <div className="pt-1 text-[11px] text-muted-foreground">
-          Nel preventivo: {d.modo === "insieme" ? "una riga «Costo costruzione»" : "le voci una per una"}, più il trasporto a parte. Si cambia in Costruzione, nel riquadro «Riepilogo preventivo».
+          Nel preventivo: {d.modo === "insieme" ? "una riga «Costo costruzione»" : "le voci una per una (quelle segnate «non in preventivo» stanno insieme in «Costo costruzione»)"}, più il trasporto a parte. Si cambia in Costruzione, nel riquadro «Riepilogo preventivo».
         </div>
       </div>
     </div>

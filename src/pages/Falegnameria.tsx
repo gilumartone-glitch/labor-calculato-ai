@@ -26,6 +26,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { eur, uid } from "@/lib/format";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ListinoPicker } from "@/components/falegnameria/ListinoPicker";
+import { materialeDaListino } from "@/lib/falegnameria-listino";
+import type { Articolo, Variante } from "@/lib/gestionale/types";
 import { AdminUsersLink } from "@/components/AdminUsersLink";
 import { HubLink } from "@/components/HubLink";
 import { useCloudWorkspace } from "@/hooks/useCloudWorkspace";
@@ -279,7 +283,7 @@ const hydrateProject = (rawProject: StoredWoodProject): WoodProject => {
     quantity: Number(m.quantity) || 1,
     unitCost: typeof m.unitCost === "number" && (m.materialId || m.custom) ? m.unitCost : undefined,
     ...(m.fromLab ? { fromLab: true, labPieceId: m.labPieceId ?? null } : {}),
-    ...(m.custom ? { custom: { name: String(m.custom.name ?? ""), unit: String(m.custom.unit ?? "pz"), category: (["legno", "plastica", "accessori"].includes(m.custom.category) ? m.custom.category : "legno") as MaterialCategory } } : {}),
+    ...(m.custom ? { custom: { name: String(m.custom.name ?? ""), unit: String(m.custom.unit ?? "pz"), category: (["legno", "plastica", "accessori"].includes(m.custom.category) ? m.custom.category : "legno") as MaterialCategory, ...(m.custom.listinoVarianteId ? { listinoVarianteId: String(m.custom.listinoVarianteId), listinoCodice: String(m.custom.listinoCodice ?? "") } : {}) } } : {}),
   }));
 
   return {
@@ -538,9 +542,9 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
   };
 
   const addMaterialLine = (category?: MaterialCategory) => {
-    const first = project.materialCatalog.find((m) => !category || m.category === category) ?? project.materialCatalog[0];
+    const first = category ? project.materialCatalog.find((m) => m.category === category) : project.materialCatalog[0];
     if (!first) {
-      toast.info("Inserisci prima un materiale nella sottosezione Materiali");
+      toast.info(category ? `In archivio non c'è ancora niente per «${categoryLabel[category]}»: aggiungilo nella scheda Materiali, oppure scrivi la voce a mano.` : "Inserisci prima un materiale nella sottosezione Materiali");
       setSection("materiali");
       return;
     }
@@ -549,6 +553,11 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
 
   const addFreeMaterialLine = (category: MaterialCategory) => {
     updateProject({ materials: [...project.materials, { id: uid(), materialId: "", quantity: 1, unitCost: 0, custom: { name: "", unit: "pz", category } }] });
+  };
+
+  const addListinoLine = (category: MaterialCategory, articolo: Articolo, variante: Variante) => {
+    const riga = materialeDaListino(articolo, variante, category);
+    updateProject({ materials: [...project.materials, { id: uid(), materialId: "", quantity: 1, ...riga }] });
   };
 
   const addElement = (type: ShapeType) => {
@@ -655,7 +664,7 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
               updateProject={updateProject}
               updateMaterialLine={updateMaterialLine}
               addMaterialLine={addMaterialLine}
-              addFreeMaterialLine={addFreeMaterialLine}
+              addFreeMaterialLine={addFreeMaterialLine} addListinoLine={addListinoLine}
               labCatalog={labCatalog}
               labPieces={labPieces}
               dips={dips}
@@ -801,18 +810,25 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
   return embedded ? content : <div data-dept="falegnameria" className="min-h-screen bg-dept-soft/50 text-foreground">{content}</div>;
 }
 
-const ProjectSection = ({ project, updateProject, updateMaterialLine, addMaterialLine, addFreeMaterialLine, labCatalog, labPieces, dips }: { project: WoodProject; updateProject: (patch: Partial<WoodProject>) => void; updateMaterialLine: (id: string, patch: Partial<MaterialLine>) => void; addMaterialLine: (category?: MaterialCategory) => void; addFreeMaterialLine: (category: MaterialCategory) => void; labCatalog?: CalcCatalog; labPieces?: PieceLine[]; dips: Dipendente[] }) => {
+const ProjectSection = ({ project, updateProject, updateMaterialLine, addMaterialLine, addFreeMaterialLine, addListinoLine, labCatalog, labPieces, dips }: { project: WoodProject; updateProject: (patch: Partial<WoodProject>) => void; updateMaterialLine: (id: string, patch: Partial<MaterialLine>) => void; addMaterialLine: (category?: MaterialCategory) => void; addFreeMaterialLine: (category: MaterialCategory) => void; addListinoLine: (category: MaterialCategory, articolo: Articolo, variante: Variante) => void; labCatalog?: CalcCatalog; labPieces?: PieceLine[]; dips: Dipendente[] }) => {
   const materialById = new Map(project.materialCatalog.map((m) => [m.id, m]));
   const labPiecesArr = labPieces ?? [];
   const labPieceFor = (id?: string | null) => (id ? labPiecesArr.find((p) => p.id === id) : undefined);
-  const renderUsageRows = (category: MaterialCategory | "materie-prime", emptyText: string) => {
-    const allowedCatalog = project.materialCatalog.filter((m) => (category === "materie-prime" ? m.category !== "accessori" : m.category === category));
-    const rows = project.materials.filter((line) => {
-      const lineCategory = line.custom?.category ?? materialById.get(line.materialId)?.category;
-      return category === "materie-prime" ? lineCategory !== "accessori" : lineCategory === category;
-    });
+  const [listinoPer, setListinoPer] = useState<MaterialCategory | null>(null);
+  // Una riga sta nel settore del suo materiale; quelle che non lo dichiarano restano nel legno, per non sparire.
+  const settoreDi = (line: MaterialLine): MaterialCategory => line.custom?.category ?? materialById.get(line.materialId)?.category ?? "legno";
+  const totaleRiga = (line: MaterialLine) => {
+    if (!line.fromLab) return line.quantity * (line.unitCost ?? materialById.get(line.materialId)?.unitCost ?? 0);
+    const lp = labPieceFor(line.labPieceId);
+    if (!lp || !labCatalog) return 0;
+    const unit = typeof line.unitCost === "number" && line.unitCost > 0 ? line.unitCost : labPieceUnitCost(lp, labCatalog);
+    return labPiecePanels(lp, labCatalog) * unit;
+  };
+  const renderUsageRows = (category: MaterialCategory, emptyText: string) => {
+    const allowedCatalog = project.materialCatalog.filter((m) => m.category === category);
+    const rows = project.materials.filter((line) => settoreDi(line) === category);
 
-    return <CardContent className="space-y-3">
+    return <div className="space-y-3">
       {rows.map((line) => {
         const item = materialById.get(line.materialId);
         const fallbackUnit = line.unitCost ?? item?.unitCost ?? 0;
@@ -831,7 +847,7 @@ const ProjectSection = ({ project, updateProject, updateMaterialLine, addMateria
         return <div key={line.id} className="rounded-sm border border-border bg-background p-3 space-y-2">
           <div className="grid items-end gap-3 grid-cols-[repeat(auto-fit,minmax(110px,1fr))]">
           <div className="col-span-2 min-w-0">
-          <Field label={line.custom ? "Voce libera (non in archivio)" : "Voce"}>
+          <Field label={line.custom?.listinoVarianteId ? `Dal listino del Gestionale${line.custom.listinoCodice ? ` · ${line.custom.listinoCodice}` : ""}` : line.custom ? "Scritta a mano" : "Dall'archivio di Falegnameria"}>
             {line.custom ? (
               <Input value={line.custom.name} onChange={(e) => updateMaterialLine(line.id, { custom: { ...line.custom!, name: e.target.value } })} placeholder="Scrivi il materiale" />
             ) : line.fromLab && lp ? (
@@ -882,7 +898,7 @@ const ProjectSection = ({ project, updateProject, updateMaterialLine, addMateria
             )}
           </Field>
           <Field label="Totale"><div className="flex h-10 items-center font-mono font-semibold">{eur(qty * unitCost)}</div></Field>
-          <IconButton onClick={() => updateProject({ materials: project.materials.filter((row) => row.id !== line.id) })} />
+          <RemoveButton onClick={() => updateProject({ materials: project.materials.filter((row) => row.id !== line.id) })} />
           </div>
           {!line.custom && <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -920,9 +936,15 @@ const ProjectSection = ({ project, updateProject, updateMaterialLine, addMateria
           </div>}
         </div>;
       })}
-      {rows.length === 0 && <p className="rounded-sm border border-border bg-background p-3 text-sm text-muted-foreground">{emptyText}</p>}
-    </CardContent>;
+      {rows.length === 0 && <p className="rounded-sm border border-dashed border-border bg-background p-3 text-sm text-muted-foreground">{emptyText}</p>}
+    </div>;
   };
+
+  const settori: { key: MaterialCategory; vuoto: string }[] = [
+    { key: "legno", vuoto: "Nessun materiale in legno: pannelli, listelli, multistrati." },
+    { key: "plastica", vuoto: "Nessuna plastica: plexiglass, PVC, policarbonato." },
+    { key: "accessori", vuoto: "Nessun accessorio: ferramenta, viti, cerniere." },
+  ];
 
 
 
@@ -938,14 +960,33 @@ const ProjectSection = ({ project, updateProject, updateMaterialLine, addMateria
     </Card>
 
     <Card className="border-2 border-dept shadow-soft">
-      <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between"><CardTitle>Materiali utilizzati</CardTitle><div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => addMaterialLine()}><Plus className="h-4 w-4" />Materiale</Button><Button size="sm" variant="outline" onClick={() => addFreeMaterialLine("legno")}><Plus className="h-4 w-4" />Materiale libero</Button></div></CardHeader>
-      {renderUsageRows("materie-prime", "Aggiungi qui i materiali usati per questa lavorazione: dall'archivio Materiali, oppure scritti a mano con «Materiale libero».")}
+      <CardHeader><CardTitle>Materiali utilizzati</CardTitle></CardHeader>
+      <CardContent className="space-y-6">
+        {settori.map(({ key, vuoto }) => {
+          const totale = project.materials.filter((l) => settoreDi(l) === key).reduce((sum, l) => sum + totaleRiga(l), 0);
+          return <section key={key} aria-label={categoryLabel[key]} className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-2">
+              <h3 className="font-display text-lg font-semibold">{categoryLabel[key]} <span className="ml-2 font-mono text-sm font-normal text-muted-foreground">{eur(totale)}</span></h3>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild><Button size="sm"><Plus className="h-4 w-4" />Aggiungi a {categoryLabel[key]}</Button></DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => setListinoPer(key)}>Dal listino del Gestionale</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => addMaterialLine(key)}>Dall'archivio di Falegnameria</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => addFreeMaterialLine(key)}>Scrivi a mano</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+            {renderUsageRows(key, vuoto)}
+          </section>;
+        })}
+      </CardContent>
     </Card>
-
-    <Card className="border-2 border-dept shadow-soft">
-      <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between"><CardTitle>Accessori utilizzati</CardTitle><div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => addMaterialLine("accessori")}><Plus className="h-4 w-4" />Accessorio</Button><Button size="sm" variant="outline" onClick={() => addFreeMaterialLine("accessori")}><Plus className="h-4 w-4" />Accessorio libero</Button></div></CardHeader>
-      {renderUsageRows("accessori", "Aggiungi qui ferramenta, viti, cerniere o altri accessori usati nel progetto.")}
-    </Card>
+    <ListinoPicker
+      open={listinoPer !== null}
+      settore={listinoPer ? categoryLabel[listinoPer] : ""}
+      onClose={() => setListinoPer(null)}
+      onPick={(articolo, variante) => { if (listinoPer) addListinoLine(listinoPer, articolo, variante); }}
+    />
 
     <LaborUsageSection project={project} updateProject={updateProject} dips={dips} />
     <MontaggioSection project={project} updateProject={updateProject} dips={dips} />
@@ -1150,4 +1191,5 @@ const NumberInput = ({ value, onChange, prefix }: { value: number; onChange: (n:
   return <Input className="font-mono" type="number" min="0" step="0.01" value={shown} onChange={(e) => { setDraft(e.target.value); onChange(e.target.value === "" ? 0 : Number(e.target.value) || 0); }} onBlur={() => setDraft(null)} placeholder={prefix ?? "0"} title={prefix} />;
 };
 const IconButton = ({ onClick }: { onClick: () => void }) => <Button className="self-end justify-self-start xl:justify-self-end" type="button" size="icon" variant="ghost" onClick={onClick} aria-label="Elimina riga"><Trash2 className="h-4 w-4" /></Button>;
+const RemoveButton = ({ onClick }: { onClick: () => void }) => <Button className="self-end border-destructive/40 text-destructive hover:bg-destructive hover:text-destructive-foreground" type="button" size="sm" variant="outline" onClick={onClick} aria-label="Togli riga"><Trash2 className="h-4 w-4" />Togli</Button>;
 const Summary = ({ label, value, strong, suffix }: { label: string; value: number; strong?: boolean; suffix?: string }) => <div className="flex items-center justify-between gap-4"><span className="text-sm text-muted-foreground">{label}</span><span className={`font-mono ${strong ? "text-xl font-bold text-dept" : "font-semibold"}`}>{suffix ? `${value.toFixed(2)}${suffix}` : eur(value)}</span></div>;

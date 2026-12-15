@@ -18,3 +18,4 @@
 ## Workshop department prices
 - Falegnameria and Montaggi quote totals come from `workshopSalePrice` (`workshop-shared.ts`): the department margin is applied there once, because the general summary adds no margin of its own.
 - Falegnameria material lines not taken from the archive carry their own `custom` name/unit/category; every reader of those lines must fall back to it instead of dropping lines without an archive item.
+- Falegnameria used materials are grouped by sector (legno, plastica, accessori); rows come from the Falegnameria archive, from the Gestionale listino (`falegnameria-listino.ts`: a snapshot at purchase cost, falling back to list price, never a live link or a listino write) or typed by hand, and every row is removable.

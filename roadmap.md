@@ -1,5 +1,7 @@
 # Tasks
 
+- [x] Falegnameria materials used: one block per sector (legno, plastica, accessori), visible remove button, add from Falegnameria archive, from Gestionale listino (owner chose both) or by hand.
+
 - [x] Falegnameria: department margin now reaches the general summary/quote (also Montaggi, same gap), archive material fields wrap instead of hiding under the summary panel, free material/accessory lines not in the archive, Lab link kept on reload. 3 tests; browser check with writes blocked: free line 2 x 50 EUR + 30% = 130 EUR in page and Riepilogo.
 
 - [x] Add per-piece/total cutting-minute selection in Progettazione; missing scope retains existing batch pricing. Seven focused tests passed; browser isolated real PieceCard verified 4 × 15 min at 60 EUR/h = 60 EUR versus 15 EUR batch, selection/minutes retained on reopening. No company quotes changed; full signed-in save not exercised.

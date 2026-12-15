@@ -93,4 +93,11 @@ export const workshopSalePrice = (production: number, marginPct: unknown, passTh
 };
 
 /** Riga di materiale scritta a mano, non presa dall'archivio. */
-export type WorkshopFreeMaterial = { name: string; unit: string; category: WorkshopMaterialCategory };
+export type WorkshopFreeMaterial = {
+  name: string;
+  unit: string;
+  category: WorkshopMaterialCategory;
+  /** Presente quando la riga è stata scelta dal listino del Gestionale (fotografia, non collegamento vivo). */
+  listinoVarianteId?: string;
+  listinoCodice?: string;
+};

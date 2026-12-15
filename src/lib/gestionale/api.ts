@@ -53,6 +53,22 @@ export async function elencoVarianti(): Promise<Variante[]> {
   return righe.map(normalizzaVariante);
 }
 
+/** Cerca nel listino: il database filtra gli articoli sulla parola più lunga (nome o codice), così
+ *  funziona anche con migliaia di articoli; le altre parole si confrontano poi con la variante
+ *  (colore, spessore, codice) da chi mostra i risultati. */
+export async function cercaNelListino(testo: string): Promise<{ articoli: Articolo[]; varianti: Variante[] }> {
+  let q = db.from("gest_articoli").select("*").is("archiviato_il", null).order("nome").order("id").limit(60);
+  const parola = testo.split(/\s+/).filter(Boolean).sort((a, b) => b.length - a.length)[0];
+  if (parola) q = q.or(`nome.ilike.%${parola}%,codice.ilike.%${parola}%`);
+  const articoli = esito<Articolo[]>(await q).map(normalizzaArticolo);
+  if (!articoli.length) return { articoli, varianti: [] };
+  const varianti = esito<Variante[]>(
+    await db.from("gest_varianti").select("*").is("archiviato_il", null)
+      .in("articolo_id", articoli.map((a) => a.id)).order("codice").order("id").limit(1000),
+  ).map(normalizzaVariante);
+  return { articoli, varianti };
+}
+
 export async function creaArticolo(dati: NuovoArticolo): Promise<Articolo> {
   const reparti = REPARTI.filter((r) => (dati.reparti ?? []).includes(r));
   return normalizzaArticolo(esito<Articolo>(await db.from("gest_articoli").insert({ ...dati, reparti }).select("*").single()));

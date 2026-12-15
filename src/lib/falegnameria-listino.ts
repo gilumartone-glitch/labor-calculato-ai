@@ -40,6 +40,7 @@ export function materialeDaListino(
   articolo: Pick<Articolo, "nome" | "codice" | "um">,
   variante: Variante,
   category: WorkshopMaterialCategory,
+  libera = false,
 ): { custom: WorkshopFreeMaterial; unitCost: number } {
   return {
     custom: {
@@ -48,6 +49,7 @@ export function materialeDaListino(
       category,
       listinoVarianteId: variante.id,
       listinoCodice: variante.codice || articolo.codice,
+      ...(libera ? { libera: true } : {}),
     },
     unitCost: costoVoceListino(variante).valore,
   };

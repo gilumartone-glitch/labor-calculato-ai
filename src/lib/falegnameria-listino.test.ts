@@ -29,6 +29,12 @@ describe("materiali di Falegnameria dal listino del Gestionale", () => {
     });
   });
 
+  it("nella sezione libera la riga conta come materia prima", () => {
+    const riga = materialeDaListino({ nome: "Vernice", codice: "VRN", um: "pz" }, variante({ prezzo_um: 18 }), "legno", true);
+    expect(riga.custom).toMatchObject({ category: "legno", libera: true });
+    expect(riga.unitCost).toBe(18);
+  });
+
   it("toglie dalla ricerca i caratteri del filtro", () => {
     expect(puliziaRicerca("  mdf, (19)%  ")).toBe("mdf 19");
   });

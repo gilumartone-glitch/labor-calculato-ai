@@ -167,6 +167,8 @@ type MaterialLine = {
   /** Materiale scritto a mano per questo progetto, non registrato in archivio. */
   custom?: WorkshopFreeMaterial;
 };
+/** I blocchi di «Materiali utilizzati»: i tre settori dell'archivio più la sezione libera. */
+type Settore = MaterialCategory | "libera";
 type ShapeType = "rect" | "l" | "base";
 type DrawingElement = {
   id: string;
@@ -283,7 +285,7 @@ const hydrateProject = (rawProject: StoredWoodProject): WoodProject => {
     quantity: Number(m.quantity) || 1,
     unitCost: typeof m.unitCost === "number" && (m.materialId || m.custom) ? m.unitCost : undefined,
     ...(m.fromLab ? { fromLab: true, labPieceId: m.labPieceId ?? null } : {}),
-    ...(m.custom ? { custom: { name: String(m.custom.name ?? ""), unit: String(m.custom.unit ?? "pz"), category: (["legno", "plastica", "accessori"].includes(m.custom.category) ? m.custom.category : "legno") as MaterialCategory, ...(m.custom.listinoVarianteId ? { listinoVarianteId: String(m.custom.listinoVarianteId), listinoCodice: String(m.custom.listinoCodice ?? "") } : {}) } } : {}),
+    ...(m.custom ? { custom: { name: String(m.custom.name ?? ""), unit: String(m.custom.unit ?? "pz"), category: (["legno", "plastica", "accessori"].includes(m.custom.category) ? m.custom.category : "legno") as MaterialCategory, ...(m.custom.listinoVarianteId ? { listinoVarianteId: String(m.custom.listinoVarianteId), listinoCodice: String(m.custom.listinoCodice ?? "") } : {}), ...(m.custom.libera ? { libera: true } : {}) } } : {}),
   }));
 
   return {
@@ -551,12 +553,12 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
     updateProject({ materials: [...project.materials, { id: uid(), materialId: first.id, quantity: 1 }] });
   };
 
-  const addFreeMaterialLine = (category: MaterialCategory) => {
-    updateProject({ materials: [...project.materials, { id: uid(), materialId: "", quantity: 1, unitCost: 0, custom: { name: "", unit: "pz", category } }] });
+  const addFreeMaterialLine = (category: MaterialCategory, libera = false) => {
+    updateProject({ materials: [...project.materials, { id: uid(), materialId: "", quantity: 1, unitCost: 0, custom: { name: "", unit: "pz", category, ...(libera ? { libera: true } : {}) } }] });
   };
 
-  const addListinoLine = (category: MaterialCategory, articolo: Articolo, variante: Variante) => {
-    const riga = materialeDaListino(articolo, variante, category);
+  const addListinoLine = (category: MaterialCategory, articolo: Articolo, variante: Variante, libera = false) => {
+    const riga = materialeDaListino(articolo, variante, category, libera);
     updateProject({ materials: [...project.materials, { id: uid(), materialId: "", quantity: 1, ...riga }] });
   };
 
@@ -810,13 +812,13 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
   return embedded ? content : <div data-dept="falegnameria" className="min-h-screen bg-dept-soft/50 text-foreground">{content}</div>;
 }
 
-const ProjectSection = ({ project, updateProject, updateMaterialLine, addMaterialLine, addFreeMaterialLine, addListinoLine, labCatalog, labPieces, dips }: { project: WoodProject; updateProject: (patch: Partial<WoodProject>) => void; updateMaterialLine: (id: string, patch: Partial<MaterialLine>) => void; addMaterialLine: (category?: MaterialCategory) => void; addFreeMaterialLine: (category: MaterialCategory) => void; addListinoLine: (category: MaterialCategory, articolo: Articolo, variante: Variante) => void; labCatalog?: CalcCatalog; labPieces?: PieceLine[]; dips: Dipendente[] }) => {
+const ProjectSection = ({ project, updateProject, updateMaterialLine, addMaterialLine, addFreeMaterialLine, addListinoLine, labCatalog, labPieces, dips }: { project: WoodProject; updateProject: (patch: Partial<WoodProject>) => void; updateMaterialLine: (id: string, patch: Partial<MaterialLine>) => void; addMaterialLine: (category?: MaterialCategory) => void; addFreeMaterialLine: (category: MaterialCategory, libera?: boolean) => void; addListinoLine: (category: MaterialCategory, articolo: Articolo, variante: Variante, libera?: boolean) => void; labCatalog?: CalcCatalog; labPieces?: PieceLine[]; dips: Dipendente[] }) => {
   const materialById = new Map(project.materialCatalog.map((m) => [m.id, m]));
   const labPiecesArr = labPieces ?? [];
   const labPieceFor = (id?: string | null) => (id ? labPiecesArr.find((p) => p.id === id) : undefined);
-  const [listinoPer, setListinoPer] = useState<MaterialCategory | null>(null);
+  const [listinoPer, setListinoPer] = useState<Settore | null>(null);
   // Una riga sta nel settore del suo materiale; quelle che non lo dichiarano restano nel legno, per non sparire.
-  const settoreDi = (line: MaterialLine): MaterialCategory => line.custom?.category ?? materialById.get(line.materialId)?.category ?? "legno";
+  const settoreDi = (line: MaterialLine): Settore => line.custom?.libera ? "libera" : line.custom?.category ?? materialById.get(line.materialId)?.category ?? "legno";
   const totaleRiga = (line: MaterialLine) => {
     if (!line.fromLab) return line.quantity * (line.unitCost ?? materialById.get(line.materialId)?.unitCost ?? 0);
     const lp = labPieceFor(line.labPieceId);
@@ -824,7 +826,7 @@ const ProjectSection = ({ project, updateProject, updateMaterialLine, addMateria
     const unit = typeof line.unitCost === "number" && line.unitCost > 0 ? line.unitCost : labPieceUnitCost(lp, labCatalog);
     return labPiecePanels(lp, labCatalog) * unit;
   };
-  const renderUsageRows = (category: MaterialCategory, emptyText: string) => {
+  const renderUsageRows = (category: Settore, emptyText: string) => {
     const allowedCatalog = project.materialCatalog.filter((m) => m.category === category);
     const rows = project.materials.filter((line) => settoreDi(line) === category);
 
@@ -940,10 +942,12 @@ const ProjectSection = ({ project, updateProject, updateMaterialLine, addMateria
     </div>;
   };
 
-  const settori: { key: MaterialCategory; vuoto: string }[] = [
+  const nomeSettore = (k: Settore) => (k === "libera" ? "Sezione libera" : categoryLabel[k]);
+  const settori: { key: Settore; vuoto: string }[] = [
     { key: "legno", vuoto: "Nessun materiale in legno: pannelli, listelli, multistrati." },
     { key: "plastica", vuoto: "Nessuna plastica: plexiglass, PVC, policarbonato." },
     { key: "accessori", vuoto: "Nessun accessorio: ferramenta, viti, cerniere." },
+    { key: "libera", vuoto: "Qui metti qualsiasi altra cosa che non rientra nei settori sopra: vernici, tessuti, noleggi, lavorazioni esterne." },
   ];
 
 
@@ -964,15 +968,15 @@ const ProjectSection = ({ project, updateProject, updateMaterialLine, addMateria
       <CardContent className="space-y-6">
         {settori.map(({ key, vuoto }) => {
           const totale = project.materials.filter((l) => settoreDi(l) === key).reduce((sum, l) => sum + totaleRiga(l), 0);
-          return <section key={key} aria-label={categoryLabel[key]} className="space-y-3">
+          return <section key={key} aria-label={nomeSettore(key)} className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-2">
-              <h3 className="font-display text-lg font-semibold">{categoryLabel[key]} <span className="ml-2 font-mono text-sm font-normal text-muted-foreground">{eur(totale)}</span></h3>
+              <h3 className="font-display text-lg font-semibold">{nomeSettore(key)} <span className="ml-2 font-mono text-sm font-normal text-muted-foreground">{eur(totale)}</span></h3>
               <DropdownMenu>
-                <DropdownMenuTrigger asChild><Button size="sm"><Plus className="h-4 w-4" />Aggiungi a {categoryLabel[key]}</Button></DropdownMenuTrigger>
+                <DropdownMenuTrigger asChild><Button size="sm"><Plus className="h-4 w-4" />Aggiungi a {nomeSettore(key)}</Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onSelect={() => setListinoPer(key)}>Dal listino del Gestionale</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => addMaterialLine(key)}>Dall'archivio di Falegnameria</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => addFreeMaterialLine(key)}>Scrivi a mano</DropdownMenuItem>
+                  {key !== "libera" && <DropdownMenuItem onSelect={() => addMaterialLine(key)}>Dall'archivio di Falegnameria</DropdownMenuItem>}
+                  <DropdownMenuItem onSelect={() => (key === "libera" ? addFreeMaterialLine("legno", true) : addFreeMaterialLine(key))}>Scrivi a mano</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -983,9 +987,9 @@ const ProjectSection = ({ project, updateProject, updateMaterialLine, addMateria
     </Card>
     <ListinoPicker
       open={listinoPer !== null}
-      settore={listinoPer ? categoryLabel[listinoPer] : ""}
+      settore={listinoPer ? nomeSettore(listinoPer) : ""}
       onClose={() => setListinoPer(null)}
-      onPick={(articolo, variante) => { if (listinoPer) addListinoLine(listinoPer, articolo, variante); }}
+      onPick={(articolo, variante) => { if (listinoPer === "libera") addListinoLine("legno", articolo, variante, true); else if (listinoPer) addListinoLine(listinoPer, articolo, variante); }}
     />
 
     <LaborUsageSection project={project} updateProject={updateProject} dips={dips} />

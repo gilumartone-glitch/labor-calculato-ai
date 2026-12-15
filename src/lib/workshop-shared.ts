@@ -100,4 +100,6 @@ export type WorkshopFreeMaterial = {
   /** Presente quando la riga è stata scelta dal listino del Gestionale (fotografia, non collegamento vivo). */
   listinoVarianteId?: string;
   listinoCodice?: string;
+  /** La riga sta nella sezione libera: nei totali conta come materia prima, qualunque cosa sia. */
+  libera?: boolean;
 };

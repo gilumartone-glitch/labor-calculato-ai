@@ -55,12 +55,6 @@ import { pieceTotal } from "@/lib/piece";
 import { convertLength } from "@/lib/perimeter";
 import { computeNesting } from "@/lib/nesting";
 import type { Catalog as CalcCatalog, PieceLine } from "@/components/calculator/types";
-import {
-  TrasferteCalculator,
-  defaultTrasferte,
-  computeTrasferteTotalsFromConfig,
-  type TrasferteConfig,
-} from "@/components/montaggi/TrasferteCalculator";
 
 /** Nº pannelli reali ottenuti dal nesting del Laboratorio sul pezzo Lab. */
 const labPiecePanels = (lp: PieceLine, cat: CalcCatalog): number => {
@@ -484,20 +478,8 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
       { legno: 0, plastica: 0, accessori: 0 } as Record<MaterialCategory, number>,
     );
     const rawMaterials = materialsByCategory.legno + materialsByCategory.plastica;
-    // Montaggio = trasferta squadra (carburante, ore viaggio, vitto, alloggio) + trasporti vari
-    const workersAuto = project.labor.filter((l) => l.workerId).length || 1;
-    const workersHourlyTotal = project.labor.reduce((sum, line) => {
-      const dip = line.workerId.startsWith("dip:")
-        ? dips.find((d) => `dip:${d.id}` === line.workerId)
-        : undefined;
-      if (dip) return sum + dipendenteHourlyCost(dip);
-      const worker = project.workers.find((w) => w.id === line.workerId);
-      return sum + (worker ? workerHourlyCost(worker) : 0);
-    }, 0);
-    const trasferteTotals = project.trasferte
-      ? computeTrasferteTotalsFromConfig(project.trasferte, workersAuto, workersHourlyTotal)
-      : null;
-    const trasferta = trasferteTotals?.total ?? 0;
+    // Il montaggio in cantiere (trasferta squadra) si conteggia solo in Montaggi: qui restano i trasporti.
+    const trasferta = 0;
     const montaggio = trasferta + transports;
     const production = labor + rawMaterials + materialsByCategory.accessori + montaggio;
     // Il margine vale sul costo costruzione; i trasporti passano al cliente a costo.
@@ -808,13 +790,7 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
             <CardHeader><CardTitle>Riepilogo preventivo</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <Summary label="Totale manodopera" value={totals.labor} />
-              <Summary label="Totale montaggio" value={totals.montaggio} />
-              {totals.trasferta > 0 && (
-                <Summary label="— di cui trasferta squadra" value={totals.trasferta} />
-              )}
-              {totals.transports > 0 && (
-                <Summary label="— di cui trasporti / extra" value={totals.transports} />
-              )}
+              <Summary label="Trasporti (a parte, senza margine)" value={totals.transports} />
               <Summary label="Totale materie prime" value={totals.rawMaterials} />
               {totals.labMaterials > 0 && (
                 <Summary label="— di cui da Laboratorio" value={totals.labMaterials} />
@@ -833,7 +809,7 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
                     <Button key={modo} type="button" size="sm" variant={(project.quoteMode ?? "insieme") === modo ? "default" : "outline"} aria-pressed={(project.quoteMode ?? "insieme") === modo} onClick={() => updateProject({ quoteMode: modo })}>{testo}</Button>
                   ))}
                 </div>
-                <p className="text-xs text-muted-foreground">{(project.quoteMode ?? "insieme") === "insieme" ? "Una riga sola «Costo costruzione» con il totale di tutte le voci." : "Materiali, manodopera e montaggio una riga per voce."} Il trasporto va sempre in una riga a parte.</p>
+                <p className="text-xs text-muted-foreground">{(project.quoteMode ?? "insieme") === "insieme" ? "Una riga sola «Costo costruzione» con il totale di tutte le voci." : "Materiali e manodopera una riga per voce."} Il trasporto va sempre in una riga a parte.</p>
               </div>
               <div className="flex flex-wrap gap-2 print:hidden"><Button onClick={saveProject}><Save className="h-4 w-4" />Salva</Button><Button variant="outline" data-readonly-allow onClick={() => window.print()}><Printer className="h-4 w-4" />Anteprima stampabile</Button></div>
             </CardContent>
@@ -986,7 +962,7 @@ const ProjectSection = ({ part, project, updateProject, updateMaterialLine, addM
 
 
 
-  // I materiali del progetto si compilano nella scheda Materiali; qui restano dati, ore, montaggio e trasporti.
+  // I materiali del progetto si compilano nella scheda Materiali; qui restano dati, ore e trasporti.
   if (part === "materiali") return <>
     <Card className="border-2 border-dept shadow-soft">
       <CardHeader><CardTitle>Materiali di questo progetto</CardTitle></CardHeader>
@@ -1030,53 +1006,8 @@ const ProjectSection = ({ part, project, updateProject, updateMaterialLine, addM
     </Card>
 
     <LaborUsageSection project={project} updateProject={updateProject} dips={dips} />
-    <MontaggioSection project={project} updateProject={updateProject} dips={dips} />
     <TransportUsageSection project={project} updateProject={updateProject} />
   </>;
-};
-
-const MontaggioSection = ({ project, updateProject, dips }: { project: WoodProject; updateProject: (patch: Partial<WoodProject>) => void; dips: Dipendente[] }) => {
-  const cfg = project.trasferte ?? defaultTrasferte();
-  const workersAuto = project.labor.filter((l) => l.workerId).length || 1;
-  const workersHourlyTotal = project.labor.reduce((sum, line) => {
-    const dip = line.workerId.startsWith("dip:")
-      ? dips.find((d) => `dip:${d.id}` === line.workerId)
-      : undefined;
-    if (dip) return sum + dipendenteHourlyCost(dip);
-    const worker = project.workers.find((w) => w.id === line.workerId);
-    return sum + (worker ? workerHourlyCost(worker) : 0);
-  }, 0);
-  const hasData = !!project.trasferte;
-  return (
-    <Card className="border-2 border-dept shadow-soft">
-      <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <CardTitle>Montaggio in cantiere · trasferta squadra</CardTitle>
-        {hasData && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              if (window.confirm("Rimuovere tutti i dati del montaggio (trasferta squadra)?")) {
-                updateProject({ trasferte: undefined });
-              }
-            }}
-            title="Rimuovi montaggio: azzera trasferta squadra"
-          >
-            <Trash2 className="h-4 w-4" />
-            Svuota
-          </Button>
-        )}
-      </CardHeader>
-      <CardContent>
-        <TrasferteCalculator
-          cfg={cfg}
-          workersAuto={workersAuto}
-          workersHourlyTotal={workersHourlyTotal}
-          onChange={(trasferte) => updateProject({ trasferte })}
-        />
-      </CardContent>
-    </Card>
-  );
 };
 
 const TransportUsageSection = ({ project, updateProject }: { project: WoodProject; updateProject: (patch: Partial<WoodProject>) => void }) => (

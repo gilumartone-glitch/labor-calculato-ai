@@ -614,7 +614,7 @@ const Index = () => {
           righe,
           manodopera: Number.isFinite(Number(costi.manodopera)) ? Number(costi.manodopera) : labor,
           ore: Number.isFinite(Number(costi.ore)) ? Number(costi.ore) : laborHours,
-          montaggio: Number.isFinite(Number(costi.montaggio)) ? Number(costi.montaggio) : trasferta,
+          montaggio: 0, // il montaggio in cantiere si conteggia solo nel reparto Montaggi
           trasporti: (project.transports ?? []).map((line: any) => ({ descrizione: String(line.description ?? ""), quantita: Number(line.quantity) || 0, prezzo: Number(line.unitCost) || 0 })),
           marginePct: project.marginPct,
           modo: project.quoteMode,

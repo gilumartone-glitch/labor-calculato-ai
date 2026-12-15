@@ -7,6 +7,7 @@
  */
 import type { Catalog, PerimeterSide, PieceLine, PieceShape } from "@/components/calculator/types";
 import type { TipoDocumento } from "./documenti";
+import { fileTaglioValidi } from "@/lib/taglio-sim";
 
 export type LavorazioneScheda = {
   nome: string;
@@ -37,7 +38,12 @@ export type SchedaTecnica = {
   /** lavorazioni scritte a mano sul pezzo */
   lavorazioniLibere: string[];
   nota: string | null;
+  /** file di taglio del pezzo (disegno e numero di pezzi); assente nelle schede senza taglio e in quelle vecchie */
+  tagli?: TaglioScheda[];
 };
+
+/** Un file di taglio sulla scheda: il disegno e quanti pezzi. Mai tempi né prezzi. */
+export type TaglioScheda = { nome: string; pezzi: number; larghezzaMm: number; altezzaMm: number; linee: { p: number[]; z: 0 | 1 }[] };
 
 const LATO: Record<PerimeterSide, string> = { top: "alto", bottom: "basso", left: "sinistra", right: "destra" };
 const ORDINE_LATI: PerimeterSide[] = ["top", "bottom", "left", "right"];
@@ -62,6 +68,7 @@ export function schedaDaPezzo(pezzo: PieceLine, reparto: string, listino?: Catal
   });
   const stampa = pezzo.printOpId ? listino?.printOps?.find((p) => p.id === pezzo.printOpId) : undefined;
   const forma: PieceShape = pezzo.shape ?? "rect";
+  const tagli: TaglioScheda[] = fileTaglioValidi(pezzo.cutFiles).map((f) => ({ nome: f.nome, pezzi: f.pezzi, larghezzaMm: f.larghezzaMm, altezzaMm: f.altezzaMm, linee: f.linee }));
   return {
     titolo: testo(pezzo.productName) ?? "Pezzo", reparto,
     forma, larghezza: Number(pezzo.width) || 0, altezza: Number(pezzo.height) || 0, unita: pezzo.dimUnit ?? "cm",
@@ -73,6 +80,8 @@ export function schedaDaPezzo(pezzo: PieceLine, reparto: string, listino?: Catal
     lavorazioni,
     lavorazioniLibere: (pezzo.customWorks ?? []).map((c) => (c.name ?? "").trim()).filter(Boolean),
     nota: testo((pezzo as PieceLine & { note?: string }).note),
+    // la chiave c'è solo se serve: le schede senza taglio restano identiche a prima
+    ...(tagli.length > 0 ? { tagli } : {}),
   };
 }
 

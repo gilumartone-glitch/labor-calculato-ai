@@ -244,6 +244,8 @@ export type PieceLine = {
   }[];
   /** Lavorazioni libere "una tantum": nome + prezzo forfettario inseriti al volo */
   customWorks?: { id: string; name: string; price: number }[];
+  /** File di taglio caricati dal simulatore: il disegno alleggerito e quanti pezzi se ne tagliano. Vanno nel preventivo. */
+  cutFiles?: import("@/lib/taglio-sim").FileTaglio[];
   /** Permetti al sistema di ruotare il tessuto (scambiando trama/ordito) per risparmiare */
   allowRotation?: boolean;
   /** Orientamento dell'ALTEZZA del pezzo sul tessuto quando la rotazione è

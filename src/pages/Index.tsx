@@ -27,7 +27,6 @@ import Falegnameria from "./Falegnameria";
 import Montaggi from "./Montaggi";
 import MagazzinoCalc from "./MagazzinoCalc";
 import { Stampa3dView } from "@/components/calculator/Stampa3dView";
-import { SimulatoreTaglio } from "@/components/calculator/SimulatoreTaglio";
 import { HubLink } from "@/components/HubLink";
 import { DraftTabsBar } from "@/components/design/DraftTabsBar";
 import { NotificationsBell } from "@/components/produzione/NotificationsBell";
@@ -853,12 +852,6 @@ const Index = () => {
         {activeTab !== "riepilogo" && !canDepartment("progettazione", activeTab, "write") && <p className="mb-4 text-muted-foreground">Reparto in sola lettura</p>}
         {/* Barra prodotti finiti (sub-progetti): raggruppa le lavorazioni dei reparti
             per prodotto finito all'interno dello stesso progetto madre. */}
-        {/* Il taglio (CNC e laser) sta nel reparto Stampa: qui si stima il tempo macchina dal disegno. */}
-        {activeTab === "stampa" && (
-          <div className="mb-3 flex justify-end">
-            <SimulatoreTaglio />
-          </div>
-        )}
         {activeTab !== "riepilogo" && activeTab !== "magazzino" && activeTab !== "stampa3d" && (
           <div className="mb-4">
             <SubProjectBar

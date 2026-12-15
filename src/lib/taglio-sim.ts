@@ -789,3 +789,346 @@ export function tipoFile(nome: string, testo: string): "dxf" | "svg" | null {
   if (n.endsWith(".dxf") || /^\s*0\s*\r?\n\s*SECTION/i.test(testo)) return "dxf";
   return null;
 }
+
+// ---------------------------------------------------------------------------------------------
+// immagini (JPG, PNG): dai punti dell'immagine ai contorni
+//
+// Un'immagine non ha linee né misure: si decide quali punti sono «disegno» (più scuri di una
+// soglia), se ne ricavano i contorni e la misura vera la dà l'utente. È una stima da preventivo:
+// per tagliare, il file va comunque vettorializzato.
+
+export type Immagine = { w: number; h: number; /** RGBA, 4 valori per punto */ dati: Uint8ClampedArray | Uint8Array | number[] };
+/** «pieno»: sagome piene, si taglia lungo il bordo. «linee»: disegno a tratto, si taglia lungo la linea. */
+export type ModoImmagine = "pieno" | "linee";
+
+const luminanza = (d: Immagine["dati"], i: number) => {
+  const a = d[i + 3] / 255;
+  // il trasparente vale come bianco
+  return (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) * a + 255 * (1 - a);
+};
+
+/** Soglia che separa meglio chiari e scuri (metodo di Otsu). */
+export function sogliaAutomatica(im: Immagine): number {
+  const isto = new Array(256).fill(0);
+  const n = im.w * im.h;
+  for (let p = 0; p < n; p++) isto[Math.min(255, Math.max(0, Math.round(luminanza(im.dati, p * 4))))]++;
+  let somma = 0;
+  for (let i = 0; i < 256; i++) somma += i * isto[i];
+  let sommaB = 0, pesoB = 0, migliore = 0, soglia = 128;
+  for (let i = 0; i < 256; i++) {
+    pesoB += isto[i];
+    if (!pesoB) continue;
+    const pesoF = n - pesoB;
+    if (!pesoF) break;
+    sommaB += i * isto[i];
+    const mB = sommaB / pesoB, mF = (somma - sommaB) / pesoF;
+    const fra = pesoB * pesoF * (mB - mF) ** 2;
+    if (fra > migliore) { migliore = fra; soglia = i; }
+  }
+  return soglia;
+}
+
+/** 1 dove c'è disegno (più scuro della soglia; al contrario se `inverti`). */
+export function binarizza(im: Immagine, soglia: number, inverti = false): Uint8Array {
+  const out = new Uint8Array(im.w * im.h);
+  for (let p = 0; p < out.length; p++) {
+    const scuro = luminanza(im.dati, p * 4) <= soglia;
+    out[p] = scuro !== inverti ? 1 : 0;
+  }
+  return out;
+}
+
+function distanzaDaSegmento(p: Punto, a: Punto, b: Punto): number {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  if (l2 === 0) return dist(p, a);
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/** Toglie i punti che non spostano la linea più di `eps` (Douglas-Peucker): via la scaletta dei punti dell'immagine. */
+export function semplifica(punti: Punto[], eps: number, chiuso = false): Punto[] {
+  if (punti.length < 3) return punti;
+  const aperta = (da: number, a: number, tieni: boolean[]) => {
+    const pila: [number, number][] = [[da, a]];
+    while (pila.length) {
+      const [i, j] = pila.pop()!;
+      let max = 0, k = -1;
+      for (let x = i + 1; x < j; x++) {
+        const d = distanzaDaSegmento(punti[x], punti[i], punti[j]);
+        if (d > max) { max = d; k = x; }
+      }
+      if (k >= 0 && max > eps) { tieni[k] = true; pila.push([i, k], [k, j]); }
+    }
+  };
+  const tieni = new Array(punti.length).fill(false);
+  if (!chiuso) {
+    tieni[0] = tieni[punti.length - 1] = true;
+    aperta(0, punti.length - 1, tieni);
+    return punti.filter((_, i) => tieni[i]);
+  }
+  // chiuso: si spezza nel punto più lontano dal primo e si semplificano le due metà
+  let lontano = 0, max = 0;
+  for (let i = 1; i < punti.length; i++) { const d = dist(punti[0], punti[i]); if (d > max) { max = d; lontano = i; } }
+  const giro = [...punti, punti[0]];
+  const t2 = new Array(giro.length).fill(false);
+  t2[0] = t2[lontano] = t2[giro.length - 1] = true;
+  const salva = punti; // `aperta` legge `punti`: si lavora sul giro chiuso
+  punti = giro;
+  aperta(0, lontano, t2);
+  aperta(lontano, giro.length - 1, t2);
+  punti = salva;
+  const out = giro.filter((_, i) => t2[i]);
+  out.pop();
+  return out;
+}
+
+/** I bordi fra disegno e sfondo, come anelli chiusi (in punti dell'immagine). */
+export function bordi(bin: Uint8Array, w: number, h: number): Tratto[] {
+  const W = w + 1;
+  const c = (x: number, y: number) => (x >= 0 && y >= 0 && x < w && y < h ? bin[y * w + x] : 0);
+  // da ogni vertice della griglia partono al massimo due lati di bordo
+  const esce = new Int32Array(W * (h + 1) * 2).fill(-1);
+  const aggiungi = (da: number, a: number) => { if (esce[da * 2] < 0) esce[da * 2] = a; else esce[da * 2 + 1] = a; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!bin[y * w + x]) continue;
+    const v00 = y * W + x, v10 = v00 + 1, v01 = v00 + W, v11 = v01 + 1;
+    if (!c(x, y - 1)) aggiungi(v00, v10);
+    if (!c(x + 1, y)) aggiungi(v10, v11);
+    if (!c(x, y + 1)) aggiungi(v11, v01);
+    if (!c(x - 1, y)) aggiungi(v01, v00);
+  }
+  const tratti: Tratto[] = [];
+  const pt = (v: number): Punto => ({ x: v % W, y: Math.floor(v / W) });
+  for (let v = 0; v < W * (h + 1); v++) {
+    while (esce[v * 2] >= 0 || esce[v * 2 + 1] >= 0) {
+      const punti: Punto[] = [];
+      let qui = v, prima = -1;
+      for (;;) {
+        punti.push(pt(qui));
+        const a = esce[qui * 2], b = esce[qui * 2 + 1];
+        let slot = a >= 0 ? 0 : 1;
+        if (a >= 0 && b >= 0 && prima >= 0) {
+          // due uscite (due macchie che si toccano di spigolo): si gira sempre dalla stessa parte
+          const p0 = pt(prima), p1 = pt(qui), pa = pt(a);
+          const giro = (p1.x - p0.x) * (pa.y - p1.y) - (p1.y - p0.y) * (pa.x - p1.x);
+          slot = giro > 0 ? 0 : 1;
+        }
+        const dopo = esce[qui * 2 + slot];
+        if (dopo < 0) break;
+        esce[qui * 2 + slot] = -1;
+        prima = qui;
+        qui = dopo;
+        if (qui === v) break;
+      }
+      if (punti.length >= 4) tratti.push({ punti, chiuso: true });
+    }
+  }
+  return tratti;
+}
+
+/** Riduce il disegno a linee larghe un punto (Zhang-Suen). Modifica e restituisce una copia. */
+export function assottiglia(origine: Uint8Array, w: number, h: number): Uint8Array {
+  const b = Uint8Array.from(origine);
+  const g = (x: number, y: number) => (x >= 0 && y >= 0 && x < w && y < h ? b[y * w + x] : 0);
+  let cambiato = true;
+  const via: number[] = [];
+  while (cambiato) {
+    cambiato = false;
+    for (let passo = 0; passo < 2; passo++) {
+      via.length = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (!b[y * w + x]) continue;
+        const p2 = g(x, y - 1), p3 = g(x + 1, y - 1), p4 = g(x + 1, y), p5 = g(x + 1, y + 1);
+        const p6 = g(x, y + 1), p7 = g(x - 1, y + 1), p8 = g(x - 1, y), p9 = g(x - 1, y - 1);
+        const vicini = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+        if (vicini < 2 || vicini > 6) continue;
+        const s = [p2, p3, p4, p5, p6, p7, p8, p9, p2];
+        let salti = 0;
+        for (let i = 0; i < 8; i++) if (!s[i] && s[i + 1]) salti++;
+        if (salti !== 1) continue;
+        if (passo === 0 ? (p2 * p4 * p6 === 0 && p4 * p6 * p8 === 0) : (p2 * p4 * p8 === 0 && p2 * p6 * p8 === 0)) via.push(y * w + x);
+      }
+      for (const i of via) b[i] = 0;
+      if (via.length) cambiato = true;
+    }
+  }
+  return b;
+}
+
+/** Le linee di un disegno già assottigliato, come spezzate (in punti dell'immagine). */
+export function lineeDaScheletro(s: Uint8Array, w: number, h: number): Tratto[] {
+  const DX = [0, 1, 1, 1, 0, -1, -1, -1], DY = [-1, -1, 0, 1, 1, 1, 0, -1];
+  const g = (x: number, y: number) => (x >= 0 && y >= 0 && x < w && y < h ? s[y * w + x] : 0);
+  // vicini di un punto; un vicino in diagonale non conta se ci si arriva anche di lato (evita i triangolini)
+  const vicini = (i: number): number[] => {
+    const x = i % w, y = Math.floor(i / w), out: number[] = [];
+    for (let d = 0; d < 8; d++) {
+      const nx = x + DX[d], ny = y + DY[d];
+      if (!g(nx, ny)) continue;
+      if (d % 2 === 1 && (g(x + DX[d], y) || g(x, y + DY[d]))) continue;
+      out.push(ny * w + nx);
+    }
+    return out;
+  };
+  const grado = new Uint8Array(w * h);
+  for (let i = 0; i < s.length; i++) if (s[i]) grado[i] = vicini(i).length;
+  const nodo = (i: number) => grado[i] !== 2;
+  const visto = new Uint8Array(w * h);
+  const fatti = new Set<string>();
+  const pt = (i: number): Punto => ({ x: (i % w) + 0.5, y: Math.floor(i / w) + 0.5 });
+  const tratti: Tratto[] = [];
+
+  for (let i = 0; i < s.length; i++) {
+    if (!s[i] || !nodo(i)) continue;
+    if (grado[i] === 0) continue; // un punto isolato non è una linea
+    for (const primo of vicini(i)) {
+      if (!nodo(primo) && visto[primo]) continue;
+      const chiave = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+      if (nodo(primo)) {
+        if (fatti.has(chiave(i, primo))) continue;
+        fatti.add(chiave(i, primo));
+        tratti.push({ punti: [pt(i), pt(primo)], chiuso: false });
+        continue;
+      }
+      const punti = [pt(i)];
+      let prima = i, qui = primo;
+      while (!nodo(qui)) {
+        visto[qui] = 1;
+        punti.push(pt(qui));
+        const v = vicini(qui);
+        const dopo = v[0] === prima ? v[1] : v[0];
+        prima = qui; qui = dopo;
+      }
+      punti.push(pt(qui));
+      tratti.push({ punti, chiuso: false });
+    }
+  }
+  // quello che resta sono anelli senza incroci
+  for (let i = 0; i < s.length; i++) {
+    if (!s[i] || nodo(i) || visto[i]) continue;
+    const punti: Punto[] = [];
+    let prima = -1, qui = i;
+    while (!visto[qui]) {
+      visto[qui] = 1;
+      punti.push(pt(qui));
+      const v = vicini(qui);
+      const dopo = v[0] === prima ? v[1] : v[0];
+      prima = qui; qui = dopo;
+      if (qui === undefined) break;
+    }
+    if (punti.length > 2) tratti.push({ punti, chiuso: true });
+  }
+  return tratti;
+}
+
+/**
+ * Dall'immagine ai tratti, in punti dell'immagine (la misura vera si applica dopo, con la scala).
+ * `larghezzaPunti` è l'ingombro del disegno trovato: serve a ricavare i millimetri per punto.
+ */
+export function tracciaImmagine(im: Immagine, opzioni: { soglia: number; inverti?: boolean; modo: ModoImmagine }): Disegno & { larghezzaPunti: number; copertura: number } {
+  const bin = binarizza(im, opzioni.soglia, opzioni.inverti);
+  let pieni = 0;
+  for (let i = 0; i < bin.length; i++) pieni += bin[i];
+  const copertura = bin.length ? pieni / bin.length : 0;
+  const avvisi: string[] = [];
+  const grezzi = opzioni.modo === "linee" ? lineeDaScheletro(assottiglia(bin, im.w, im.h), im.w, im.h) : bordi(bin, im.w, im.h);
+  // via i puntini (grana del JPG) e la scaletta dei punti
+  const minimo = Math.max(6, Math.max(im.w, im.h) * 0.006);
+  const tratti = grezzi
+    .map((t) => ({ chiuso: t.chiuso, punti: semplifica(t.punti, 1.2, t.chiuso) }))
+    .filter((t) => t.punti.length > 1 && lunghezzaDi(t.punti, t.chiuso) >= minimo);
+  let minX = Infinity, maxX = -Infinity;
+  for (const t of tratti) for (const p of t.punti) { if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x; }
+  if (!tratti.length) avvisi.push("Nell'immagine non ho trovato contorni: prova a spostare la soglia o a invertire chiaro e scuro.");
+  else if (tratti.length > 400) avvisi.push(`Ho trovato ${tratti.length} contorni: probabilmente è una foto o un'immagine sfumata, e il tempo non è affidabile.`);
+  if (copertura > 0.6) avvisi.push("Più di metà dell'immagine risulta «disegno»: forse va invertito chiaro e scuro.");
+  return { tratti, avvisi, unita: null, larghezzaPunti: tratti.length ? maxX - minX : 0, copertura };
+}
+
+/** Sagoma piena o disegno a linee? Le linee coprono poca superficie rispetto al loro ingombro. */
+export function modoProbabile(im: Immagine, soglia: number, inverti = false): ModoImmagine {
+  const bin = binarizza(im, soglia, inverti);
+  let pieni = 0, minX = im.w, maxX = -1, minY = im.h, maxY = -1;
+  for (let y = 0; y < im.h; y++) for (let x = 0; x < im.w; x++) {
+    if (!bin[y * im.w + x]) continue;
+    pieni++;
+    if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
+  }
+  if (!pieni) return "pieno";
+  const ingombro = (maxX - minX + 1) * (maxY - minY + 1);
+  return pieni / ingombro < 0.12 ? "linee" : "pieno";
+}
+
+export const ESTENSIONI_IMMAGINE = [".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"];
+export const eImmagine = (nome: string, tipoMime = "") =>
+  tipoMime.startsWith("image/") && !tipoMime.includes("svg") ? true : ESTENSIONI_IMMAGINE.some((e) => nome.toLowerCase().endsWith(e));
+
+// ---------------------------------------------------------------------------------------------
+// il file di taglio salvato sul pezzo: quello che serve per ridisegnarlo e per dire quanti pezzi
+
+export type FileTaglio = {
+  id: string;
+  /** nome del file caricato */
+  nome: string;
+  /** quanti pezzi si tagliano da questo file */
+  pezzi: number;
+  /** ingombro in mm */
+  larghezzaMm: number;
+  altezzaMm: number;
+  /** metri di taglio di un pezzo */
+  lunghezzaM: number;
+  materiale: string;
+  spessoreMm: number;
+  /** tempo stimato per tutti i pezzi, in secondi; null se quella macchina non lo fa */
+  tempoCncSec: number | null;
+  tempoLaserSec: number | null;
+  /** il disegno alleggerito: spezzate [x0, y0, x1, y1, …] in mm dall'angolo in alto a sinistra, z = 1 se chiusa */
+  linee: { p: number[]; z: 0 | 1 }[];
+};
+
+/** Punti massimi del disegno salvato: abbastanza per riconoscerlo, pochi per non appesantire i documenti. */
+const PUNTI_MAX = 1200;
+
+/**
+ * Alleggerisce i contorni per salvarli col pezzo. `ySale` = nel file la y cresce verso l'alto (DXF):
+ * si capovolge, così il disegno salvato è sempre «come si vede».
+ */
+export function lineeLeggere(contorni: Contorno[], ySale: boolean): { linee: FileTaglio["linee"]; larghezzaMm: number; altezzaMm: number } {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const c of contorni) for (const p of c.punti) {
+    if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+  }
+  if (!contorni.length) return { linee: [], larghezzaMm: 0, altezzaMm: 0 };
+  const w = maxX - minX, h = maxY - minY;
+  let eps = Math.max(w, h) / 600;
+  let ridotti: { punti: Punto[]; chiuso: boolean }[] = [];
+  for (let giro = 0; giro < 8; giro++) {
+    ridotti = contorni.map((c) => ({ chiuso: c.chiuso, punti: semplifica(c.punti, eps, c.chiuso) }));
+    if (ridotti.reduce((s, c) => s + c.punti.length, 0) <= PUNTI_MAX) break;
+    eps *= 1.8;
+  }
+  const r = (n: number) => Math.round(n * 10) / 10;
+  return {
+    larghezzaMm: r(w), altezzaMm: r(h),
+    linee: ridotti.map((c) => ({ z: c.chiuso ? 1 : 0, p: c.punti.flatMap((p) => [r(p.x - minX), r(ySale ? maxY - p.y : p.y - minY)]) })),
+  };
+}
+
+/** Il tracciato SVG di un file di taglio salvato. */
+export function tracciatoSvg(linee: FileTaglio["linee"]): string {
+  return linee.map((l) => {
+    let d = "";
+    for (let i = 0; i + 1 < l.p.length; i += 2) d += `${i ? "L" : "M"}${l.p[i]} ${l.p[i + 1]}`;
+    return d + (l.z ? "Z" : "");
+  }).join("");
+}
+
+/** I file di taglio di un pezzo, ripuliti: quelli rovinati o senza disegno si scartano. */
+export function fileTaglioValidi(raw: unknown): FileTaglio[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((f): f is FileTaglio =>
+    !!f && typeof f === "object" && typeof (f as FileTaglio).nome === "string" && Array.isArray((f as FileTaglio).linee) && (f as FileTaglio).linee.length > 0,
+  ).map((f) => ({ ...f, pezzi: Math.max(1, Math.floor(Number(f.pezzi)) || 1) }));
+}

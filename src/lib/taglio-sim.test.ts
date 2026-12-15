@@ -216,3 +216,160 @@ describe("parametri e servizio", () => {
     expect(tipoFile("foto.pdf", "%PDF")).toBeNull();
   });
 });
+
+import { assottiglia, binarizza, bordi, eImmagine, lineeDaScheletro, modoProbabile, semplifica, sogliaAutomatica, tracciaImmagine, type Immagine } from "./taglio-sim";
+
+/** Immagine bianca con dentro quello che disegna `nero(x, y)`. */
+const immagine = (w: number, h: number, nero: (x: number, y: number) => boolean): Immagine => {
+  const dati = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const v = nero(x, y) ? 0 : 255, i = (y * w + x) * 4;
+    dati[i] = dati[i + 1] = dati[i + 2] = v; dati[i + 3] = 255;
+  }
+  return { w, h, dati };
+};
+const lung = (t: { punti: { x: number; y: number }[]; chiuso: boolean }[]) => misura(componiContorni(t)).lunghezza;
+
+describe("dall'immagine ai contorni", () => {
+  it("un rettangolo pieno dà il suo perimetro, con quattro angoli", () => {
+    const im = immagine(200, 120, (x, y) => x >= 20 && x < 180 && y >= 10 && y < 110);
+    const d = tracciaImmagine(im, { soglia: 128, modo: "pieno" });
+    const c = componiContorni(d.tratti);
+    expect(c).toHaveLength(1);
+    expect(c[0].lunghezza).toBeCloseTo(2 * (160 + 100), 0);
+    expect(c[0].angoli).toBe(4);
+    expect(d.larghezzaPunti).toBeCloseTo(160, 0);
+  });
+
+  it("un cerchio pieno dà la circonferenza, non la scaletta dei punti", () => {
+    const im = immagine(300, 300, (x, y) => Math.hypot(x + 0.5 - 150, y + 0.5 - 150) <= 100);
+    const l = lung(tracciaImmagine(im, { soglia: 128, modo: "pieno" }).tratti);
+    // la scaletta varrebbe 800; la circonferenza 628
+    expect(l).toBeGreaterThan(2 * Math.PI * 100 * 0.96);
+    expect(l).toBeLessThan(2 * Math.PI * 100 * 1.04);
+  });
+
+  it("un foro dentro la sagoma è un secondo contorno", () => {
+    const im = immagine(200, 200, (x, y) => x >= 20 && x < 180 && y >= 20 && y < 180 && !(x >= 80 && x < 120 && y >= 80 && y < 120));
+    const c = componiContorni(tracciaImmagine(im, { soglia: 128, modo: "pieno" }).tratti);
+    expect(c).toHaveLength(2);
+    expect(c.map((x) => Math.round(x.lunghezza)).sort((a, b) => a - b)).toEqual([160, 640]);
+  });
+
+  it("a linee: un tratto spesso si taglia una volta sola, lungo la linea", () => {
+    // linea orizzontale spessa 7 punti, lunga 200
+    const im = immagine(260, 60, (x, y) => x >= 30 && x < 230 && y >= 27 && y < 34);
+    const pieno = lung(tracciaImmagine(im, { soglia: 128, modo: "pieno" }).tratti);
+    const linee = tracciaImmagine(im, { soglia: 128, modo: "linee" });
+    expect(pieno).toBeCloseTo(2 * (200 + 7), 0);
+    expect(componiContorni(linee.tratti)).toHaveLength(1);
+    expect(lung(linee.tratti)).toBeGreaterThan(185);
+    expect(lung(linee.tratti)).toBeLessThan(202);
+  });
+
+  it("a linee: il contorno disegnato di un quadrato è un anello solo, non due", () => {
+    const dentro = (x: number, y: number, a: number, b: number) => x >= a && x < b && y >= a && y < b;
+    const im = immagine(200, 200, (x, y) => dentro(x, y, 40, 160) && !dentro(x, y, 45, 155));
+    const c = componiContorni(tracciaImmagine(im, { soglia: 128, modo: "linee" }).tratti, 1, 1.5);
+    expect(c).toHaveLength(1);
+    expect(c[0].lunghezza).toBeGreaterThan(4 * 115 * 0.95);
+    expect(c[0].lunghezza).toBeLessThan(4 * 115 * 1.05);
+  });
+
+  it("riconosce da solo sagoma piena e disegno a linee", () => {
+    const dentro = (x: number, y: number, a: number, b: number) => x >= a && x < b && y >= a && y < b;
+    expect(modoProbabile(immagine(200, 200, (x, y) => dentro(x, y, 40, 160)), 128)).toBe("pieno");
+    expect(modoProbabile(immagine(200, 200, (x, y) => dentro(x, y, 40, 160) && !dentro(x, y, 43, 157)), 128)).toBe("linee");
+  });
+
+  it("la grana non diventa contorni e un'immagine vuota lo dice", () => {
+    const im = immagine(300, 300, (x, y) => (x === 50 && y === 50) || (x >= 100 && x < 200 && y >= 100 && y < 200));
+    expect(componiContorni(tracciaImmagine(im, { soglia: 128, modo: "pieno" }).tratti)).toHaveLength(1);
+    expect(tracciaImmagine(immagine(50, 50, () => false), { soglia: 128, modo: "pieno" }).avvisi.join(" ")).toMatch(/non ho trovato/);
+  });
+
+  it("chiaro su scuro: invertendo si ritrova la sagoma, e senza invertire avvisa", () => {
+    const im = immagine(100, 100, (x, y) => !(x >= 30 && x < 70 && y >= 30 && y < 70));
+    expect(tracciaImmagine(im, { soglia: 128, modo: "pieno" }).avvisi.join(" ")).toMatch(/invertito/);
+    const c = componiContorni(tracciaImmagine(im, { soglia: 128, inverti: true, modo: "pieno" }).tratti);
+    expect(c).toHaveLength(1);
+    expect(c[0].lunghezza).toBeCloseTo(160, 0);
+  });
+
+  it("la soglia automatica sta fra il chiaro e lo scuro; il trasparente vale bianco", () => {
+    const dati = new Uint8ClampedArray(4 * 4 * 4);
+    for (let p = 0; p < 16; p++) { const v = p < 8 ? 40 : 210; dati[p * 4] = dati[p * 4 + 1] = dati[p * 4 + 2] = v; dati[p * 4 + 3] = 255; }
+    const s = sogliaAutomatica({ w: 4, h: 4, dati });
+    expect(s).toBeGreaterThanOrEqual(40);
+    expect(s).toBeLessThan(210);
+    const trasparente = new Uint8ClampedArray(4); // nero ma del tutto trasparente
+    expect(binarizza({ w: 1, h: 1, dati: trasparente }, 128)[0]).toBe(0);
+  });
+
+  it("i pezzi di base: bordo di un punto, assottigliamento, semplificazione", () => {
+    expect(bordi(Uint8Array.from([1]), 1, 1)[0].punti).toHaveLength(4);
+    const b = binarizza(immagine(40, 20, (x, y) => x >= 5 && x < 35 && y >= 8 && y < 13), 128);
+    const s = assottiglia(b, 40, 20);
+    let n = 0; for (const v of s) n += v;
+    expect(n).toBeLessThan(35);
+    expect(lineeDaScheletro(s, 40, 20)).toHaveLength(1);
+    const scaletta = Array.from({ length: 21 }, (_, i) => ({ x: Math.ceil(i / 2), y: Math.floor(i / 2) }));
+    expect(semplifica(scaletta, 1.2)).toHaveLength(2);
+  });
+
+  it("riconosce le immagini dal nome o dal tipo", () => {
+    expect(eImmagine("logo.JPG")).toBe(true);
+    expect(eImmagine("x", "image/png")).toBe(true);
+    expect(eImmagine("disegno.svg", "image/svg+xml")).toBe(false);
+    expect(eImmagine("pezzo.dxf")).toBe(false);
+  });
+});
+
+import { fileTaglioValidi, lineeLeggere, tracciatoSvg } from "./taglio-sim";
+import { schedaDaPezzo } from "./gestionale/scheda-tecnica";
+import type { PieceLine } from "@/components/calculator/types";
+
+describe("il file di taglio salvato sul pezzo", () => {
+  const rettangolo = componiContorni([{ chiuso: true, punti: [{ x: 10, y: 20 }, { x: 110, y: 20 }, { x: 110, y: 70 }, { x: 10, y: 70 }] }]);
+
+  it("parte dall'angolo, tiene l'ingombro e i punti che servono", () => {
+    const l = lineeLeggere(rettangolo, false);
+    expect(l.larghezzaMm).toBe(100);
+    expect(l.altezzaMm).toBe(50);
+    expect(l.linee).toEqual([{ z: 1, p: [0, 0, 100, 0, 100, 50, 0, 50] }]);
+    expect(tracciatoSvg(l.linee)).toBe("M0 0L100 0L100 50L0 50Z");
+  });
+
+  it("il DXF si capovolge: salvato com'è visto", () => {
+    const tri = componiContorni([{ chiuso: true, punti: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 10 }] }]);
+    expect(lineeLeggere(tri, true).linee[0].p).toEqual([0, 10, 10, 10, 0, 0]);
+  });
+
+  it("un disegno pesante viene alleggerito sotto il tetto di punti", () => {
+    const cerchi = Array.from({ length: 60 }, (_, k) => ({
+      chiuso: true,
+      punti: Array.from({ length: 360 }, (_, i) => ({ x: k * 30 + 10 * Math.cos((i * Math.PI) / 180), y: 10 * Math.sin((i * Math.PI) / 180) })),
+    }));
+    const l = lineeLeggere(componiContorni(cerchi), false);
+    expect(l.linee).toHaveLength(60);
+    expect(l.linee.reduce((s, x) => s + x.p.length / 2, 0)).toBeLessThanOrEqual(1200);
+  });
+
+  it("scarta i file rovinati e non accetta zero pezzi", () => {
+    const buono = { id: "a", nome: "a.dxf", pezzi: 0, linee: [{ p: [0, 0, 1, 1], z: 0 }] };
+    expect(fileTaglioValidi([buono, null, { nome: "x", linee: [] }, "boh"])).toHaveLength(1);
+    expect(fileTaglioValidi([buono])[0].pezzi).toBe(1);
+    expect(fileTaglioValidi(undefined)).toEqual([]);
+  });
+
+  it("arriva sulla scheda del preventivo senza tempi, e solo se c'è", () => {
+    const base = { id: "p", productName: "Sagoma", width: 100, height: 50, quantity: 1, perimeters: [] } as unknown as PieceLine;
+    expect("tagli" in schedaDaPezzo(base, "Stampa")).toBe(false);
+    const l = lineeLeggere(rettangolo, false);
+    const conFile = { ...base, cutFiles: [{ id: "t", nome: "sagoma.dxf", pezzi: 12, ...l, lunghezzaM: 0.3, materiale: "MDF", spessoreMm: 10, tempoCncSec: 900, tempoLaserSec: null }] } as PieceLine;
+    const s = schedaDaPezzo(conFile, "Stampa");
+    expect(s.tagli).toHaveLength(1);
+    expect(s.tagli![0]).toEqual({ nome: "sagoma.dxf", pezzi: 12, larghezzaMm: 100, altezzaMm: 50, linee: l.linee });
+    expect(JSON.stringify(s)).not.toMatch(/tempo/i);
+  });
+});

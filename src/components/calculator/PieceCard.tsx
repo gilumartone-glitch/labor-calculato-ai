@@ -26,6 +26,8 @@ import { CustomerType, priceMultiplier } from "@/lib/pricing";
 const fmtAreaM2 = (v: number) =>
   v.toLocaleString("it-IT", Math.abs(v) > 0 && Math.abs(v) < 0.1 ? { maximumSignificantDigits: 3 } : { maximumFractionDigits: 2 });
 import { resolveHeightOrientation } from "@/lib/piece-catalog";
+import { SimulatoreTaglio } from "./SimulatoreTaglio";
+import { FileTaglioCard } from "./FileTaglioCard";
 
 interface Props {
   index: number;
@@ -1715,6 +1717,25 @@ export const PieceCard = ({ index, line, catalog, dept, customerType, labCatalog
                 );
               })}
             </div>
+            {stampaTab === "taglio" && (
+              <span className="ml-3 inline-block align-middle">
+                <SimulatoreTaglio onAggiungi={(f) => onChange({ ...line, cutFiles: [...(line.cutFiles ?? []), f] })} />
+              </span>
+            )}
+            {stampaTab === "taglio" && (line.cutFiles?.length ?? 0) > 0 && (
+              <div className="mt-2">
+                <div className="font-mono text-[9px] uppercase tracking-widest text-muted-foreground mb-1">// File di taglio — vanno nel preventivo</div>
+                <div className="flex flex-wrap gap-2">
+                  {line.cutFiles!.map((f) => (
+                    <FileTaglioCard
+                      key={f.id} file={f}
+                      onPezzi={(n) => onChange({ ...line, cutFiles: line.cutFiles!.map((x) => (x.id === f.id ? { ...x, pezzi: n } : x)) })}
+                      onTogli={() => onChange({ ...line, cutFiles: line.cutFiles!.filter((x) => x.id !== f.id) })}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
             {stampaTab === "stampa" && lockedPrintSub && (
               <div className="mt-1 font-mono text-[9px] text-muted-foreground">
                 Processo bloccato: rimuovi tutte le lavorazioni di stampa per cambiare tipo.

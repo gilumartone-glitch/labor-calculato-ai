@@ -8,8 +8,8 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useSharedCloudState } from "@/hooks/useSharedCloudState";
 import {
   MM_PER, PARAMETRI_TAGLIO_DEFAULT, componiContorni, durata, idrataParametriTaglio, leggiDxf, leggiSvg,
-  misura, stimaTaglio, tipoFile,
-  type Disegno, type MaterialeTaglio, type ParametriTaglio, type StimaMacchina, type Unita,
+  eImmagine, lineeLeggere, misura, modoProbabile, sogliaAutomatica, stimaTaglio, tipoFile, tracciaImmagine,
+  type Disegno, type FileTaglio, type Immagine, type ModoImmagine, type MaterialeTaglio, type ParametriTaglio, type StimaMacchina, type Unita,
 } from "@/lib/taglio-sim";
 
 const PARAMETRI_KEY = "taglio:parametri:v1";
@@ -34,7 +34,7 @@ const testoInPunti = (t: string) =>
  * e pezzi, e si legge il tempo col pantografo e col laser, uno accanto all'altro.
  * I numeri delle macchine li tiene il responsabile del taglio nei «Parametri».
  */
-export const SimulatoreTaglio = () => {
+export const SimulatoreTaglio = ({ onAggiungi }: { /** se c'è, il disegno si può salvare sul pezzo: finisce nel preventivo */ onAggiungi?: (f: FileTaglio) => void }) => {
   const readOnly = useReadOnly();
   const [aperto, setAperto] = useState(false);
   const { state: grezzi, setState: salvaParametri } = useSharedCloudState<ParametriTaglio>(PARAMETRI_KEY, PARAMETRI_TAGLIO_DEFAULT, {
@@ -57,6 +57,14 @@ export const SimulatoreTaglio = () => {
   /** cambia quando si salva o si annulla: i campi si ricaricano coi valori veri */
   const [versione, setVersione] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
+  /** "dxf" | "svg" | "immagine": cambia come si legge e come si disegna l'anteprima */
+  const [tipo, setTipo] = useState<"dxf" | "svg" | "immagine" | null>(null);
+  // immagini: i punti letti, e come ricavarne i contorni
+  const [immagine, setImmagine] = useState<Immagine | null>(null);
+  const [soglia, setSoglia] = useState(128);
+  const [inverti, setInverti] = useState(false);
+  const [modo, setModo] = useState<ModoImmagine>("pieno");
+  const [larghezzaReale, setLarghezzaReale] = useState("");
 
   const pv = bozza ?? parametri;
   const materiale = pv.materiali.find((m) => m.id === materialeId) ?? pv.materiali[0];
@@ -66,23 +74,45 @@ export const SimulatoreTaglio = () => {
     setErrore("");
     setNomeFile(file.name);
     try {
-      const testo = await file.text();
-      const tipo = tipoFile(file.name, testo);
-      if (!tipo) {
-        setDisegno(null);
-        setErrore("Leggo solo file DXF e SVG. Da Illustrator, CorelDraw o AutoCAD: Esporta › DXF.");
+      if (eImmagine(file.name, file.type)) {
+        const im = await leggiImmagine(file);
+        const s0 = sogliaAutomatica(im);
+        // chiaro su scuro: se più di metà risulta «disegno», il disegno è la parte chiara
+        let scuri = 0;
+        for (let p = 0; p < im.w * im.h; p++) if ((im.dati[p * 4] + im.dati[p * 4 + 1] + im.dati[p * 4 + 2]) / 3 <= s0 && im.dati[p * 4 + 3] > 127) scuri++;
+        const inv = scuri > (im.w * im.h) / 2;
+        setImmagine(im); setSoglia(s0); setInverti(inv); setModo(modoProbabile(im, s0, inv));
+        setLarghezzaReale(""); setDisegno(null); setTipo("immagine");
         return;
       }
-      const d = tipo === "dxf" ? leggiDxf(testo) : leggiSvg(testo);
+      const testo = await file.text();
+      const t = tipoFile(file.name, testo);
+      if (!t) {
+        setDisegno(null); setImmagine(null); setTipo(null);
+        setErrore("Leggo DXF, SVG e immagini (JPG, PNG). I file di Illustrator e i PDF vanno esportati in DXF o SVG.");
+        return;
+      }
+      const d = t === "dxf" ? leggiDxf(testo) : leggiSvg(testo);
+      setImmagine(null); setTipo(t);
       setDisegno(d);
       setUnita(d.unita ?? "mm");
     } catch {
-      setDisegno(null);
+      setDisegno(null); setImmagine(null); setTipo(null);
       setErrore("Non riesco a leggere questo file.");
     }
   };
 
-  const contorni = useMemo(() => (disegno ? componiContorni(disegno.tratti, MM_PER[unita]) : []), [disegno, unita]);
+  // dall'immagine: i contorni si rifanno quando cambiano soglia, verso o modo
+  const tracciato = useMemo(() => (immagine ? tracciaImmagine(immagine, { soglia, inverti, modo }) : null), [immagine, soglia, inverti, modo]);
+  const letto: Disegno | null = tracciato ?? disegno;
+  /** millimetri per punto dell'immagine: dalla larghezza vera del pezzo detta dall'utente */
+  const mmPerPunto = tracciato && tracciato.larghezzaPunti > 0 && num0(larghezzaReale) > 0 ? num0(larghezzaReale) / tracciato.larghezzaPunti : 0;
+  const contorni = useMemo(() => {
+    if (tracciato) return mmPerPunto > 0 ? componiContorni(tracciato.tratti, mmPerPunto, 1.5 * mmPerPunto) : componiContorni(tracciato.tratti, 1, 1.5);
+    return disegno ? componiContorni(disegno.tratti, MM_PER[unita]) : [];
+  }, [tracciato, mmPerPunto, disegno, unita]);
+  /** con un'immagine i tempi hanno senso solo quando si sa la misura vera */
+  const misureVere = !tracciato || mmPerPunto > 0;
   const misure = useMemo(() => misura(contorni), [contorni]);
   const stima = useMemo(
     () => (materiale ? stimaTaglio(misure, materiale, num0(spessore), Math.max(1, Math.floor(num0(pezzi))), pv) : null),
@@ -96,12 +126,12 @@ export const SimulatoreTaglio = () => {
     let minX = Infinity, minY = Infinity;
     for (const c of contorni) for (const p of c.punti) { if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y; }
     const w = Math.max(misure.larghezza, 1), h = Math.max(misure.altezza, 1);
-    const capovolgi = !nomeFile.toLowerCase().endsWith(".svg"); // nel DXF la y sale, nell'SVG scende
+    const capovolgi = tipo === "dxf"; // nel DXF la y sale, in SVG e immagini scende
     const d = contorni.slice(0, 4000).map((c) =>
       c.punti.map((p, i) => `${i ? "L" : "M"}${(p.x - minX).toFixed(2)} ${(capovolgi ? h - (p.y - minY) : p.y - minY).toFixed(2)}`).join("") + (c.chiuso ? "Z" : ""),
     ).join("");
     return { d, w, h };
-  }, [contorni, misure, nomeFile]);
+  }, [contorni, misure, tipo]);
 
   const setMat = (id: string, patch: Partial<MaterialeTaglio>) =>
     setBozza({ ...pv, materiali: pv.materiali.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
@@ -117,20 +147,20 @@ export const SimulatoreTaglio = () => {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><Scissors className="w-4 h-4" /> Simulatore tempo di taglio</DialogTitle>
             <DialogDescription>
-              Carica il disegno, scegli materiale, spessore e pezzi: il tempo esce per il pantografo e per il laser.
+              Carica il disegno o un'immagine, scegli materiale, spessore e pezzi: il tempo esce per il pantografo e per il laser.
               È una stima prudente, da correggere con i tagli veri.
             </DialogDescription>
           </DialogHeader>
 
           <div className="grid gap-3 sm:grid-cols-[1fr_auto] items-end">
             <div>
-              <p className="text-[11px] uppercase tracking-wider font-mono text-muted-foreground mb-1">Disegno (DXF o SVG)</p>
-              <input ref={fileRef} type="file" accept=".dxf,.svg,image/svg+xml" className="hidden" onChange={(e) => { void carica(e.target.files?.[0]); e.target.value = ""; }} />
+              <p className="text-[11px] uppercase tracking-wider font-mono text-muted-foreground mb-1">Disegno (DXF, SVG) o immagine (JPG, PNG)</p>
+              <input ref={fileRef} type="file" accept=".dxf,.svg,image/*" className="hidden" onChange={(e) => { void carica(e.target.files?.[0]); e.target.value = ""; }} />
               <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
                 <Upload className="w-3.5 h-3.5 mr-1.5" /> {nomeFile || "Scegli il file"}
               </Button>
             </div>
-            {disegno && (
+            {disegno && !immagine && (
               <label className="text-[12px]">
                 <span className="block text-[11px] uppercase tracking-wider font-mono text-muted-foreground mb-1">Il disegno è in</span>
                 <select value={unita} onChange={(e) => setUnita(e.target.value as Unita)} className="h-9 rounded-md border bg-background px-2 text-[13px]">
@@ -144,11 +174,40 @@ export const SimulatoreTaglio = () => {
           </div>
 
           {errore && <p className="text-sm text-destructive">{errore}</p>}
-          {disegno?.avvisi.map((a) => (
+          {immagine && (
+            <div className="border rounded-md p-3 space-y-2 bg-muted/20">
+              <p className="text-[12px] text-muted-foreground">
+                Da un'immagine il tempo è una stima per il preventivo: guarda l'anteprima e regola finché i contorni
+                sono quelli che taglieresti. Per tagliare davvero il file va comunque vettorializzato.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto_auto] items-end">
+                <label className="text-[12px]">
+                  <span className="block text-[11px] uppercase tracking-wider font-mono text-muted-foreground mb-1">Larghezza vera del pezzo (mm)</span>
+                  <Input value={larghezzaReale} onChange={(e) => setLarghezzaReale(e.target.value)} inputMode="decimal" placeholder="es. 1200" className="h-9" />
+                </label>
+                <label className="text-[12px]">
+                  <span className="block text-[11px] uppercase tracking-wider font-mono text-muted-foreground mb-1">Che cosa si taglia</span>
+                  <select value={modo} onChange={(e) => setModo(e.target.value as ModoImmagine)} className="h-9 rounded-md border bg-background px-2 text-[13px]">
+                    <option value="pieno">Il bordo delle sagome piene</option>
+                    <option value="linee">Le linee del disegno</option>
+                  </select>
+                </label>
+                <label className="text-[12px]">
+                  <span className="block text-[11px] uppercase tracking-wider font-mono text-muted-foreground mb-1">Soglia chiaro/scuro: {soglia}</span>
+                  <input type="range" min={10} max={245} value={soglia} onChange={(e) => setSoglia(Number(e.target.value))} className="w-36" />
+                </label>
+                <label className="text-[12px] flex items-center gap-1.5 h-9">
+                  <input type="checkbox" checked={inverti} onChange={(e) => setInverti(e.target.checked)} /> Disegno chiaro su fondo scuro
+                </label>
+              </div>
+              {!misureVere && <p className="text-[12px] text-amber-700">Scrivi la larghezza vera del pezzo: senza, non posso calcolare né i metri né il tempo.</p>}
+            </div>
+          )}
+          {letto?.avvisi.map((a) => (
             <p key={a} className="text-[12px] text-amber-700 flex gap-1.5"><AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" /> {a}</p>
           ))}
 
-          {disegno && contorni.length > 0 && (
+          {letto && contorni.length > 0 && (
             <div className="grid gap-3 sm:grid-cols-[220px_1fr]">
               <div className="border rounded-md p-2 bg-muted/30 grid place-items-center min-h-[140px]">
                 {anteprima && (
@@ -157,6 +216,13 @@ export const SimulatoreTaglio = () => {
                   </svg>
                 )}
               </div>
+              {!misureVere ? (
+                <div className="text-[13px] space-y-1">
+                  <p className="text-[11px] uppercase tracking-wider font-mono text-muted-foreground">Cosa ho trovato nell'immagine</p>
+                  <p>Contorni: <b>{misure.contorni}</b>, di cui {misure.chiusi} chiusi</p>
+                  <p className="text-muted-foreground text-[12px]">A sinistra c'è quello che verrebbe tagliato.</p>
+                </div>
+              ) : (
               <div className="text-[13px] space-y-1">
                 <p className="text-[11px] uppercase tracking-wider font-mono text-muted-foreground">Cosa ho letto — controlla che le misure tornino</p>
                 <p>Ingombro: <b>{it(misure.larghezza, 1)} × {it(misure.altezza, 1)} mm</b></p>
@@ -170,6 +236,7 @@ export const SimulatoreTaglio = () => {
                   <p className="text-[12px] text-amber-700">Il disegno è più piccolo di 5 mm: forse l'unità del disegno non è quella giusta.</p>
                 )}
               </div>
+              )}
             </div>
           )}
 
@@ -190,13 +257,32 @@ export const SimulatoreTaglio = () => {
             </label>
           </div>
 
-          {stima && contorni.length > 0 && (
+          {stima && contorni.length > 0 && misureVere && (
             <div className="grid gap-3 sm:grid-cols-2">
               <Esito s={stima.cnc} pezzi={Math.max(1, Math.floor(num0(pezzi)))} migliore={piuVeloce === "cnc"} />
               <Esito s={stima.laser} pezzi={Math.max(1, Math.floor(num0(pezzi)))} migliore={piuVeloce === "laser"} />
             </div>
           )}
-          {!disegno && !errore && <p className="text-sm text-muted-foreground">Carica un disegno per vedere i tempi.</p>}
+          {onAggiungi && stima && contorni.length > 0 && misureVere && (
+            <div className="flex items-center gap-3 flex-wrap border rounded-md p-2 bg-muted/20">
+              <Button size="sm" onClick={() => {
+                const n = Math.max(1, Math.floor(num0(pezzi)));
+                const leggere = lineeLeggere(contorni, tipo === "dxf");
+                onAggiungi({
+                  id: `t-${Date.now().toString(36)}`, nome: nomeFile || "disegno", pezzi: n,
+                  larghezzaMm: leggere.larghezzaMm, altezzaMm: leggere.altezzaMm, linee: leggere.linee,
+                  lunghezzaM: Math.round(misure.lunghezza) / 1000, materiale: materiale?.nome ?? "", spessoreMm: num0(spessore),
+                  tempoCncSec: stima.cnc.fattibile ? Math.round(stima.cnc.totale) : null,
+                  tempoLaserSec: stima.laser.fattibile ? Math.round(stima.laser.totale) : null,
+                });
+                setAperto(false);
+              }}>Aggiungi al pezzo</Button>
+              <span className="text-[12px] text-muted-foreground">
+                Il disegno e il numero di pezzi compariranno nel preventivo, sotto il pezzo. I tempi restano qui: al cliente non vanno.
+              </span>
+            </div>
+          )}
+          {!letto && !errore && <p className="text-sm text-muted-foreground">Carica un disegno o un'immagine per vedere i tempi.</p>}
 
           {responsabile && (
             <div className="border-t pt-3">
@@ -257,6 +343,32 @@ export const SimulatoreTaglio = () => {
     </>
   );
 };
+
+/** Legge un'immagine nei suoi punti; le grandi si riducono, perché oltre non si guadagna precisione. */
+async function leggiImmagine(file: File): Promise<Immagine> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, no) => {
+      const i = new Image();
+      i.onload = () => ok(i);
+      i.onerror = () => no(new Error("immagine illeggibile"));
+      i.src = url;
+    });
+    const LATO = 1400;
+    const k = Math.min(1, LATO / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+    const tela = document.createElement("canvas");
+    tela.width = w; tela.height = h;
+    const ctx = tela.getContext("2d");
+    if (!ctx) throw new Error("tela non disponibile");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    return { w, h, dati: ctx.getImageData(0, 0, w, h).data };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 const Esito = ({ s, pezzi, migliore }: { s: StimaMacchina; pezzi: number; migliore: boolean }) => (
   <div className={`border rounded-md p-3 ${migliore ? "border-primary ring-1 ring-primary/40" : ""} ${s.fattibile ? "" : "opacity-70"}`}>

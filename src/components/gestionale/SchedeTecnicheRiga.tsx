@@ -1,4 +1,5 @@
 import { TechnicalDrawing } from "@/components/calculator/TechnicalDrawing";
+import { FileTaglioCard } from "@/components/calculator/FileTaglioCard";
 import {
   caratteristicheScheda, latiDisegno, lavorazioniPerLato, misureScheda, type SchedaTecnica,
 } from "@/lib/gestionale/scheda-tecnica";
@@ -44,6 +45,12 @@ export const SchedeTecnicheRiga = ({ schede }: { schede: SchedaTecnica[] }) => {
               </dl>
               {s.nota && <div className="italic text-muted-foreground border-l-2 border-ink/20 pl-2">{s.nota}</div>}
             </div>
+            {(s.tagli?.length ?? 0) > 0 && (
+              <div className="col-span-2 border-t border-ink/10 pt-2">
+                <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground mb-1">File di taglio</div>
+                <div className="flex flex-wrap gap-2">{s.tagli!.map((f, j) => <FileTaglioCard key={j} file={f} />)}</div>
+              </div>
+            )}
           </div>
         );
       })}

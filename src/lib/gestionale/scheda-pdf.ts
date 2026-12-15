@@ -163,6 +163,46 @@ export function testoScheda(doc: jsPDF, s: SchedaTecnica, x: number, y: number, 
   return yt - y;
 }
 
+// i file di taglio del pezzo: riquadri affiancati, ognuno col suo disegno, il nome e i pezzi
+const TAGLIO_L = 42; const TAGLIO_H = 34; const TAGLIO_STACCO = 3; const TAGLIO_TESTA = 8;
+const perRiga = (larghezza: number) => Math.max(1, Math.floor((larghezza + TAGLIO_STACCO) / (TAGLIO_L + TAGLIO_STACCO)));
+
+/** Altezza che occupano i file di taglio della scheda; zero se non ce ne sono. */
+export function altezzaTagli(s: SchedaTecnica, larghezza: number): number {
+  const n = s.tagli?.length ?? 0;
+  return n === 0 ? 0 : TAGLIO_TESTA + Math.ceil(n / perRiga(larghezza)) * (TAGLIO_H + TAGLIO_STACCO);
+}
+
+/** Disegna i file di taglio a partire da (x, y). */
+export function disegnaTagli(doc: jsPDF, s: SchedaTecnica, x: number, y: number, larghezza: number): void {
+  const tagli = s.tagli ?? [];
+  if (tagli.length === 0) return;
+  doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(...GRIGIO);
+  doc.text("FILE DI TAGLIO", x, y + 5.6);
+  const colonne = perRiga(larghezza);
+  tagli.forEach((f, i) => {
+    const bx = x + (i % colonne) * (TAGLIO_L + TAGLIO_STACCO);
+    const by = y + TAGLIO_TESTA + Math.floor(i / colonne) * (TAGLIO_H + TAGLIO_STACCO);
+    const piede = 8;
+    doc.setDrawColor(...CHIARO); doc.setLineWidth(0.2); doc.setFillColor(250, 251, 251);
+    doc.rect(bx, by, TAGLIO_L, TAGLIO_H, "FD");
+    // il disegno, in proporzione, dentro il riquadro
+    const spazioL = TAGLIO_L - 4, spazioH = TAGLIO_H - piede - 3;
+    const k = Math.min(spazioL / Math.max(f.larghezzaMm, 0.1), spazioH / Math.max(f.altezzaMm, 0.1));
+    const ox = bx + (TAGLIO_L - f.larghezzaMm * k) / 2, oy = by + 1.5 + (spazioH - f.altezzaMm * k) / 2;
+    doc.setDrawColor(...INCHIOSTRO); doc.setLineWidth(0.18);
+    for (const l of f.linee) {
+      for (let j = 2; j + 1 < l.p.length; j += 2) doc.line(ox + l.p[j - 2] * k, oy + l.p[j - 1] * k, ox + l.p[j] * k, oy + l.p[j + 1] * k);
+      if (l.z && l.p.length >= 6) doc.line(ox + l.p[l.p.length - 2] * k, oy + l.p[l.p.length - 1] * k, ox + l.p[0] * k, oy + l.p[1] * k);
+    }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.setTextColor(...INCHIOSTRO);
+    doc.text(`${f.pezzi} ${f.pezzi === 1 ? "pezzo" : "pezzi"}`, bx + 2, by + TAGLIO_H - 4.6);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(6.5); doc.setTextColor(...GRIGIO);
+    doc.text(`${numero(f.larghezzaMm)} x ${numero(f.altezzaMm)} mm`, bx + TAGLIO_L - 2, by + TAGLIO_H - 4.6, { align: "right" });
+    doc.text(doc.splitTextToSize(t(f.nome, 60), TAGLIO_L - 4)[0] ?? "", bx + 2, by + TAGLIO_H - 1.6);
+  });
+}
+
 /**
  * Scrive nel PDF i pezzi delle righe. Con `disegno` ogni pezzo ha il suo disegno a sinistra e le lavorazioni a destra;
  * senza (fattura) non si usa: lì le lavorazioni stanno già nel dettaglio della riga.
@@ -184,12 +224,14 @@ export function sezioneSchede(doc: jsPDF, gruppi: { riga: string; schede: Scheda
   for (const g of pieni) {
     for (const s of g.schede) {
       pezzo++;
-      const alto = Math.max(ALT_DISEGNO, 6 + testoScheda(doc, s, xTesto, 0, largTesto, false));
+      const altoTagli = altezzaTagli(s, larghezza);
+      const alto = Math.max(ALT_DISEGNO, 6 + testoScheda(doc, s, xTesto, 0, largTesto, false)) + altoTagli;
       if (y + alto > fondoPagina) nuovaPagina();
       disegnaPezzo(doc, s, margine, y, LARG_DISEGNO, ALT_DISEGNO);
       doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(...GRIGIO);
       doc.text(t(`PEZZO ${pezzo}${s.reparto ? ` - ${s.reparto}` : ""}`, 90).toUpperCase(), xTesto, y + 3);
       testoScheda(doc, s, xTesto, y + 8.2, largTesto, true);
+      if (altoTagli > 0) disegnaTagli(doc, s, margine, y + alto - altoTagli, larghezza);
       y += alto + STACCO;
       doc.setDrawColor(...CHIARO); doc.setLineWidth(0.15); doc.line(margine, y - STACCO / 2, margine + larghezza, y - STACCO / 2);
     }

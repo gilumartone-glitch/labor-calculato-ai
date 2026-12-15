@@ -1,5 +1,8 @@
 # Tasks
 
+- [x] Align General/monthly/filter/chart cash calculations, including paid salaries and advances. Five tests and build passed; owner-session read-only browser verified General and December both at 253872.31 EUR, with writes intercepted. Read protected save/read RPCs and bank reconciliation paths; no records or permissions changed, frontend not published.
+- [ ] Confirm the owner's expected 2026 cash balance and investigate similar-looking cash rows before any cleanup; waiting for expected amount or screenshot. Never delete settled movements based only on matching date/description/amount.
+
 - [x] Apply the Laboratory order-wide 0.5 m² material/thickness minimum to department rows, summary and quote allocation; 23 focused tests passed and signed-in existing Laboratory/summary both show 82.17 EUR without editing records. Ten pre-existing sfrido tests fail in unchanged calculation code; no publication requested.
 
 - [x] Add per-mailbox company-logo upload/removal and preview in signatures; embed the saved raster logo by CID in direct email with escaped HTML and a plain-text alternative. Focused tests, local MIME composition and signed-in browser upload/reopen/preview/removal with intercepted storage passed; email function deployed and unauthenticated request denied. No company logos changed or customer email sent; frontend not published.

@@ -34,6 +34,7 @@ import { orderMovementRows } from "@/lib/movement-order";
 import { mergeRowsById, stampChangedRows, type SyncRow } from "@/lib/row-sync";
 import { BankAccountsView } from "@/components/contabilita/BankAccountsView";
 import { canViewBankAccounts } from "@/lib/bank-management";
+import { computeAccountingTotals, computeMovementTotals } from "@/lib/accounting-totals";
 
 type MovementType = "entrata" | "uscita";
 type MovementStatus = "cassa" | "previsto";
@@ -1194,47 +1195,6 @@ function ContabilitaYear({ year, onYearChange }: { year: number; onYearChange: (
   };
   const addFixed = (category = "Fissi", month?: number) => update({ fixedExpenses: [...state.fixedExpenses, { id: uid(), description: category === "Stipendi" ? "Nuovo stipendio" : "Nuova spesa fissa", category, amount: 0, day: 1, active: true, ...(month !== undefined ? { month } : {}) }] });
 
-  const totals = useMemo(() => {
-    const accontoOf = (m: CashMovement) => Math.max(0, Math.min(Number(m.acconto || 0), m.amount));
-    const cashIn = state.movements.reduce((s, m) => {
-      if (m.type !== "entrata") return s;
-      if (m.status === "cassa") return s + m.amount;
-      return s + accontoOf(m);
-    }, 0);
-    const cashOut = state.movements.reduce((s, m) => {
-      if (m.type !== "uscita") return s;
-      if (m.status === "cassa") return s + m.amount;
-      return s + accontoOf(m);
-    }, 0);
-    const expectedIn = state.movements.reduce((s, m) => {
-      if (m.status !== "previsto" || m.type !== "entrata") return s;
-      return s + (m.amount - accontoOf(m));
-    }, 0);
-    const expectedOut = state.movements.reduce((s, m) => {
-      if (m.status !== "previsto" || m.type !== "uscita") return s;
-      return s + (m.amount - accontoOf(m));
-    }, 0);
-    const utile = cashIn - cashOut;
-    const cash = state.openingCash + utile;
-    const expected = expectedIn - expectedOut;
-    const forecast = cash - expectedOut;
-    const fixedMonthly = state.fixedExpenses.filter((e) => e.active).reduce((s, e) => s + e.amount, 0);
-    const today = new Date().toISOString().slice(0, 10);
-    let cashToday = state.openingCash;
-    for (const m of state.movements) {
-      const d = (m.date || "").slice(0, 10);
-      if (d > today) continue;
-      if (m.type === "entrata") {
-        if (m.status === "cassa") cashToday += m.amount;
-        else cashToday += accontoOf(m);
-      } else {
-        if (m.status === "cassa") cashToday -= m.amount;
-        else cashToday -= accontoOf(m);
-      }
-    }
-    return { cash, cashToday, expected, forecast, fixedMonthly, cashIn, cashOut, expectedIn, expectedOut, utile };
-  }, [state]);
-
   // helpers per stipendi
   const salaries = state.salaries ?? [];
   const processedFlags = state.salariesProcessed ?? [];
@@ -1296,30 +1256,19 @@ function ContabilitaYear({ year, onYearChange }: { year: number; onYearChange: (
 
   const allMovementsForForecast = useMemo(() => [...state.movements, ...salaryVirtualMovements], [state.movements, salaryVirtualMovements]);
 
+  const totals = useMemo(() => computeAccountingTotals(
+    allMovementsForForecast,
+    state.openingCash,
+    new Date().toISOString().slice(0, 10),
+    state.fixedExpenses.filter((e) => e.active).reduce((sum, e) => sum + e.amount, 0),
+  ), [allMovementsForForecast, state.openingCash, state.fixedExpenses]);
+
   const forecast = useMemo(() => {
     let runningCash = state.openingCash;
     let runningForecast = state.openingCash;
     return MONTHS.map((month, index) => {
       const monthMovements = allMovementsForForecast.filter((m) => new Date(m.date).getMonth() === index);
-      const accontoOf = (m: CashMovement) => Math.max(0, Math.min(Number(m.acconto || 0), m.amount));
-      const cashIn = monthMovements.reduce((s, m) => {
-        if (m.type !== "entrata") return s;
-        if (m.status === "cassa") return s + m.amount;
-        return s + accontoOf(m);
-      }, 0);
-      const cashOut = monthMovements.reduce((s, m) => {
-        if (m.type !== "uscita") return s;
-        if (m.status === "cassa") return s + m.amount;
-        return s + accontoOf(m);
-      }, 0);
-      const expectedIn = monthMovements.reduce((s, m) => {
-        if (m.status !== "previsto" || m.type !== "entrata") return s;
-        return s + (m.amount - accontoOf(m));
-      }, 0);
-      const expectedOut = monthMovements.reduce((s, m) => {
-        if (m.status !== "previsto" || m.type !== "uscita") return s;
-        return s + (m.amount - accontoOf(m));
-      }, 0);
+      const { cashIn, cashOut, expectedIn, expectedOut } = computeMovementTotals(monthMovements);
       const fixed = monthMovements.filter((m) => paymentCode(m.paymentMethod) === "F" && m.type === "uscita").reduce((s, m) => s + m.amount, 0);
       const cashSaldo = cashIn - cashOut;
       const expectedSaldo = expectedIn - expectedOut;
@@ -1329,16 +1278,7 @@ function ContabilitaYear({ year, onYearChange }: { year: number; onYearChange: (
     });
   }, [state, allMovementsForForecast]);
 
-  const currentCash = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
-    const accontoOf = (m: CashMovement) => Math.max(0, Math.min(Number(m.acconto || 0), m.amount));
-    return allMovementsForForecast.reduce((saldo, m) => {
-      const d = (m.date || "").slice(0, 10);
-      if (d > today) return saldo;
-      const paidAmount = m.status === "cassa" ? m.amount : accontoOf(m);
-      return m.type === "entrata" ? saldo + paidAmount : saldo - paidAmount;
-    }, state.openingCash);
-  }, [state.openingCash, allMovementsForForecast]);
+  const currentCash = totals.cashToday;
 
   return (
     <div
@@ -1527,21 +1467,6 @@ const GeneralReport = ({ totals, movements, currentCash }: { totals: AccountingT
       <Card className="border-2 border-dept shadow-soft"><CardHeader><CardTitle>Causali principali</CardTitle></CardHeader><CardContent className="grid gap-4 md:grid-cols-2"><MiniList title="Clienti incassati" rows={top("entrata", "cassa")} /><MiniList title="Fornitori pagati" rows={top("uscita", "cassa")} /><MiniList title="Clienti da incassare" rows={top("entrata", "previsto")} /><MiniList title="Fornitori da pagare" rows={top("uscita", "previsto")} /></CardContent></Card>
     </div>
   );
-};
-
-const computeMovementTotals = (movs: CashMovement[]) => {
-  const accontoOf = (m: CashMovement) => Math.max(0, Math.min(Number(m.acconto || 0), m.amount));
-  let cashIn = 0, cashOut = 0, expectedIn = 0, expectedOut = 0;
-  for (const m of movs) {
-    if (m.type === "entrata") {
-      if (m.status === "cassa") cashIn += m.amount;
-      else { cashIn += accontoOf(m); expectedIn += m.amount - accontoOf(m); }
-    } else {
-      if (m.status === "cassa") cashOut += m.amount;
-      else { cashOut += accontoOf(m); expectedOut += m.amount - accontoOf(m); }
-    }
-  }
-  return { cashIn, cashOut, expectedIn, expectedOut };
 };
 
 const DateRangeFilter = ({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) => {

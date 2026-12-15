@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { eur } from "@/lib/format";
+import { computeMovementTotals } from "@/lib/accounting-totals";
 
 type Movement = {
   id: string;
@@ -33,6 +34,7 @@ type Movement = {
   type: "entrata" | "uscita";
   status: "cassa" | "previsto";
   amount: number;
+  acconto?: number;
 };
 
 type FixedExpense = {
@@ -303,16 +305,17 @@ export const ChartsView = ({
       const d = parseISO(m.date);
       if (!isValid(d) || d.getFullYear() !== year) continue;
       const r = rows[d.getMonth()];
-      const isCash = m.status === "cassa";
+      const amounts = computeMovementTotals([m]);
       if (m.type === "entrata") {
         r.entrate += m.amount;
-        if (isCash) { r.entrateCassa += m.amount; r.hasData = true; }
-        else r.entrateComp += m.amount;
+        r.entrateCassa += amounts.cashIn;
+        r.entrateComp += amounts.expectedIn;
       } else {
         r.uscite += m.amount;
-        if (isCash) { r.usciteCassa += m.amount; r.hasData = true; }
-        else r.usciteComp += m.amount;
+        r.usciteCassa += amounts.cashOut;
+        r.usciteComp += amounts.expectedOut;
       }
+      if (m.status === "cassa" || amounts.cashIn !== 0 || amounts.cashOut !== 0) r.hasData = true;
     }
     // fixed mensile (somma spese fisse attive, ipotizzata costante per ogni mese)
     const fixedMonthly = fixedExpenses.filter((e) => e.active).reduce((s, e) => s + e.amount, 0);

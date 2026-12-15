@@ -14,3 +14,7 @@
 
 - Rows carried from the previous accounting year (`carry-<year>-<n>-<origin id>`) are handled through residui.ts: copies are grouped by origin id and compared with the origin's current state, and linking an existing cash entry only reduces or removes the residual, never adds cash. On load, locally regenerated carry rows absent from the saved year are discarded, because merging them by id multiplied every residual.
 - A new accounting year no longer carries open competence rows forward automatically (owner's choice: he enters residuals himself); only closing cash, fixed expenses, rates and contacts are inherited. Existing `carry-` rows already turned into cash stay.
+
+## Workshop department prices
+- Falegnameria and Montaggi quote totals come from `workshopSalePrice` (`workshop-shared.ts`): the department margin is applied there once, because the general summary adds no margin of its own.
+- Falegnameria material lines not taken from the archive carry their own `custom` name/unit/category; every reader of those lines must fall back to it instead of dropping lines without an archive item.

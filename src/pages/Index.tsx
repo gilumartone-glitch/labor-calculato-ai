@@ -19,7 +19,7 @@ import { buildGhostMaterialsForLab } from "@/lib/ghost-materials";
 import { materialAwareCatalog, withoutInitialScrap } from "@/lib/piece-catalog";
 import { syncMaterialFromLabDimensions } from "@/lib/lab-sync";
 import { uid } from "@/lib/format";
-import { workerHourlyCost } from "@/lib/workshop-shared";
+import { workerHourlyCost, workshopSalePrice } from "@/lib/workshop-shared";
 import { CustomerType, priceMultiplier } from "@/lib/pricing";
 import Falegnameria from "./Falegnameria";
 import Montaggi from "./Montaggi";
@@ -560,7 +560,7 @@ const Index = () => {
             return acc;
           }
         }
-        const category = item?.category ?? "legno";
+        const category = line.custom?.category ?? item?.category ?? "legno";
         acc[category] = (acc[category] ?? 0) + (Number(line.quantity) || 0) * (Number(line.unitCost ?? item?.unitCost) || 0);
         return acc;
       }, {});
@@ -589,8 +589,9 @@ const Index = () => {
         trasferta = carburante + oreViaggio + vitto + alloggio + extra;
       }
       const production = Number(materialsByCategory.legno ?? 0) + Number(materialsByCategory.plastica ?? 0) + Number(materialsByCategory.accessori ?? 0) + labor + transports + trasferta;
-      // Lasciamo "total" come costo puro: il margine viene poi calcolato nel riepilogo generale escludendo trasferte e trasporti.
-      const total = production;
+      // Il margine del reparto è già nel prezzo del reparto: il riepilogo generale non ne aggiunge altri.
+      // Falegnameria lo applica a tutto il costo, Montaggi lascia trasferte e trasporti a costo.
+      const total = workshopSalePrice(production, project.marginPct, key === "montaggi" ? transports + trasferta : 0);
       return {
         key,
         label,
@@ -598,10 +599,12 @@ const Index = () => {
         details: {
           materials: (project.materials ?? []).map((line: any) => {
             const item: any = materialById.get(line.materialId);
+            if (line.custom) return line.custom.category !== "accessori" ? `${line.custom.name || "Materiale"} · ${line.quantity} ${line.custom.unit || ""}`.trim() : null;
             return item && item.category !== "accessori" ? `${item.name} · ${line.quantity} ${item.unit}` : null;
           }).filter(Boolean),
           accessories: (project.materials ?? []).map((line: any) => {
             const item: any = materialById.get(line.materialId);
+            if (line.custom) return line.custom.category === "accessori" ? `${line.custom.name || "Accessorio"} · ${line.quantity} ${line.custom.unit || ""}`.trim() : null;
             return item && item.category === "accessori" ? `${item.name} · ${line.quantity} ${item.unit}` : null;
           }).filter(Boolean),
           workerCount: new Set((project.labor ?? []).map((line: any) => line.workerId).filter(Boolean)).size,

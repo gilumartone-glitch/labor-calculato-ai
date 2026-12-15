@@ -84,3 +84,13 @@ export const saveSharedWorkshopWorkers = <T extends WorkshopWorker & { id: strin
     // ignore storage failures
   }
 };
+/** Prezzo di un reparto d'officina per il preventivo: il margine del reparto è già nel prezzo.
+ *  `passThrough` sono i costi che passano senza margine (trasferte e trasporti dei Montaggi). */
+export const workshopSalePrice = (production: number, marginPct: unknown, passThrough = 0): number => {
+  const cost = Number(production) || 0;
+  const pct = Math.max(0, Number(marginPct) || 0);
+  return cost + Math.max(0, cost - (Number(passThrough) || 0)) * (pct / 100);
+};
+
+/** Riga di materiale scritta a mano, non presa dall'archivio. */
+export type WorkshopFreeMaterial = { name: string; unit: string; category: WorkshopMaterialCategory };

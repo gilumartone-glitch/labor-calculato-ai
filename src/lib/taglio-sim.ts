@@ -1083,6 +1083,8 @@ export type FileTaglio = {
   /** tempo stimato per tutti i pezzi, in secondi; null se quella macchina non lo fa */
   tempoCncSec: number | null;
   tempoLaserSec: number | null;
+  /** vero se i tempi li ha scritti l'utente al posto del calcolo */
+  tempoAMano?: boolean;
   /** il disegno alleggerito: spezzate [x0, y0, x1, y1, …] in mm dall'angolo in alto a sinistra, z = 1 se chiusa */
   linee: { p: number[]; z: 0 | 1 }[];
 };
@@ -1131,4 +1133,58 @@ export function fileTaglioValidi(raw: unknown): FileTaglio[] {
   return raw.filter((f): f is FileTaglio =>
     !!f && typeof f === "object" && typeof (f as FileTaglio).nome === "string" && Array.isArray((f as FileTaglio).linee) && (f as FileTaglio).linee.length > 0,
   ).map((f) => ({ ...f, pezzi: Math.max(1, Math.floor(Number(f.pezzi)) || 1) }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// ritaglio: simulare solo una parte del disegno
+
+export type Rettangolo = { x0: number; y0: number; x1: number; y1: number };
+
+export function ingombro(contorni: { punti: Punto[] }[]): Rettangolo | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const c of contorni) for (const p of c.punti) {
+    if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x;
+    if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
+  }
+  return Number.isFinite(x0) ? { x0, y0, x1, y1 } : null;
+}
+
+/** La parte del segmento a→b che sta nel rettangolo (Liang-Barsky); null se è tutto fuori. */
+function tagliaSegmento(a: Punto, b: Punto, r: Rettangolo): [Punto, Punto] | null {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  let t0 = 0, t1 = 1;
+  const prove: [number, number][] = [[-dx, a.x - r.x0], [dx, r.x1 - a.x], [-dy, a.y - r.y0], [dy, r.y1 - a.y]];
+  for (const [p, q] of prove) {
+    if (p === 0) { if (q < 0) return null; continue; }
+    const t = q / p;
+    if (p < 0) { if (t > t1) return null; if (t > t0) t0 = t; }
+    else { if (t < t0) return null; if (t < t1) t1 = t; }
+  }
+  return [{ x: a.x + t0 * dx, y: a.y + t0 * dy }, { x: a.x + t1 * dx, y: a.y + t1 * dy }];
+}
+
+/**
+ * Tiene solo quello che cade nel rettangolo: i contorni tutti dentro restano com'erano, quelli a
+ * cavallo vengono tagliati sul bordo (e diventano aperti), quelli fuori spariscono.
+ */
+export function ritaglia(contorni: { punti: Punto[]; chiuso: boolean }[], area: Rettangolo): Tratto[] {
+  const r = { x0: Math.min(area.x0, area.x1), y0: Math.min(area.y0, area.y1), x1: Math.max(area.x0, area.x1), y1: Math.max(area.y0, area.y1) };
+  const dentro = (p: Punto) => p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1;
+  const out: Tratto[] = [];
+  for (const c of contorni) {
+    if (c.punti.every(dentro)) { out.push({ punti: c.punti, chiuso: c.chiuso }); continue; }
+    const giro = c.chiuso ? [...c.punti, c.punti[0]] : c.punti;
+    let corrente: Punto[] = [];
+    const chiudi = () => { if (corrente.length > 1) out.push({ punti: corrente, chiuso: false }); corrente = []; };
+    for (let i = 1; i < giro.length; i++) {
+      const pezzo = tagliaSegmento(giro[i - 1], giro[i], r);
+      if (!pezzo || dist(pezzo[0], pezzo[1]) === 0) { chiudi(); continue; }
+      if (corrente.length && dist(corrente[corrente.length - 1], pezzo[0]) > 1e-9) chiudi();
+      if (!corrente.length) corrente.push(pezzo[0]);
+      corrente.push(pezzo[1]);
+      if (dist(pezzo[1], giro[i]) > 1e-9) chiudi(); // il segmento esce dal rettangolo
+    }
+    chiudi();
+  }
+  return out;
 }

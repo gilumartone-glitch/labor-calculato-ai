@@ -373,3 +373,36 @@ describe("il file di taglio salvato sul pezzo", () => {
     expect(JSON.stringify(s)).not.toMatch(/tempo/i);
   });
 });
+
+import { ingombro, ritaglia } from "./taglio-sim";
+
+describe("ritaglio del disegno", () => {
+  const q = (x: number, y: number, lato: number) => ({ chiuso: true, punti: [{ x, y }, { x: x + lato, y }, { x: x + lato, y: y + lato }, { x, y: y + lato }] });
+
+  it("quello tutto dentro resta com'era, quello fuori sparisce", () => {
+    const r = ritaglia([q(0, 0, 10), q(100, 0, 10)], { x0: -5, y0: -5, x1: 50, y1: 50 });
+    expect(r).toHaveLength(1);
+    expect(r[0].chiuso).toBe(true);
+    expect(misura(componiContorni(r)).lunghezza).toBeCloseTo(40, 9);
+  });
+
+  it("quello a cavallo viene tagliato sul bordo e diventa aperto", () => {
+    // quadrato 0–100 tagliato a metà in verticale: resta una C lunga 50 + 100 + 50
+    const c = componiContorni(ritaglia([q(0, 0, 100)], { x0: -10, y0: -10, x1: 50, y1: 110 }));
+    expect(c).toHaveLength(1);
+    expect(c[0].chiuso).toBe(false);
+    expect(c[0].lunghezza).toBeCloseTo(200, 9);
+  });
+
+  it("un segmento che attraversa il riquadro senza punti dentro si tiene per la parte dentro", () => {
+    const r = ritaglia([{ chiuso: false, punti: [{ x: -50, y: 5 }, { x: 150, y: 5 }] }], { x0: 0, y0: 0, x1: 100, y1: 10 });
+    expect(misura(componiContorni(r)).lunghezza).toBeCloseTo(100, 9);
+  });
+
+  it("il riquadro si può disegnare in qualunque verso; l'ingombro di niente è nullo", () => {
+    const r = ritaglia([q(0, 0, 10)], { x0: 50, y0: 50, x1: -5, y1: -5 });
+    expect(r).toHaveLength(1);
+    expect(ingombro([])).toBeNull();
+    expect(ingombro([q(2, 3, 10)])).toEqual({ x0: 2, y0: 3, x1: 12, y1: 13 });
+  });
+});

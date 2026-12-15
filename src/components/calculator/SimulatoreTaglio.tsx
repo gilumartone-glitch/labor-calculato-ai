@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronUp, Scissors, Timer, Upload } from "lucide-react";
+import { useMemo, useRef, useState, type PointerEvent as EventoPuntatore } from "react";
+import { AlertTriangle, ChevronDown, ChevronUp, Crop, Scissors, Timer, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -8,8 +8,8 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useSharedCloudState } from "@/hooks/useSharedCloudState";
 import {
   MM_PER, PARAMETRI_TAGLIO_DEFAULT, componiContorni, durata, idrataParametriTaglio, leggiDxf, leggiSvg,
-  eImmagine, lineeLeggere, misura, modoProbabile, sogliaAutomatica, stimaTaglio, tipoFile, tracciaImmagine,
-  type Disegno, type FileTaglio, type Immagine, type ModoImmagine, type MaterialeTaglio, type ParametriTaglio, type StimaMacchina, type Unita,
+  eImmagine, ingombro, lineeLeggere, misura, ritaglia, modoProbabile, sogliaAutomatica, stimaTaglio, tipoFile, tracciaImmagine,
+  type Disegno, type FileTaglio, type Rettangolo, type Immagine, type ModoImmagine, type MaterialeTaglio, type ParametriTaglio, type StimaMacchina, type Unita,
 } from "@/lib/taglio-sim";
 
 const PARAMETRI_KEY = "taglio:parametri:v1";
@@ -65,6 +65,13 @@ export const SimulatoreTaglio = ({ onAggiungi }: { /** se c'è, il disegno si pu
   const [inverti, setInverti] = useState(false);
   const [modo, setModo] = useState<ModoImmagine>("pieno");
   const [larghezzaReale, setLarghezzaReale] = useState("");
+  /** ritaglio: la parte del disegno da simulare, in frazioni dell'ingombro com'è visto (0–1) */
+  const [ritaglio, setRitaglio] = useState<Rettangolo | null>(null);
+  const [trascino, setTrascino] = useState<Rettangolo | null>(null);
+  /** tempo: quello calcolato oppure scritto a mano (minuti, per tutti i pezzi) */
+  const [tempoAMano, setTempoAMano] = useState(false);
+  const [manoCnc, setManoCnc] = useState("");
+  const [manoLaser, setManoLaser] = useState("");
 
   const pv = bozza ?? parametri;
   const materiale = pv.materiali.find((m) => m.id === materialeId) ?? pv.materiali[0];
@@ -72,6 +79,7 @@ export const SimulatoreTaglio = ({ onAggiungi }: { /** se c'è, il disegno si pu
   const carica = async (file: File | undefined) => {
     if (!file) return;
     setErrore("");
+    setRitaglio(null);
     setNomeFile(file.name);
     try {
       if (eImmagine(file.name, file.type)) {
@@ -107,10 +115,21 @@ export const SimulatoreTaglio = ({ onAggiungi }: { /** se c'è, il disegno si pu
   const letto: Disegno | null = tracciato ?? disegno;
   /** millimetri per punto dell'immagine: dalla larghezza vera del pezzo detta dall'utente */
   const mmPerPunto = tracciato && tracciato.larghezzaPunti > 0 && num0(larghezzaReale) > 0 ? num0(larghezzaReale) / tracciato.larghezzaPunti : 0;
-  const contorni = useMemo(() => {
-    if (tracciato) return mmPerPunto > 0 ? componiContorni(tracciato.tratti, mmPerPunto, 1.5 * mmPerPunto) : componiContorni(tracciato.tratti, 1, 1.5);
+  const tolleranza = tracciato ? 1.5 * (mmPerPunto > 0 ? mmPerPunto : 1) : 0.05;
+  /** tutto il disegno */
+  const tutti = useMemo(() => {
+    if (tracciato) return componiContorni(tracciato.tratti, mmPerPunto > 0 ? mmPerPunto : 1, tolleranza);
     return disegno ? componiContorni(disegno.tratti, MM_PER[unita]) : [];
-  }, [tracciato, mmPerPunto, disegno, unita]);
+  }, [tracciato, mmPerPunto, tolleranza, disegno, unita]);
+  const cornice = useMemo(() => ingombro(tutti), [tutti]);
+  const capovolgi = tipo === "dxf"; // nel DXF la y sale, in SVG e immagini scende
+  /** la parte da simulare: tutto, oppure quello che cade nel ritaglio */
+  const contorni = useMemo(() => {
+    if (!ritaglio || !cornice) return tutti;
+    const w = cornice.x1 - cornice.x0, h = cornice.y1 - cornice.y0;
+    const y = (f: number) => (capovolgi ? cornice.y1 - f * h : cornice.y0 + f * h);
+    return componiContorni(ritaglia(tutti, { x0: cornice.x0 + ritaglio.x0 * w, x1: cornice.x0 + ritaglio.x1 * w, y0: y(ritaglio.y0), y1: y(ritaglio.y1) }), 1, tolleranza);
+  }, [tutti, ritaglio, cornice, capovolgi, tolleranza]);
   /** con un'immagine i tempi hanno senso solo quando si sa la misura vera */
   const misureVere = !tracciato || mmPerPunto > 0;
   const misure = useMemo(() => misura(contorni), [contorni]);
@@ -120,18 +139,29 @@ export const SimulatoreTaglio = ({ onAggiungi }: { /** se c'è, il disegno si pu
   );
   const piuVeloce = stima && stima.cnc.fattibile && stima.laser.fattibile ? (stima.cnc.totale <= stima.laser.totale ? "cnc" : "laser") : null;
 
-  // anteprima: i contorni nel loro ingombro
+  // anteprima: tutto il disegno in chiaro, la parte che si simula in scuro
   const anteprima = useMemo(() => {
-    if (!contorni.length) return null;
-    let minX = Infinity, minY = Infinity;
-    for (const c of contorni) for (const p of c.punti) { if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y; }
-    const w = Math.max(misure.larghezza, 1), h = Math.max(misure.altezza, 1);
-    const capovolgi = tipo === "dxf"; // nel DXF la y sale, in SVG e immagini scende
-    const d = contorni.slice(0, 4000).map((c) =>
-      c.punti.map((p, i) => `${i ? "L" : "M"}${(p.x - minX).toFixed(2)} ${(capovolgi ? h - (p.y - minY) : p.y - minY).toFixed(2)}`).join("") + (c.chiuso ? "Z" : ""),
+    if (!cornice) return null;
+    const w = Math.max(cornice.x1 - cornice.x0, 1), h = Math.max(cornice.y1 - cornice.y0, 1);
+    const d = (lista: typeof tutti) => lista.slice(0, 4000).map((c) =>
+      c.punti.map((p, i) => `${i ? "L" : "M"}${(p.x - cornice.x0).toFixed(2)} ${(capovolgi ? cornice.y1 - p.y : p.y - cornice.y0).toFixed(2)}`).join("") + (c.chiuso ? "Z" : ""),
     ).join("");
-    return { d, w, h };
-  }, [contorni, misure, tipo]);
+    return { tutto: ritaglio ? d(tutti) : "", scelto: d(contorni), w, h };
+  }, [tutti, contorni, cornice, capovolgi, ritaglio]);
+
+  /** dal puntatore alla posizione nel disegno, in frazioni dell'ingombro */
+  const frazione = (e: EventoPuntatore<SVGSVGElement>) => {
+    if (!anteprima) return { x: 0, y: 0 };
+    const b = e.currentTarget.getBoundingClientRect();
+    const vw = anteprima.w * 1.04, vh = anteprima.h * 1.04;
+    const k = Math.min(b.width / vw, b.height / vh);
+    const x = ((e.clientX - b.left - (b.width - vw * k) / 2) / k - anteprima.w * 0.02) / anteprima.w;
+    const y = ((e.clientY - b.top - (b.height - vh * k) / 2) / k - anteprima.h * 0.02) / anteprima.h;
+    const lim = (n: number) => Math.min(1, Math.max(0, n));
+    return { x: lim(x), y: lim(y) };
+  };
+  const visibile = trascino ?? ritaglio;
+
 
   const setMat = (id: string, patch: Partial<MaterialeTaglio>) =>
     setBozza({ ...pv, materiali: pv.materiali.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
@@ -207,14 +237,46 @@ export const SimulatoreTaglio = ({ onAggiungi }: { /** se c'è, il disegno si pu
             <p key={a} className="text-[12px] text-amber-700 flex gap-1.5"><AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" /> {a}</p>
           ))}
 
-          {letto && contorni.length > 0 && (
-            <div className="grid gap-3 sm:grid-cols-[220px_1fr]">
-              <div className="border rounded-md p-2 bg-muted/30 grid place-items-center min-h-[140px]">
-                {anteprima && (
-                  <svg viewBox={`${-anteprima.w * 0.02} ${-anteprima.h * 0.02} ${anteprima.w * 1.04} ${anteprima.h * 1.04}`} className="w-full max-h-[200px]">
-                    <path d={anteprima.d} fill="none" stroke="currentColor" strokeWidth={Math.max(anteprima.w, anteprima.h) / 300} vectorEffect="non-scaling-stroke" />
-                  </svg>
-                )}
+          {letto && tutti.length > 0 && (
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,360px)_1fr]">
+              <div>
+                <div className="border rounded-md p-2 bg-muted/30 grid place-items-center min-h-[220px]">
+                  {anteprima && (
+                    <svg
+                      viewBox={`${-anteprima.w * 0.02} ${-anteprima.h * 0.02} ${anteprima.w * 1.04} ${anteprima.h * 1.04}`}
+                      className="w-full max-h-[300px] cursor-crosshair touch-none select-none"
+                      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); const p = frazione(e); setTrascino({ x0: p.x, y0: p.y, x1: p.x, y1: p.y }); }}
+                      onPointerMove={(e) => { if (trascino) { const p = frazione(e); setTrascino({ ...trascino, x1: p.x, y1: p.y }); } }}
+                      onPointerUp={() => {
+                        if (trascino) {
+                          const r = { x0: Math.min(trascino.x0, trascino.x1), y0: Math.min(trascino.y0, trascino.y1), x1: Math.max(trascino.x0, trascino.x1), y1: Math.max(trascino.y0, trascino.y1) };
+                          // un tocco senza trascinare non è un ritaglio
+                          if (r.x1 - r.x0 > 0.02 && r.y1 - r.y0 > 0.02) setRitaglio(r);
+                        }
+                        setTrascino(null);
+                      }}
+                    >
+                      {anteprima.tutto && <path d={anteprima.tutto} fill="none" stroke="currentColor" strokeOpacity={0.25} strokeWidth={1} vectorEffect="non-scaling-stroke" />}
+                      <path d={anteprima.scelto} fill="none" stroke="currentColor" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+                      {visibile && (
+                        <rect
+                          x={Math.min(visibile.x0, visibile.x1) * anteprima.w} y={Math.min(visibile.y0, visibile.y1) * anteprima.h}
+                          width={Math.abs(visibile.x1 - visibile.x0) * anteprima.w} height={Math.abs(visibile.y1 - visibile.y0) * anteprima.h}
+                          fill="hsl(var(--primary) / 0.08)" stroke="hsl(var(--primary))" strokeWidth={1.2} strokeDasharray="5 4" vectorEffect="non-scaling-stroke"
+                        />
+                      )}
+                    </svg>
+                  )}
+                </div>
+                <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
+                  <Crop className="w-3 h-3 shrink-0" />
+                  {ritaglio ? (
+                    <>
+                      <span className="flex-1">Simulo solo la parte nel riquadro.</span>
+                      <button type="button" className="underline" onClick={() => setRitaglio(null)}>Torna a tutto il disegno</button>
+                    </>
+                  ) : <span>Trascina sul disegno per simulare solo una parte.</span>}
+                </div>
               </div>
               {!misureVere ? (
                 <div className="text-[13px] space-y-1">
@@ -229,6 +291,7 @@ export const SimulatoreTaglio = ({ onAggiungi }: { /** se c'è, il disegno si pu
                 <p>Lunghezza di taglio: <b>{it(misure.lunghezza / 1000, 2)} m</b></p>
                 <p>Contorni (ingressi della macchina): <b>{misure.contorni}</b>, di cui {misure.chiusi} chiusi</p>
                 <p>Angoli vivi: <b>{misure.angoli}</b> · Spostamenti a vuoto: <b>{it(misure.vuoto / 1000, 2)} m</b></p>
+                {ritaglio && contorni.length === 0 && <p className="text-[12px] text-amber-700">Nel riquadro non c'è niente da tagliare.</p>}
                 {(misure.larghezza > 3100 || misure.altezza > 3100) && (
                   <p className="text-[12px] text-amber-700">L'ingombro supera i 3 metri: forse l'unità del disegno non è quella giusta.</p>
                 )}
@@ -257,7 +320,31 @@ export const SimulatoreTaglio = ({ onAggiungi }: { /** se c'è, il disegno si pu
             </label>
           </div>
 
-          {stima && contorni.length > 0 && misureVere && (
+          {letto && tutti.length > 0 && (
+            <div className="flex items-center gap-x-4 gap-y-2 flex-wrap text-[13px]">
+              <span className="text-[11px] uppercase tracking-wider font-mono text-muted-foreground">Tempo</span>
+              <label className="flex items-center gap-1.5 cursor-pointer"><input type="radio" checked={!tempoAMano} onChange={() => setTempoAMano(false)} /> Calcolato dal simulatore</label>
+              <label className="flex items-center gap-1.5 cursor-pointer"><input type="radio" checked={tempoAMano} onChange={() => setTempoAMano(true)} /> Lo scrivo io</label>
+            </div>
+          )}
+          {tempoAMano && letto && tutti.length > 0 && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {([["cnc", pv.cnc.nome, manoCnc, setManoCnc], ["laser", pv.laser.nome, manoLaser, setManoLaser]] as const).map(([k, nome, v, set]) => (
+                <div key={k} className="border rounded-md p-3">
+                  <p className="font-display font-semibold text-[14px] mb-1">{nome}</p>
+                  <label className="text-[12px]">
+                    <span className="block text-[11px] text-muted-foreground mb-0.5">Minuti in tutto, per tutti i pezzi (vuoto = non la uso)</span>
+                    <Input value={v} onChange={(e) => set(e.target.value)} inputMode="decimal" placeholder="es. 45" className="h-9" />
+                  </label>
+                  {num0(v) > 0 && <p className="text-[12px] text-muted-foreground mt-1">{durata(num0(v) * 60)} · scritto a mano</p>}
+                  {stima && misureVere && stima[k].fattibile && (
+                    <p className="text-[11px] text-muted-foreground mt-1">Il simulatore direbbe {durata(stima[k].totale)}.</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          {!tempoAMano && stima && contorni.length > 0 && misureVere && (
             <div className="grid gap-3 sm:grid-cols-2">
               <Esito s={stima.cnc} pezzi={Math.max(1, Math.floor(num0(pezzi)))} migliore={piuVeloce === "cnc"} />
               <Esito s={stima.laser} pezzi={Math.max(1, Math.floor(num0(pezzi)))} migliore={piuVeloce === "laser"} />
@@ -272,8 +359,9 @@ export const SimulatoreTaglio = ({ onAggiungi }: { /** se c'è, il disegno si pu
                   id: `t-${Date.now().toString(36)}`, nome: nomeFile || "disegno", pezzi: n,
                   larghezzaMm: leggere.larghezzaMm, altezzaMm: leggere.altezzaMm, linee: leggere.linee,
                   lunghezzaM: Math.round(misure.lunghezza) / 1000, materiale: materiale?.nome ?? "", spessoreMm: num0(spessore),
-                  tempoCncSec: stima.cnc.fattibile ? Math.round(stima.cnc.totale) : null,
-                  tempoLaserSec: stima.laser.fattibile ? Math.round(stima.laser.totale) : null,
+                  tempoCncSec: tempoAMano ? (num0(manoCnc) > 0 ? Math.round(num0(manoCnc) * 60) : null) : stima.cnc.fattibile ? Math.round(stima.cnc.totale) : null,
+                  tempoLaserSec: tempoAMano ? (num0(manoLaser) > 0 ? Math.round(num0(manoLaser) * 60) : null) : stima.laser.fattibile ? Math.round(stima.laser.totale) : null,
+                  ...(tempoAMano ? { tempoAMano: true } : {}),
                 });
                 setAperto(false);
               }}>Aggiungi al pezzo</Button>

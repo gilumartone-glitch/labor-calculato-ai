@@ -4513,6 +4513,16 @@ export type Database = {
         Args: { _endpoint: string; _token: string }
         Returns: undefined
       }
+      add_contabilita_contact: {
+        Args: {
+          _email?: string
+          _key: string
+          _name: string
+          _phone?: string
+          _type: string
+        }
+        Returns: Json
+      }
       admin_list_users: {
         Args: Record<PropertyKey, never>
         Returns: {

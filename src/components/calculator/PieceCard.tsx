@@ -28,6 +28,7 @@ const fmtAreaM2 = (v: number) =>
 import { resolveHeightOrientation } from "@/lib/piece-catalog";
 import { SimulatoreTaglio } from "./SimulatoreTaglio";
 import { FileTaglioCard } from "./FileTaglioCard";
+import { dalSimulatore, lavorazioneTaglio, sincronizzaTaglio } from "@/lib/taglio-prezzo";
 
 interface Props {
   index: number;
@@ -1719,7 +1720,13 @@ export const PieceCard = ({ index, line, catalog, dept, customerType, labCatalog
             </div>
             {stampaTab === "taglio" && (
               <span className="ml-3 inline-block align-middle">
-                <SimulatoreTaglio onAggiungi={(f) => onChange({ ...line, cutFiles: [...(line.cutFiles ?? []), f] })} />
+                <SimulatoreTaglio
+                  conLavorazione={{ cnc: !!lavorazioneTaglio(catalog, "cnc"), laser: !!lavorazioneTaglio(catalog, "laser") }}
+                  onAggiungi={(f) => {
+                    onChange(sincronizzaTaglio(line, [...(line.cutFiles ?? []), f], catalog, { crea: true, nuovoId: uid }));
+                    if (f.macchina) setCutSub(f.macchina); // si apre sulla macchina scelta: lì c'è la lavorazione col costo
+                  }}
+                />
               </span>
             )}
             {stampaTab === "taglio" && (line.cutFiles?.length ?? 0) > 0 && (
@@ -1729,8 +1736,8 @@ export const PieceCard = ({ index, line, catalog, dept, customerType, labCatalog
                   {line.cutFiles!.map((f) => (
                     <FileTaglioCard
                       key={f.id} file={f}
-                      onPezzi={(n) => onChange({ ...line, cutFiles: line.cutFiles!.map((x) => (x.id === f.id ? { ...x, pezzi: n } : x)) })}
-                      onTogli={() => onChange({ ...line, cutFiles: line.cutFiles!.filter((x) => x.id !== f.id) })}
+                      onPezzi={(n) => onChange(sincronizzaTaglio(line, line.cutFiles!.map((x) => (x.id === f.id ? { ...x, pezzi: n } : x)), catalog, { crea: false, nuovoId: uid }))}
+                      onTogli={() => onChange(sincronizzaTaglio(line, line.cutFiles!.filter((x) => x.id !== f.id), catalog, { crea: false, nuovoId: uid }))}
                     />
                   ))}
                 </div>
@@ -1986,6 +1993,7 @@ export const PieceCard = ({ index, line, catalog, dept, customerType, labCatalog
                           onChange={(e) => patchPerimeter(pp.id, { timeMode: e.target.checked, timeRate: pp.timeRate ?? 60 })}
                         />
                         A tempo
+                        {dalSimulatore(pp) && <span className="normal-case tracking-normal text-primary font-normal">· dal simulatore</span>}
                       </label>
                     )}
                     {timeMode ? (

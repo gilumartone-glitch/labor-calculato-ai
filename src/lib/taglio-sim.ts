@@ -589,8 +589,8 @@ export type MaterialeTaglio = {
 
 export type ParametriTaglio = {
   versione: number;
-  cnc: { nome: string; rapido: number; accelerazione: number; risalita: number; attrezzaggioMin: number };
-  laser: { nome: string; rapido: number; accelerazione: number; attrezzaggioMin: number };
+  cnc: { nome: string; rapido: number; accelerazione: number; risalita: number; attrezzaggioMin: number; /** €/ora macchina */ tariffaOra: number };
+  laser: { nome: string; rapido: number; accelerazione: number; attrezzaggioMin: number; tariffaOra: number };
   /** margine di prudenza sul tempo di lavoro, % */
   prudenza: number;
   materiali: MaterialeTaglio[];
@@ -605,8 +605,8 @@ const L = (...p: [number, number][]) => p.map(([spessore, velocita]) => ({ spess
  */
 export const PARAMETRI_TAGLIO_DEFAULT: ParametriTaglio = {
   versione: 1,
-  cnc: { nome: "CNC Protek Unico", rapido: 15000, accelerazione: 600, risalita: 3, attrezzaggioMin: 10 },
-  laser: { nome: "Laser", rapido: 12000, accelerazione: 2500, attrezzaggioMin: 5 },
+  cnc: { nome: "CNC Protek Unico", rapido: 15000, accelerazione: 600, risalita: 3, attrezzaggioMin: 10, tariffaOra: 60 },
+  laser: { nome: "Laser", rapido: 12000, accelerazione: 2500, attrezzaggioMin: 5, tariffaOra: 60 },
   prudenza: 15,
   materiali: [
     { id: "mdf", nome: "MDF", cnc: { avanzamento: 3500, passata: 6, affondo: 800, spessoreMax: 40 }, laser: { punti: L([3, 800], [6, 300], [9, 130]), sfondamento: 1.5 } },
@@ -661,12 +661,14 @@ export function idrataParametriTaglio(raw: unknown): ParametriTaglio {
       accelerazione: numero(r.cnc?.accelerazione, d.cnc.accelerazione) || d.cnc.accelerazione,
       risalita: numero(r.cnc?.risalita, d.cnc.risalita),
       attrezzaggioMin: numero(r.cnc?.attrezzaggioMin, d.cnc.attrezzaggioMin),
+      tariffaOra: numero(r.cnc?.tariffaOra, d.cnc.tariffaOra),
     },
     laser: {
       nome: typeof r.laser?.nome === "string" ? r.laser.nome : d.laser.nome,
       rapido: numero(r.laser?.rapido, d.laser.rapido) || d.laser.rapido,
       accelerazione: numero(r.laser?.accelerazione, d.laser.accelerazione) || d.laser.accelerazione,
       attrezzaggioMin: numero(r.laser?.attrezzaggioMin, d.laser.attrezzaggioMin),
+      tariffaOra: numero(r.laser?.tariffaOra, d.laser.tariffaOra),
     },
     prudenza: numero(r.prudenza, d.prudenza),
     materiali,
@@ -1085,6 +1087,13 @@ export type FileTaglio = {
   tempoLaserSec: number | null;
   /** vero se i tempi li ha scritti l'utente al posto del calcolo */
   tempoAMano?: boolean;
+  /** la macchina il cui tempo va nel prezzo del pezzo; null = solo il disegno */
+  macchina?: "cnc" | "laser" | null;
+  /** il tempo di quella macchina, diviso: così cambiando i pezzi si ricalcola */
+  secAttrezzaggio?: number;
+  secPerPezzo?: number;
+  /** €/ora della macchina al momento del salvataggio */
+  tariffaOra?: number;
   /** il disegno alleggerito: spezzate [x0, y0, x1, y1, …] in mm dall'angolo in alto a sinistra, z = 1 se chiusa */
   linee: { p: number[]; z: 0 | 1 }[];
 };

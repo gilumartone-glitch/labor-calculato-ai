@@ -34,7 +34,12 @@ const testoInPunti = (t: string) =>
  * e pezzi, e si legge il tempo col pantografo e col laser, uno accanto all'altro.
  * I numeri delle macchine li tiene il responsabile del taglio nei «Parametri».
  */
-export const SimulatoreTaglio = ({ onAggiungi }: { /** se c'è, il disegno si può salvare sul pezzo: finisce nel preventivo */ onAggiungi?: (f: FileTaglio) => void }) => {
+export const SimulatoreTaglio = ({ onAggiungi, conLavorazione }: {
+  /** se c'è, il disegno si può salvare sul pezzo: finisce nel preventivo e, con la macchina scelta, nel prezzo */
+  onAggiungi?: (f: FileTaglio) => void;
+  /** per quali macchine il listino ha una lavorazione di taglio: senza, il costo non si può mettere */
+  conLavorazione?: { cnc: boolean; laser: boolean };
+}) => {
   const readOnly = useReadOnly();
   const [aperto, setAperto] = useState(false);
   const { state: grezzi, setState: salvaParametri } = useSharedCloudState<ParametriTaglio>(PARAMETRI_KEY, PARAMETRI_TAGLIO_DEFAULT, {
@@ -72,6 +77,8 @@ export const SimulatoreTaglio = ({ onAggiungi }: { /** se c'è, il disegno si pu
   const [tempoAMano, setTempoAMano] = useState(false);
   const [manoCnc, setManoCnc] = useState("");
   const [manoLaser, setManoLaser] = useState("");
+  /** quale macchina va nel prezzo: "auto" = la più veloce fra quelle possibili */
+  const [nelPrezzo, setNelPrezzo] = useState<"auto" | "cnc" | "laser" | "nessuna">("auto");
 
   const pv = bozza ?? parametri;
   const materiale = pv.materiali.find((m) => m.id === materialeId) ?? pv.materiali[0];
@@ -350,26 +357,65 @@ export const SimulatoreTaglio = ({ onAggiungi }: { /** se c'è, il disegno si pu
               <Esito s={stima.laser} pezzi={Math.max(1, Math.floor(num0(pezzi)))} migliore={piuVeloce === "laser"} />
             </div>
           )}
-          {onAggiungi && stima && contorni.length > 0 && misureVere && (
-            <div className="flex items-center gap-3 flex-wrap border rounded-md p-2 bg-muted/20">
-              <Button size="sm" onClick={() => {
-                const n = Math.max(1, Math.floor(num0(pezzi)));
-                const leggere = lineeLeggere(contorni, tipo === "dxf");
-                onAggiungi({
-                  id: `t-${Date.now().toString(36)}`, nome: nomeFile || "disegno", pezzi: n,
-                  larghezzaMm: leggere.larghezzaMm, altezzaMm: leggere.altezzaMm, linee: leggere.linee,
-                  lunghezzaM: Math.round(misure.lunghezza) / 1000, materiale: materiale?.nome ?? "", spessoreMm: num0(spessore),
-                  tempoCncSec: tempoAMano ? (num0(manoCnc) > 0 ? Math.round(num0(manoCnc) * 60) : null) : stima.cnc.fattibile ? Math.round(stima.cnc.totale) : null,
-                  tempoLaserSec: tempoAMano ? (num0(manoLaser) > 0 ? Math.round(num0(manoLaser) * 60) : null) : stima.laser.fattibile ? Math.round(stima.laser.totale) : null,
-                  ...(tempoAMano ? { tempoAMano: true } : {}),
-                });
-                setAperto(false);
-              }}>Aggiungi al pezzo</Button>
-              <span className="text-[12px] text-muted-foreground">
-                Il disegno e il numero di pezzi compariranno nel preventivo, sotto il pezzo. I tempi restano qui: al cliente non vanno.
-              </span>
-            </div>
-          )}
+          {onAggiungi && stima && contorni.length > 0 && misureVere && (() => {
+            const n = Math.max(1, Math.floor(num0(pezzi)));
+            // il tempo di ogni macchina, diviso in attrezzaggio e pezzo: null se non si può o non è stato scritto
+            const tempi = {
+              cnc: tempoAMano ? (num0(manoCnc) > 0 ? { att: 0, pezzo: (num0(manoCnc) * 60) / n } : null) : stima.cnc.fattibile ? { att: stima.cnc.attrezzaggio, pezzo: stima.cnc.perPezzo } : null,
+              laser: tempoAMano ? (num0(manoLaser) > 0 ? { att: 0, pezzo: (num0(manoLaser) * 60) / n } : null) : stima.laser.fattibile ? { att: stima.laser.attrezzaggio, pezzo: stima.laser.perPezzo } : null,
+            };
+            const tot = (m: "cnc" | "laser") => (tempi[m] ? tempi[m]!.att + tempi[m]!.pezzo * n : Infinity);
+            const veloce: "cnc" | "laser" | null = !tempi.cnc && !tempi.laser ? null : tot("cnc") <= tot("laser") ? "cnc" : "laser";
+            const scelta: "cnc" | "laser" | null = nelPrezzo === "nessuna" ? null : nelPrezzo === "auto" ? veloce : tempi[nelPrezzo] ? nelPrezzo : null;
+            const tariffa = scelta ? pv[scelta].tariffaOra : 0;
+            const manca = scelta && conLavorazione && !conLavorazione[scelta];
+            return (
+              <div className="border rounded-md p-3 bg-muted/20 space-y-2">
+                <div className="flex items-center gap-x-4 gap-y-1 flex-wrap text-[13px]">
+                  <span className="text-[11px] uppercase tracking-wider font-mono text-muted-foreground">Nel prezzo del pezzo</span>
+                  {(["cnc", "laser"] as const).map((m) => (
+                    <label key={m} className={`flex items-center gap-1.5 ${tempi[m] ? "cursor-pointer" : "opacity-50"}`}>
+                      <input type="radio" disabled={!tempi[m]} checked={scelta === m} onChange={() => setNelPrezzo(m)} /> {pv[m].nome}
+                    </label>
+                  ))}
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input type="radio" checked={scelta === null} onChange={() => setNelPrezzo("nessuna")} /> Niente: solo il disegno
+                  </label>
+                </div>
+                {scelta && (
+                  <p className="text-[13px]">
+                    {durata(tot(scelta))} × {it(tariffa, 2)} €/ora = <b>{it((tot(scelta) / 3600) * tariffa, 2)} €</b>
+                    <span className="text-muted-foreground"> di costo del taglio{tempoAMano ? ", col tempo scritto a mano" : ""}</span>
+                  </p>
+                )}
+                {manca && (
+                  <p className="text-[12px] text-amber-700 flex gap-1.5"><AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    Nel listino delle lavorazioni di taglio non ce n'è una per {pv[scelta!].nome}: il disegno si aggiunge, ma il costo no. Creala nel listino (Taglio › {scelta === "cnc" ? "CNC" : "Laser"}) e riaggiungi il file.
+                  </p>
+                )}
+                <div className="flex items-center gap-3 flex-wrap">
+                  <Button size="sm" onClick={() => {
+                    const leggere = lineeLeggere(contorni, tipo === "dxf");
+                    const t = scelta ? tempi[scelta]! : null;
+                    onAggiungi({
+                      id: `t-${Date.now().toString(36)}`, nome: nomeFile || "disegno", pezzi: n,
+                      larghezzaMm: leggere.larghezzaMm, altezzaMm: leggere.altezzaMm, linee: leggere.linee,
+                      lunghezzaM: Math.round(misure.lunghezza) / 1000, materiale: materiale?.nome ?? "", spessoreMm: num0(spessore),
+                      tempoCncSec: tempi.cnc ? Math.round(tot("cnc")) : null,
+                      tempoLaserSec: tempi.laser ? Math.round(tot("laser")) : null,
+                      ...(tempoAMano ? { tempoAMano: true } : {}),
+                      macchina: scelta,
+                      ...(t ? { secAttrezzaggio: Math.round(t.att), secPerPezzo: Math.round(t.pezzo * 10) / 10, tariffaOra: tariffa } : {}),
+                    });
+                    setAperto(false);
+                  }}>Aggiungi al pezzo</Button>
+                  <span className="text-[12px] text-muted-foreground">
+                    Il disegno e i pezzi vanno nel preventivo. {scelta ? "Il costo diventa una lavorazione di taglio a tempo sul pezzo: lì puoi cambiarne i minuti o toglierla." : "Il costo del taglio non viene messo."}
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
           {!letto && !errore && <p className="text-sm text-muted-foreground">Carica un disegno o un'immagine per vedere i tempi.</p>}
 
           {responsabile && (
@@ -392,6 +438,8 @@ export const SimulatoreTaglio = ({ onAggiungi }: { /** se c'è, il disegno si pu
                     <Campo etichetta="Laser rapido (mm/min)" valore={pv.laser.rapido} onChange={(v) => setBozza({ ...pv, laser: { ...pv.laser, rapido: v } })} />
                     <Campo etichetta="Laser accelerazione (mm/s²)" valore={pv.laser.accelerazione} onChange={(v) => setBozza({ ...pv, laser: { ...pv.laser, accelerazione: v } })} />
                     <Campo etichetta="Laser attrezzaggio (min)" valore={pv.laser.attrezzaggioMin} onChange={(v) => setBozza({ ...pv, laser: { ...pv.laser, attrezzaggioMin: v } })} />
+                    <Campo etichetta="CNC costo macchina (€/ora)" valore={pv.cnc.tariffaOra} onChange={(v) => setBozza({ ...pv, cnc: { ...pv.cnc, tariffaOra: v } })} />
+                    <Campo etichetta="Laser costo macchina (€/ora)" valore={pv.laser.tariffaOra} onChange={(v) => setBozza({ ...pv, laser: { ...pv.laser, tariffaOra: v } })} />
                     <Campo etichetta="Margine di prudenza (%)" valore={pv.prudenza} onChange={(v) => setBozza({ ...pv, prudenza: v })} />
                   </div>
                   <div className="overflow-x-auto border rounded-md">

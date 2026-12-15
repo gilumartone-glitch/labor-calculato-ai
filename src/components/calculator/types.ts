@@ -241,6 +241,9 @@ export type PieceLine = {
     /** Lavorazione a tempo; senza timeScope i minuti sono totali per tutte le copie. */
     timeMode?: boolean; timeMinutes?: number; timeRate?: number;
     timeScope?: "piece" | "total";
+    /** Compilata dal simulatore di taglio per questa macchina; `simMinutes` sono i minuti che ci ha scritto:
+     *  finché coincidono con `timeMinutes` la lavorazione segue i file di taglio, poi è dell'utente. */
+    simMacchina?: "cnc" | "laser"; simMinutes?: number;
   }[];
   /** Lavorazioni libere "una tantum": nome + prezzo forfettario inseriti al volo */
   customWorks?: { id: string; name: string; price: number }[];

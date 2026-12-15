@@ -20,7 +20,7 @@ export const REPARTI_OFFICINA = ["stampa", "tappezzeria", "falegnameria"] as con
 export type RepartoOfficina = (typeof REPARTI_OFFICINA)[number];
 
 export const REPARTO_OFFICINA_LABEL: Record<RepartoOfficina, string> = {
-  stampa: "Stampa", tappezzeria: "Tappezzeria", falegnameria: "Falegnameria",
+  stampa: "Stampa", tappezzeria: "Tappezzeria", falegnameria: "Costruzione",
 };
 
 /** Il nome con cui si mostra un reparto, di vendita o di officina. */

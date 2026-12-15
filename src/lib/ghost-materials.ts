@@ -21,7 +21,7 @@ export const buildGhostMaterialsForLab = (
   const out: MaterialLine[] = [];
   (Object.keys(departments) as DepartmentKey[]).forEach((deptKey) => {
     if (deptKey === "stampa") return; // niente self-ghost
-    const deptLabel = deptKey === "tappezzeria" ? "Tappezzeria" : "Falegnameria";
+    const deptLabel = deptKey === "tappezzeria" ? "Tappezzeria" : "Costruzione";
     const pieces = departments[deptKey].pieces ?? [];
     pieces.forEach((piece, idx) => {
       if (!piece.materialFromLab || !piece.productName) return;

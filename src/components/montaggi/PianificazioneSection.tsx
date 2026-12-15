@@ -867,7 +867,7 @@ const AssignmentDialog = ({ editing, operators, defaultCantiere, defaultCommessa
               <option value="montaggi">Montaggi</option>
               <option value="laboratorio">Laboratorio</option>
               <option value="tappezzeria">Tappezzeria</option>
-              <option value="falegnameria">Falegnameria</option>
+              <option value="falegnameria">Costruzione</option>
               <option value="altro">Altro</option>
             </select>
           </div>

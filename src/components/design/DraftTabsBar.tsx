@@ -99,7 +99,7 @@ type ShareRow = {
 const CALC_DEPTS = [
   { key: "stampa", label: "Laboratorio" },
   { key: "tappezzeria", label: "Tappezzeria" },
-  { key: "falegnameria", label: "Falegnameria" },
+  { key: "falegnameria", label: "Costruzione" },
 ] as const;
 
 /** Restituisce le macro-categorie effettivamente attive in un progetto.
@@ -1319,7 +1319,7 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
                   <SelectContent>
                     <SelectItem value="stampa">Laboratorio</SelectItem>
                     <SelectItem value="tappezzeria">Tappezzeria</SelectItem>
-                    <SelectItem value="falegnameria">Falegnameria</SelectItem>
+                    <SelectItem value="falegnameria">Costruzione</SelectItem>
                     <SelectItem value="generale">Generale</SelectItem>
                   </SelectContent>
                 </Select>

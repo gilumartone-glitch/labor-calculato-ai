@@ -420,7 +420,7 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
   const saveProject = () => {
     if (readOnly) return;
     localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(project));
-    toast.success("Progetto Falegnameria salvato");
+    toast.success("Progetto Costruzione salvato");
   };
 
   const materialById = useMemo(() => new Map(project.materialCatalog.map((m) => [m.id, m])), [project.materialCatalog]);
@@ -640,7 +640,7 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
             <div className="flex items-center gap-3">
               <div className="grid h-10 w-10 place-items-center rounded-sm bg-dept text-dept-foreground"><Hammer className="h-5 w-5" /></div>
               <div>
-                <h1 className="font-display text-2xl font-semibold leading-none">Falegnameria</h1>
+                <h1 className="font-display text-2xl font-semibold leading-none">Costruzione</h1>
                 <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Progetti, costi e disegno tecnico</p>
               </div>
             </div>
@@ -657,7 +657,7 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
         <section className="space-y-6">
           <Card className="border-2 border-dept shadow-soft">
             <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <CardTitle className="flex items-center gap-2"><Hammer className="h-5 w-5" />Falegnameria</CardTitle>
+              <CardTitle className="flex items-center gap-2"><Hammer className="h-5 w-5" />Costruzione</CardTitle>
               <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                 {sectionTabs.map((tab) => {
                   const Icon = tab.icon;
@@ -883,7 +883,7 @@ const ProjectSection = ({ part, project, updateProject, updateMaterialLine, addM
         return <div key={line.id} className="rounded-sm border border-border bg-background p-3 space-y-2">
           <div className="grid items-end gap-3 grid-cols-[repeat(auto-fit,minmax(110px,1fr))]">
           <div className="col-span-2 min-w-0">
-          <Field label={line.custom?.listinoVarianteId ? `Dal listino del Gestionale${line.custom.listinoCodice ? ` · ${line.custom.listinoCodice}` : ""}` : line.custom ? "Scritta a mano" : "Dall'archivio di Falegnameria"}>
+          <Field label={line.custom?.listinoVarianteId ? `Dal listino del Gestionale${line.custom.listinoCodice ? ` · ${line.custom.listinoCodice}` : ""}` : line.custom ? "Scritta a mano" : "Dall'archivio di Costruzione"}>
             {line.custom ? (
               <Input value={line.custom.name} onChange={(e) => updateMaterialLine(line.id, { custom: { ...line.custom!, name: e.target.value } })} placeholder="Scrivi il materiale" />
             ) : line.fromLab && lp ? (
@@ -1000,7 +1000,7 @@ const ProjectSection = ({ part, project, updateProject, updateMaterialLine, addM
                 <DropdownMenuTrigger asChild><Button size="sm"><Plus className="h-4 w-4" />Aggiungi a {nomeSettore(key)}</Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onSelect={() => setListinoPer(key)}>Dal listino del Gestionale</DropdownMenuItem>
-                  {key !== "libera" && <DropdownMenuItem onSelect={() => addMaterialLine(key)}>Dall'archivio di Falegnameria</DropdownMenuItem>}
+                  {key !== "libera" && <DropdownMenuItem onSelect={() => addMaterialLine(key)}>Dall'archivio di Costruzione</DropdownMenuItem>}
                   <DropdownMenuItem onSelect={() => (key === "libera" ? addFreeMaterialLine("legno", true) : addFreeMaterialLine(key))}>Scrivi a mano</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>

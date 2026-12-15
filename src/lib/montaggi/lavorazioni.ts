@@ -226,7 +226,7 @@ export type DraftPieceRef = {
 const DEPT_LABEL: Record<DraftPieceRef["dept"], string> = {
   stampa: "Laboratorio",
   tappezzeria: "Tappezzeria",
-  falegnameria: "Falegnameria",
+  falegnameria: "Costruzione",
 };
 
 export const readDraftPieces = (): DraftPieceRef[] => {

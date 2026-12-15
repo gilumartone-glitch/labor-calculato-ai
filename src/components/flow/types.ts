@@ -49,7 +49,7 @@ export const REPARTI: { k: CommessaReparto; label: string }[] = [
   { k: "lavorazione", label: "Lavorazione" },
   { k: "tappezzeria", label: "→ Tappezzeria" },
   { k: "stampa", label: "→ Stampa" },
-  { k: "falegnameria", label: "→ Falegnameria" },
+  { k: "falegnameria", label: "→ Costruzione" },
   { k: "amministrazione", label: "Amministrazione" },
   { k: "acquisti", label: "Acquisti" },
   { k: "vendite", label: "Vendite" },

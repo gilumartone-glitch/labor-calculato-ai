@@ -378,7 +378,7 @@ const FalegnameriaDetail = ({ d }: { d: DettaglioFalegnameria }) => {
         {riga("Costo costruzione", d.prezzoCostruzione, true)}
         {riga("Trasporto (a parte)", d.prezzoTrasporto, true)}
         <div className="pt-1 text-[11px] text-muted-foreground">
-          Nel preventivo: {d.modo === "insieme" ? "una riga «Costo costruzione»" : "le voci una per una"}, più il trasporto a parte. Si cambia in Falegnameria, nel riquadro «Riepilogo preventivo».
+          Nel preventivo: {d.modo === "insieme" ? "una riga «Costo costruzione»" : "le voci una per una"}, più il trasporto a parte. Si cambia in Costruzione, nel riquadro «Riepilogo preventivo».
         </div>
       </div>
     </div>

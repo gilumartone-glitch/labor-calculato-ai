@@ -58,7 +58,7 @@ const REPARTO_LABEL: Record<Reparto, string> = {
   tappezzeria: "Tappezzeria",
   vendite: "Vendite",
   magazzino: "Magazzino",
-  falegnameria: "Falegnameria",
+  falegnameria: "Costruzione",
   stampa: "Stampa",
   taglio: "Taglio",
   stampa_3d: "Stampa 3D",

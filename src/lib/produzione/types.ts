@@ -25,7 +25,7 @@ export const SETTORE_LABEL: Record<AppSettore, string> = {
   taglio: "Taglio",
   tappezzeria: "Tappezzeria",
   stampa_3d: "Stampa 3D",
-  falegnameria: "Falegnameria",
+  falegnameria: "Costruzione",
   laboratorio: "Lavorazione",
   amministrazione: "Amministrazione",
   logistica: "Amministrazione",
@@ -213,7 +213,7 @@ export type InvDept = "tappezzeria" | "stampa" | "falegnameria" | "generale";
 export const INV_DEPT_LABEL: Record<InvDept, string> = {
   tappezzeria: "Tappezzeria",
   stampa: "Laboratorio",
-  falegnameria: "Falegnameria",
+  falegnameria: "Costruzione",
   generale: "Generale",
 };
 
@@ -271,7 +271,7 @@ export const DEPT_LABEL: Record<ProdDept, string> = {
   taglio: "Taglio",
   tappezzeria: "Tappezzeria",
   stampa_3d: "Stampa 3D",
-  falegnameria: "Falegnameria",
+  falegnameria: "Costruzione",
   assemblaggio: "Lavorazione",
   laboratorio: "Lavorazione",
   magazzino: "Magazzino",

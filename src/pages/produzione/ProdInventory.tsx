@@ -235,7 +235,7 @@ const ProdInventory = () => {
               <Package className="w-6 h-6" /> Magazzino
             </h1>
             <p className="text-[12px] text-muted-foreground mt-0.5">
-              Le voci provengono dai listini di Tappezzeria, Laboratorio e Falegnameria.
+              Le voci provengono dai listini di Tappezzeria, Laboratorio e Costruzione.
             </p>
           </div>
           <div className="flex gap-2">

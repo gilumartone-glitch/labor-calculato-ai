@@ -312,7 +312,7 @@ export const LavorazioniSection = ({ draftId }: Props) => {
               <Package className="h-5 w-5" />
               <div>
                 <div className="font-semibold">Da reparti</div>
-                <div className="text-xs text-muted-foreground">Recupera un pezzo da Laboratorio, Tappezzeria o Falegnameria.</div>
+                <div className="text-xs text-muted-foreground">Recupera un pezzo da Laboratorio, Tappezzeria o Costruzione.</div>
               </div>
             </button>
             <button

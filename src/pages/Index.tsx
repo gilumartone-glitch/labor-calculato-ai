@@ -57,7 +57,7 @@ const TABS: {
   },
   {
     key: "falegnameria",
-    label: "Falegnameria",
+    label: "Costruzione",
     icon: Hammer,
     description: "Pannelli, essenze, ferramenta e finiture.",
     template: { url: "/templates/listino-falegnameria.xlsx", name: "listino-falegnameria.xlsx" },
@@ -512,7 +512,7 @@ const Index = () => {
   };
 
   const workshopSummaryData = ([
-    { key: "falegnameria", label: "Falegnameria" },
+    { key: "falegnameria", label: "Costruzione" },
     { key: "montaggi", label: "Montaggi" },
   ] as const).map(({ key, label }) => {
     void workshopTick;

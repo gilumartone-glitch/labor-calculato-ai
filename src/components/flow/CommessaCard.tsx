@@ -70,7 +70,7 @@ const PROD_DEPT_CHIP: Record<string, { cls: string; label: string; icon: string 
   stampa:       { cls: "bg-blue-600 text-white",      label: "Stampa",        icon: "🖨️" },
   taglio:       { cls: "bg-cyan-600 text-white",      label: "Taglio",        icon: "✂️" },
   stampa_3d:    { cls: "bg-indigo-600 text-white",    label: "Stampa 3D",     icon: "🧊" },
-  falegnameria: { cls: "bg-amber-700 text-white",     label: "Falegnameria",  icon: "🪚" },
+  falegnameria: { cls: "bg-amber-700 text-white",     label: "Costruzione",  icon: "🪚" },
   assemblaggio: { cls: "bg-emerald-600 text-white",   label: "Lavorazione",   icon: "🔬" },
   altro:        { cls: "bg-ink/70 text-paper",        label: "Altro",         icon: "•"  },
 };

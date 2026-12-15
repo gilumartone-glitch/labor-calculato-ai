@@ -238,8 +238,9 @@ export type PieceLine = {
   /** Lavorazioni perimetrali applicate (riusano CatalogPerimeterOp + lati) */
   perimeters: {
     id: string; opId: string; sides: PerimeterSide[]; quantity?: number;
-    /** Lavorazione calcolata a tempo: minuti totali per TUTTE le copie × €/ora. */
+    /** Lavorazione a tempo; senza timeScope i minuti sono totali per tutte le copie. */
     timeMode?: boolean; timeMinutes?: number; timeRate?: number;
+    timeScope?: "piece" | "total";
   }[];
   /** Lavorazioni libere "una tantum": nome + prezzo forfettario inseriti al volo */
   customWorks?: { id: string; name: string; price: number }[];

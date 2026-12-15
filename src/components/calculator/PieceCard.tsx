@@ -1969,9 +1969,22 @@ export const PieceCard = ({ index, line, catalog, dept, customerType, labCatalog
                     )}
                     {timeMode ? (
                       <div className="grid grid-cols-2 gap-2">
+                        <label className="col-span-2 text-[10px] text-muted-foreground">
+                          Tempo di taglio
+                          <select
+                            aria-label="Tempo di taglio"
+                            value={pp.timeScope ?? "total"}
+                            onChange={(e) => patchPerimeter(pp.id, { timeScope: e.target.value === "piece" ? "piece" : "total" })}
+                            className="input-bare w-full text-sm bg-paper"
+                          >
+                            <option value="piece">Per pezzo</option>
+                            <option value="total">Totale dei pezzi</option>
+                          </select>
+                        </label>
                         <label className="text-[10px] text-muted-foreground">
-                          Minuti totali ({qty} pz)
+                          {pp.timeScope === "piece" ? "Minuti per pezzo" : `Minuti totali (${qty} pz)`}
                           <input
+                            aria-label={pp.timeScope === "piece" ? "Minuti per pezzo" : "Minuti totali"}
                             type="number" min={0} step={1}
                             value={pp.timeMinutes || ""}
                             onChange={(e) => patchPerimeter(pp.id, { timeMinutes: parseFloat(e.target.value) || 0 })}
@@ -2055,7 +2068,7 @@ export const PieceCard = ({ index, line, catalog, dept, customerType, labCatalog
                     )}
                     <div className="font-mono text-[9px] text-muted-foreground">
                       {timeMode
-                        ? `${pp.timeMinutes || 0} min × ${eur(pp.timeRate || 0)}/h`
+                        ? `${pp.timeMinutes || 0} min ${pp.timeScope === "piece" ? "/ pz" : "totali"} × ${eur(pp.timeRate || 0)}/h`
                         : isTiro
                         ? `${files} × ${fmtM(heightM)} m`
                         : isManualQty

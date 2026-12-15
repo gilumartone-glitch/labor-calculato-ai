@@ -882,15 +882,15 @@ export const pieceSeamTotal = (
 };
 
 /** Costo lavorazioni perimetrali del pezzo (esclude cucitura tra teli, che è separata). */
-/** Costo a tempo per singola copia: (minuti totali / 60) × €/ora ÷ quantità pezzi. */
+/** Costo a tempo per copia; i dati precedenti senza scope conservano il tempo totale. */
 export const perimeterTimeCostPerPiece = (
-  pp: { timeMinutes?: number; timeRate?: number },
+  pp: { timeMinutes?: number; timeRate?: number; timeScope?: "piece" | "total" },
   quantity: unknown,
 ): number => {
   const qty = Math.max(1, Math.floor(Number(quantity) || 1));
   const min = Math.max(0, Number(pp.timeMinutes) || 0);
   const rate = Math.max(0, Number(pp.timeRate) || 0);
-  return (min / 60) * rate / qty;
+  return (min / 60) * rate / (pp.timeScope === "piece" ? 1 : qty);
 };
 
 export const piecePerimetersTotal = (

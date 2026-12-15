@@ -1,5 +1,7 @@
 # Tasks
 
+- [x] Add per-piece/total cutting-minute selection in Progettazione; missing scope retains existing batch pricing. Seven focused tests passed; browser isolated real PieceCard verified 4 × 15 min at 60 EUR/h = 60 EUR versus 15 EUR batch, selection/minutes retained on reopening. No company quotes changed; full signed-in save not exercised.
+
 - [x] Link existing cash entries to residuals carried from the previous year (Mese per mese > Residui dal 2026): grouped by origin, status read from 2026, link reduces/removes the residual without new cash, bulk close of already-settled and removal of copies are user-triggered and undoable. Stopped locally regenerated carry rows from multiplying. Nine tests and build passed; signed-in browser check not possible (backend maintenance until 15:00 UTC). No accounting rows changed: main-2027 holds 2104 carry rows for 486 origins, 258 origins now paid in 2026 (163050.32 EUR); 2027 opening cash 69322.59 is older than the current 2026 closing.
 
 - [x] Align General/monthly/filter/chart cash calculations, including paid salaries and advances. Five tests and build passed; owner-session read-only browser verified General and December both at 253872.31 EUR, with writes intercepted. Read protected save/read RPCs and bank reconciliation paths; no records or permissions changed, frontend not published.

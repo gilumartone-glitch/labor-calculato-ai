@@ -24,6 +24,23 @@ it("taglio a tempo: 120 min a 60 €/h su 4000 pezzi = 120 € totali", () => {
   expect(perimeterTimeCostPerPiece({ timeMinutes: 120, timeRate: 60 }, 4000) * 4000).toBeCloseTo(120);
 });
 
+it("per-piece minutes multiply by the number of pieces in all totals", () => {
+  const timed: PieceLine = { ...piece, quantity: 4, perimeters: piece.perimeters.map(pp => ({ ...pp, timeMinutes: 10, timeScope: "piece" })) };
+  const withoutCut = { ...timed, perimeters: [] };
+  expect(perimeterTimeCostPerPiece(timed.perimeters[0], 4)).toBe(10);
+  expect(pieceTotal(timed, catalog) - pieceTotal(withoutCut, catalog)).toBeCloseTo(40);
+  expect(pieceWorkBreakdown(timed, catalog).taglio).toBe(40);
+  expect(aggregateWorkBreakdown([timed], catalog).taglio).toBe(40);
+  const state: DepartmentState = { materials: [], operations: [], perimeters: [], transports: [], pieces: [timed] };
+  expect(upholsteryPiecesTotal(state, catalog) - upholsteryPiecesTotal({ ...state, pieces: [withoutCut] }, catalog)).toBeCloseTo(40);
+});
+
+it("explicit total minutes are charged once even when quantity changes", () => {
+  const pp = { timeMinutes: 10, timeRate: 60, timeScope: "total" as const };
+  expect(perimeterTimeCostPerPiece(pp, 4) * 4).toBe(10);
+  expect(perimeterTimeCostPerPiece(pp, 8) * 8).toBe(10);
+});
+
 it("includes the 120 € time cost in piece and department breakdowns exactly once", () => {
   const withoutCut = { ...piece, perimeters: [] };
   expect(pieceWorkBreakdown(piece, catalog).taglio).toBeCloseTo(120);

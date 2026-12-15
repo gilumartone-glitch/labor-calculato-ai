@@ -7,6 +7,7 @@ import { CustomerType } from "@/lib/pricing";
 import { CreateCommessaButton } from "./CreateCommessaButton";
 import { generateQuotePdf } from "@/lib/quote-pdf";
 import type { DettaglioFalegnameria, VoceReparto } from "@/lib/falegnameria-preventivo";
+import { pctSconto, totaliScontati, type Sconti } from "@/lib/sconti";
 import { CreaPreventivoGestionaleButton } from "@/components/gestionale/CreaPreventivoGestionaleButton";
 
 interface GeneralSummaryProps {
@@ -20,6 +21,9 @@ interface GeneralSummaryProps {
   setVat: (n: number) => void;
   applyVat: boolean;
   setApplyVat: (b: boolean) => void;
+  /** Sconti del preventivo: uno per reparto e uno sul totale */
+  sconti?: Sconti;
+  setSconti?: (s: Sconti) => void;
   departments: {
     key: string;
     label: string;
@@ -47,7 +51,7 @@ interface GeneralSummaryProps {
 
 export const GeneralSummary = ({
   jobName, setJobName, quantity, setQuantity,
-  vat, setVat, applyVat, setApplyVat,
+  vat, setVat, applyVat, setApplyVat, sconti, setSconti,
   departments, subProjects = [],
 }: GeneralSummaryProps) => {
   const allMaterials = departments.reduce((s, d) => s + d.totals.materials, 0);
@@ -78,7 +82,15 @@ export const GeneralSummary = ({
 
   // Il margine è già conteggiato nei prezzi dei reparti.
   const marginAmount = 0;
-  const net = cost + marginAmount;
+  const scontati = totaliScontati(departments.map((d) => ({ key: d.key, totale: d.totals.total })), productWorksTotal, sconti);
+  const scontoDi = (key: string) => scontati.reparti.find((r) => r.key === key);
+  const cambiaSconto = (key: string | null, valore: string) => {
+    if (!setSconti) return;
+    const pct = pctSconto(valore.replace(",", "."));
+    if (key === null) setSconti({ ...sconti, finale: pct });
+    else setSconti({ ...sconti, reparti: { ...(sconti?.reparti ?? {}), [key]: pct } });
+  };
+  const net = scontati.netto + marginAmount;
   const vatAmount = applyVat ? net * (vat / 100) : 0;
   const total = net + vatAmount;
 
@@ -93,7 +105,7 @@ export const GeneralSummary = ({
   /** Il progetto così com'è: lo usano le stampe e il preventivo del Gestionale, così mostrano le stesse voci. */
   const riepilogoProgetto = () => ({
     jobName: jobName || schedinaTitle,
-    quantity, margin: 0, vat, applyVat,
+    quantity, margin: 0, vat, applyVat, sconti,
     departments: departments.map((d) => ({ key: d.key, label: d.label, totals: d.totals, state: d.state, catalog: d.catalog, customer: d.customerType, vendite: d.vendite, voci: d.voci })),
     subProjects,
   });
@@ -232,6 +244,23 @@ export const GeneralSummary = ({
                   <dt className="text-xs uppercase tracking-wider">{d.label}</dt>
                   <dd className="tabular-nums">{eur(d.totals.total)}</dd>
                 </div>
+                <div className="flex justify-between items-center text-paper/60 mt-1">
+                  <label className="text-[11px] inline-flex items-center gap-1">
+                    Sconto
+                    <input
+                      type="number" min={0} max={100} step={0.5} inputMode="decimal"
+                      aria-label={`Sconto ${d.label} in percentuale`}
+                      value={scontoDi(d.key)?.scontoPct || ""}
+                      placeholder="0"
+                      onChange={(e) => cambiaSconto(d.key, e.target.value)}
+                      className="w-14 bg-transparent border-b border-paper/30 text-center font-mono focus:outline-none focus:border-primary text-paper"
+                    />
+                    %
+                  </label>
+                  {(scontoDi(d.key)?.scontoPct ?? 0) > 0 && (
+                    <span className="tabular-nums text-[11px]">− {eur(d.totals.total - scontoDi(d.key)!.scontato)} → {eur(scontoDi(d.key)!.scontato)}</span>
+                  )}
+                </div>
 
               </div>
           ))}
@@ -240,6 +269,35 @@ export const GeneralSummary = ({
             <dt className="text-xs uppercase tracking-wider text-paper/60">Subtotale costi</dt>
             <dd className="tabular-nums text-paper/70">{eur(cost)}</dd>
           </div>
+          {scontati.scontoReparti > 0.004 && (
+            <div className="flex justify-between items-center text-paper/70">
+              <dt className="text-xs uppercase tracking-wider text-paper/60">Sconti dei reparti</dt>
+              <dd className="tabular-nums">− {eur(scontati.scontoReparti)}</dd>
+            </div>
+          )}
+          <div className="flex justify-between items-center">
+            <dt className="text-xs uppercase tracking-wider text-paper/60">
+              <label className="inline-flex items-center gap-1">
+                Sconto finale
+                <input
+                  type="number" min={0} max={100} step={0.5} inputMode="decimal"
+                  aria-label="Sconto finale in percentuale"
+                  value={scontati.finalePct || ""}
+                  placeholder="0"
+                  onChange={(e) => cambiaSconto(null, e.target.value)}
+                  className="w-14 ml-1 bg-transparent border-b border-paper/30 text-center font-mono focus:outline-none focus:border-primary text-paper"
+                />
+                %
+              </label>
+            </dt>
+            <dd className="tabular-nums text-paper/70">{scontati.scontoFinale > 0.004 ? `− ${eur(scontati.scontoFinale)}` : eur(0)}</dd>
+          </div>
+          {scontati.pieno - scontati.netto > 0.004 && (
+            <div className="flex justify-between items-center">
+              <dt className="text-xs uppercase tracking-wider text-paper/60">Imponibile scontato</dt>
+              <dd className="tabular-nums text-paper">{eur(net)}</dd>
+            </div>
+          )}
           <div className="flex justify-between items-center">
             <dt className="text-xs uppercase tracking-wider text-paper/60">
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
@@ -322,6 +380,7 @@ export const GeneralSummary = ({
               margin: 0,
               vat,
               applyVat,
+              sconti,
               cost,
               marginAmount,
               net,

@@ -23,3 +23,6 @@
 - The Falegnameria department is shown to users as "Costruzione" everywhere; the key `falegnameria` (permissions, routes, saved data) is unchanged, so never rename the key.
 - On-site assembly (crew travel) is entered and priced only in Montaggi; Costruzione ignores any `trasferte` saved on older projects.
 - In detail mode `quoteHidden` lists the items not printed on the quote; their amounts are gathered into one "Costo costruzione" line, so hiding never changes the total.
+
+## Quote discounts
+- Quote discounts (one percentage per department plus one on the whole quote) are saved with the draft as `sconti` and computed only in `sconti.ts`. On the Gestionale document they are visible to the customer as each line's `sconto_pct` (department and final discount combined into one percentage), and the summary uses that same combined percentage so its net equals the document's. Product works take only the final discount.

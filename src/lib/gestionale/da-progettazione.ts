@@ -8,7 +8,8 @@ import type { AliquotaIva, RigaBozza } from "./documenti";
 import { chiavePezzo, dettagliScheda, misureScheda, schedaDaPezzo, type SchedaTecnica } from "./scheda-tecnica";
 import { supabase } from "@/integrations/supabase/client";
 import type { VoceReparto } from "@/lib/falegnameria-preventivo";
-import { confermaDocumento, creaDocumento, salvaBozza, type Anagrafica, type Documento, type Testata } from "./documenti";
+import { confermaDocumento, creaDocumento, importoRiga, salvaBozza, type Anagrafica, type Documento, type Testata } from "./documenti";
+import { pctSconto, scontoRiga, type Sconti } from "@/lib/sconti";
 
 /**
  * Riepilogo di una scheda di Progettazione, così come lo mostra il «Riepilogo generale»:
@@ -27,6 +28,8 @@ export type RiepilogoProgetto = {
   departments: { key: string; label: string; totals: DepartmentTotals; state?: DepartmentState; catalog?: Catalog; /** listino applicato al reparto: rivenditore o cliente finale */ customer?: CustomerType; /** reparto Vendite: i prodotti venduti, con il prezzo all'unità di misura (prima del margine) */ vendite?: VoceVendita[]; /** reparti che preparano da sé le righe del preventivo (Falegnameria): prezzo = totale della riga, margine compreso */ voci?: VoceReparto[] }[];
   subProjects?: SubProject[];
   deptMargins?: Record<string, number>;
+  /** Sconti scelti nel Riepilogo: uno per reparto e uno finale su tutto. Sul documento si leggono riga per riga. */
+  sconti?: Sconti;
 };
 
 export type PreventivoDaProgetto = {
@@ -139,12 +142,16 @@ export function preventivoDaProgettazione(input: RiepilogoProgetto, aliquote: Al
   let nettoEsatto = 0;
 
   /** `prezzo` è il totale della riga; con più unità diventa prezzo cadauno. */
-  const aggiungi = (v: { descrizione: string; dettagli: string | null; prezzo: number; quantita?: number; um?: string | null; tipo?: "lavorazione" | "libera"; schede?: SchedaTecnica[] }) => {
-    nettoEsatto += v.prezzo;
+  const scontoFinale = pctSconto(input.sconti?.finale);
+  /** Lo sconto delle righe di un reparto: il suo e quello finale insieme. Senza reparto vale solo quello finale. */
+  const scontoDi = (reparto?: string) => scontoRiga(reparto ? input.sconti?.reparti?.[reparto] : 0, scontoFinale);
+  const aggiungi = (v: { descrizione: string; dettagli: string | null; prezzo: number; sconto?: number; quantita?: number; um?: string | null; tipo?: "lavorazione" | "libera"; schede?: SchedaTecnica[] }) => {
+    const sconto = v.sconto ?? 0;
+    nettoEsatto += v.prezzo * (1 - sconto / 100);
     const quantita = v.quantita && v.quantita > 0 ? v.quantita : 1;
     righe.push({
       tipo_riga: v.tipo ?? "lavorazione", variante_id: null, codice: null, descrizione: v.descrizione, dettagli: v.dettagli, um: v.um ?? null,
-      quantita, prezzo_unitario: quantita === 1 ? arrotonda2(v.prezzo) : arrotonda4(v.prezzo / quantita), sconto_pct: 0, aliquota_id: aliquotaId,
+      quantita, prezzo_unitario: quantita === 1 ? arrotonda2(v.prezzo) : arrotonda4(v.prezzo / quantita), sconto_pct: sconto, aliquota_id: aliquotaId,
       ...(v.schede && v.schede.length > 0 ? { schede_tecniche: v.schede } : {}),
     });
   };
@@ -157,16 +164,17 @@ export function preventivoDaProgettazione(input: RiepilogoProgetto, aliquote: Al
     // I prezzi del reparto comprendono già il margine.
     const prezzoReparto = d.totals.total;
     const voci = vociReparto(d);
+    const sconto = scontoDi(d.key);
     if (reparti.length > 1 && voci.length > 0) nota(d.label.toUpperCase());
     let assegnato = 0;
     for (const v of voci) {
       const prezzo = v.costo;
       assegnato += prezzo;
-      aggiungi({ descrizione: v.descrizione, dettagli: v.dettagli, prezzo, quantita: v.quantita, um: v.um, tipo: v.tipo, schede: v.schede });
+      aggiungi({ descrizione: v.descrizione, dettagli: v.dettagli, prezzo, sconto, quantita: v.quantita, um: v.um, tipo: v.tipo, schede: v.schede });
     }
     // quello che il reparto conteggia e che non è una voce elencabile (o tutto il reparto, se non c'è il dettaglio)
     const resto = prezzoReparto - assegnato;
-    if (Math.abs(resto) >= 0.005) aggiungi({ descrizione: voci.length === 0 ? d.label : `${d.label} — ${resto > 0 ? "altre voci" : "conguaglio"}`, dettagli: null, prezzo: resto });
+    if (Math.abs(resto) >= 0.005) aggiungi({ descrizione: voci.length === 0 ? d.label : `${d.label} — ${resto > 0 ? "altre voci" : "conguaglio"}`, dettagli: null, prezzo: resto, sconto });
   }
 
   for (const sp of input.subProjects ?? []) {
@@ -174,7 +182,7 @@ export function preventivoDaProgettazione(input: RiepilogoProgetto, aliquote: Al
       const ore = Number(w.hours) || 0;
       const costo = ore * (Number(w.hourlyCost) || 0);
       if (costo <= 0) continue;
-      aggiungi({ descrizione: `${sp.name} — ${w.name || "Lavorazione"}`, dettagli: `${num(ore, 1)} h`, prezzo: costo });
+      aggiungi({ descrizione: `${sp.name} — ${w.name || "Lavorazione"}`, dettagli: `${num(ore, 1)} h`, prezzo: costo, sconto: scontoDi() });
     }
   }
 
@@ -182,11 +190,13 @@ export function preventivoDaProgettazione(input: RiepilogoProgetto, aliquote: Al
   // la differenza va su una riga a quantità 1 (o, se non ce n'è, su una riga di arrotondamento),
   // così l'imponibile è quello di Progettazione.
   const netto = arrotonda2(nettoEsatto);
-  const importo = (r: RigaBozza) => (r.tipo_riga === "nota" ? 0 : arrotonda2(r.quantita * r.prezzo_unitario));
-  const scarto = arrotonda2(netto - righe.reduce((s, r) => s + importo(r), 0));
+  const scarto = arrotonda2(netto - righe.reduce((s, r) => s + importoRiga(r), 0));
   if (scarto !== 0) {
-    const singola = [...righe].reverse().find((r) => r.tipo_riga !== "nota" && r.quantita === 1 && r.prezzo_unitario + scarto > 0);
-    if (singola) singola.prezzo_unitario = arrotonda2(singola.prezzo_unitario + scarto);
+    // il prezzo che, con lo sconto della riga, dà l'importo corretto di `scarto`
+    const corretto = (r: RigaBozza) => arrotonda2((importoRiga(r) + scarto) / (1 - r.sconto_pct / 100));
+    const singola = [...righe].reverse().find((r) => r.tipo_riga !== "nota" && r.quantita === 1 && r.sconto_pct < 100
+      && corretto(r) > 0 && importoRiga({ ...r, prezzo_unitario: corretto(r) }) === arrotonda2(importoRiga(r) + scarto));
+    if (singola) singola.prezzo_unitario = corretto(singola);
     else righe.push({ tipo_riga: "libera", variante_id: null, codice: null, descrizione: "Arrotondamento", dettagli: null, um: null, quantita: 1, prezzo_unitario: scarto, sconto_pct: 0, aliquota_id: aliquotaId });
   }
 

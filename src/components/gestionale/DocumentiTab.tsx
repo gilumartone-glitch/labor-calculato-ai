@@ -348,7 +348,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
     return new Uint8Array(creaPdfDocumento(azienda, datiStampa(), logo).output("arraybuffer"));
   };
   /** Manda il documento su WhatsApp: il PDF si carica e nel messaggio ci va il link. */
-  const preparaWhatsApp = () => {
+  const preparaWhatsApp = (giaVisto = false) => {
     const dati = datiStampa();
     setWhatsapp({
       documento: { tipo: documento.tipo, numero: documento.numero, anno: documento.anno, serie: documento.serie,
@@ -356,7 +356,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
       telefono: anagrafica?.telefono ?? null,
       nomeFile: nomeFilePdf(dati),
       documentoId: documento.id,
-      creaPdf: pdfPerEmail,
+      creaPdf: pdfPerEmail, giaVisto,
     });
   };
 
@@ -592,7 +592,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
             </Button>
           )}
           {!passivo && <Button size="sm" variant="outline" data-email disabled={occupato} onClick={preparaEmail}><Mail className="w-4 h-4 mr-1" /> Invia per email</Button>}
-          {!passivo && <Button size="sm" variant="outline" data-whatsapp disabled={occupato} onClick={preparaWhatsApp} title="Carica il PDF e apre WhatsApp con il messaggio già scritto"><MessageCircle className="w-4 h-4 mr-1" /> WhatsApp</Button>}
+          {!passivo && <Button size="sm" variant="outline" data-whatsapp disabled={occupato} onClick={() => preparaWhatsApp()} title="Carica il PDF e apre WhatsApp con il messaggio già scritto"><MessageCircle className="w-4 h-4 mr-1" /> WhatsApp</Button>}
           {eFattura && documento.stato !== "annullato" && (
             <Button size="sm" variant="outline" onClick={() => setFatturaElettronica(true)}><FileCode2 className="w-4 h-4 mr-1" /> Fattura elettronica</Button>
           )}
@@ -979,7 +979,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
         onOpenChange={setNuovaAnagrafica}
         onSaved={(a) => { onAnagraficheChanged(); setTestata((p) => (p ? { ...p, anagrafica_id: a.id, pagamento: p.pagamento ?? a.pagamento } : p)); setModificato(true); }}
       />
-      <InviaEmailDialog email={email} onClose={() => { setEmail(null); if (inviaSubito === "entrambi" && !whatsappFatto.current) { whatsappFatto.current = true; preparaWhatsApp(); } }} creaPdf={pdfPerEmail} />
+      <InviaEmailDialog email={email} onClose={() => { setEmail(null); if (inviaSubito === "entrambi" && !whatsappFatto.current) { whatsappFatto.current = true; preparaWhatsApp(true); } }} creaPdf={pdfPerEmail} />
       <InviaWhatsAppDialog invio={whatsapp} onClose={() => setWhatsapp(null)} />
       <AutofatturaDialog
         onClose={() => setAutofattura(false)}

@@ -11,7 +11,8 @@ import autoTable from "jspdf-autotable";
 import { eur, num } from "@/lib/format";
 import { getProductWorks } from "@/components/calculator/types";
 import { DEPT_LABEL } from "@/lib/produzione/types";
-import { elencoAliquote, type AliquotaIva } from "@/lib/gestionale/documenti";
+import { elencoAliquote, type AliquotaIva, type Intestatario } from "@/lib/gestionale/documenti";
+import { haSconti, totaliScontati } from "@/lib/sconti";
 import { leggiAzienda, logoAzienda } from "@/lib/gestionale/azienda";
 import { preventivoDaProgettazione, type RiepilogoProgetto } from "@/lib/gestionale/da-progettazione";
 import { creaPdfDocumento, intestazioneAzienda, nomeFilePdf, piePagina, STILE_PDF, titoloStampa, type DatiStampa } from "@/lib/gestionale/stampa-pdf";
@@ -201,11 +202,15 @@ function pdfInterno(input: QuoteInput, azienda: DatiAzienda, logo: string | null
   }
 
   /* Totali */
-  const netto = prezzoTotale;
+  // gli stessi sconti del preventivo: per reparto e poi sul totale
+  const scontati = totaliScontati(input.departments.map((d) => ({ key: d.key, totale: d.totals.total })), costoLavorazioni, input.sconti);
+  const netto = haSconti(input.sconti) ? scontati.netto : prezzoTotale;
+  const sconto = prezzoTotale - netto;
   const iva = input.applyVat ? netto * (input.vat / 100) : 0;
   const totale = netto + iva;
   const voci: [string, string, boolean][] = [
     ["Costo interno", eurStr(costoTotale), false],
+    ...(sconto > 0.004 ? [["Prezzo pieno", eurStr(prezzoTotale), false], ["Sconti", `- ${eurStr(sconto)}`, false]] as [string, string, boolean][] : []),
     ["Imponibile", eurStr(netto), false],
     ...(input.applyVat ? [[`IVA ${num(input.vat, 1)}%`, eurStr(iva), false] as [string, string, boolean]] : []),
     ["TOTALE", eurStr(totale), true],
@@ -250,6 +255,16 @@ export async function generateQuotePdf(input: QuoteInput, mode: QuoteMode): Prom
   }
   const dati = datiStampaPreventivo(input, aliquote);
   creaPdfDocumento(azienda, dati, logo).save(nomeFilePdf(dati));
+}
+
+/**
+ * Il preventivo per il cliente com'è adesso, senza numero: i byte da mostrare in anteprima
+ * prima di dargli il numero. Con il cliente scelto compare anche il destinatario.
+ */
+export async function pdfAnteprimaCliente(input: QuoteInput, aliquote: AliquotaIva[], cliente?: Intestatario | null): Promise<{ byte: Uint8Array; nomeFile: string }> {
+  const [azienda, logo] = await Promise.all([leggiAzienda().catch(() => ({ ...AZIENDA_VUOTA })), logoAzienda().catch(() => null)]);
+  const dati = { ...datiStampaPreventivo(input, aliquote), cliente: cliente ?? {} };
+  return { byte: new Uint8Array(creaPdfDocumento(azienda, dati, logo).output("arraybuffer")), nomeFile: nomeFilePdf(dati) };
 }
 
 export { titoloStampa };

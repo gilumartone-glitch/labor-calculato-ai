@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
+import { AnteprimaPdfDialog } from "./AnteprimaPdf";
 import { leggiAzienda } from "@/lib/gestionale/azienda";
 import {
   GIORNI_LINK, NUMERO_AZIENDA, caricaPdf, linkWhatsApp, numeroInternazionale, numeroLeggibile, testoWhatsApp,
@@ -19,6 +20,8 @@ export type DaInviareWhatsApp = {
   nomeFile: string;
   documentoId: string;
   creaPdf: () => Promise<Uint8Array>;
+  /** Il documento è appena stato guardato (invio per email e WhatsApp insieme): non si ripete l'anteprima. */
+  giaVisto?: boolean;
 };
 
 /**
@@ -30,6 +33,7 @@ export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsA
   const [testo, setTesto] = useState("");
   const [link, setLink] = useState<string | null>(null);
   const [occupato, setOccupato] = useState(false);
+  const [visto, setVisto] = useState(false);
 
   useEffect(() => {
     if (!invio) { setNumero(""); setTesto(""); setLink(null); return; }
@@ -37,9 +41,11 @@ export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsA
     setNumero(cifre ? numeroLeggibile(cifre) : "");
     setTesto("");
     setLink(null);
+    setVisto(invio.giaVisto === true);
   }, [invio]);
 
   if (!invio) return null;
+  if (!visto && !invio.giaVisto) return <AnteprimaPdfDialog nomeFile={invio.nomeFile} creaPdf={invio.creaPdf} prosegui={() => setVisto(true)} onClose={onClose} />;
 
   const cifre = numeroInternazionale(numero);
 

@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
+import { AnteprimaPdfDialog } from "./AnteprimaPdf";
 import { collegamentoPosta, indirizzi } from "@/lib/gestionale/email-documento";
 import { cambiaFirma, firmaPredefinita, leggiFirmeEmail, type FirmeEmail } from "@/lib/gestionale/firma-email";
 import { leggiLoghiEmail, type LoghiEmail } from "@/lib/gestionale/logo-email";
@@ -46,6 +47,9 @@ export const InviaEmailDialog = ({ email, onClose, creaPdf }: {
   const ultimaFirma = useRef("");
   const [erroreFirme, setErroreFirme] = useState("");
   const [tentativo, setTentativo] = useState(0);
+  /** Prima di scrivere il messaggio si guarda il documento che parte. */
+  const [visto, setVisto] = useState(false);
+  useEffect(() => { setVisto(false); }, [email]);
 
   useEffect(() => {
     if (!email) return;
@@ -73,6 +77,7 @@ export const InviaEmailDialog = ({ email, onClose, creaPdf }: {
   }, [da, firme, email, caselle]);
 
   if (!email) return null;
+  if (!visto) return <AnteprimaPdfDialog nomeFile={email.nomeFile} creaPdf={creaPdf} prosegui={() => setVisto(true)} onClose={onClose} />;
 
   const disponibili = caselle ? casellePerContesto(email.contesto, caselle) : [];
   const diretto = disponibili.length > 0;

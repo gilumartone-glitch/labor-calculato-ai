@@ -16,6 +16,8 @@ import {
   aggiornaBozzaDaScheda, creaPreventivoDaScheda, preventiviDellaScheda, preventivoDaProgettazione,
   type PreventivoScheda, type RiepilogoProgetto,
 } from "@/lib/gestionale/da-progettazione";
+import { pdfAnteprimaCliente } from "@/lib/quote-pdf";
+import { AnteprimaPdfDialog } from "./AnteprimaPdf";
 
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MEZZO_LABEL = { email: "Email", whatsapp: "WhatsApp", entrambi: "Email e WhatsApp", niente: "Non inviare" } as const;
@@ -52,6 +54,8 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
   /** Come mandarlo al cliente appena preso il numero. */
   const [mezzo, setMezzo] = useState<"email" | "whatsapp" | "entrambi" | "niente">("email");
   const [occupato, setOccupato] = useState<"" | "numero" | "bozza" | string>("");
+  /** Il documento si guarda prima di dargli il numero: dopo non si cancella più. */
+  const [anteprima, setAnteprima] = useState(false);
 
   useEffect(() => {
     if (!aperto) return;
@@ -207,18 +211,28 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
                 <Button variant="outline" disabled={occupato !== ""} onClick={() => crea(false)}>
                   {occupato === "bozza" ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <FilePlus2 className="w-4 h-4 mr-1" />} Crea in bozza
                 </Button>
-                <Button disabled={occupato !== "" || !cliente} onClick={() => crea(true)}>
+                <Button disabled={occupato !== "" || !cliente} onClick={() => setAnteprima(true)}>
                   {occupato === "numero" ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Send className="w-4 h-4 mr-1" />} Dai il numero e invia
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground -mt-2">
-                «Dai il numero e invia» assegna al preventivo il numero corrente dei preventivi e apre l'invio che hai scelto qui sopra: da quel momento il preventivo non si cancella, al più si annulla.
+                «Dai il numero e invia» mostra prima l'anteprima del documento; quando la confermi assegna al preventivo il numero corrente dei preventivi e apre l'invio che hai scelto qui sopra: da quel momento il preventivo non si cancella, al più si annulla.
                 «Crea in bozza» lo lascia senza numero, da ritoccare nel Gestionale.
               </p>
             </div>
           )}
         </DialogContent>
       </Dialog>
+      {anteprima && dati && (
+        <AnteprimaPdfDialog
+          titolo="Anteprima del preventivo (non ha ancora il numero)"
+          nomeFile="Preventivo-anteprima.pdf"
+          creaPdf={async () => (await pdfAnteprimaCliente(dati.foto, dati.aliquote, cliente)).byte}
+          etichetta={mezzo === "niente" ? "Va bene: dai il numero" : "Va bene: dai il numero e invia"}
+          prosegui={() => { setAnteprima(false); void crea(true); }}
+          onClose={() => setAnteprima(false)}
+        />
+      )}
     </>
   );
 };

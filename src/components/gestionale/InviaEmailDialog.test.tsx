@@ -18,6 +18,10 @@ afterEach(cleanup);
 it("manda esattamente il messaggio mostrato, con la firma della casella in calce", async () => {
   render(<InviaEmailDialog onClose={vi.fn()} creaPdf={async () => new Uint8Array([1, 2])}
     email={{ a: "cliente@example.it", oggetto: "Preventivo", nomeFile: "preventivo.pdf", contesto: "preventivo", testo: "Buongiorno,\nin allegato il preventivo.\n\nCordiali saluti\nAzienda" }} />);
+  // prima si guarda il documento: senza averlo visto non si arriva al messaggio
+  expect(document.querySelector("textarea")).toBeNull();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Continua con l'invio" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Continua con l'invio" }));
   const atteso = "Buongiorno,\nin allegato il preventivo.\n\nCordiali saluti\nMario Rossi\nTecnofra";
   await waitFor(() => expect(document.querySelector("textarea")?.value).toBe(atteso));
   fireEvent.click(screen.getByRole("button", { name: /^Invia$/ }));

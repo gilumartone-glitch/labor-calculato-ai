@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { leggiSconti, type Sconti } from "@/lib/sconti";
 import { motion, AnimatePresence } from "framer-motion";
 import { Calculator, Scissors, Printer, Hammer, Wrench, Sigma, Users, User, RotateCcw, Warehouse, Box } from "lucide-react";
 import { toast } from "sonner";
@@ -143,6 +144,8 @@ const Index = () => {
     vat: number;
     applyVat: boolean;
     customerType: CustomerType;
+    /** Sconti del preventivo: per reparto e sul totale */
+    sconti?: Sconti;
     subProjects?: SubProject[];
     activeSubProjectId?: string | null;
     /** Riferimenti gestionale Passepartout */
@@ -217,6 +220,7 @@ const Index = () => {
   const [vat, setVat] = useState(typeof initialSnap?.vat === "number" ? initialSnap.vat : 22);
   const [applyVat, setApplyVat] = useState(typeof initialSnap?.applyVat === "boolean" ? initialSnap.applyVat : false);
   const [customerType, setCustomerType] = useState<CustomerType>(initialSnap?.customerType === "dealer" ? "dealer" : "final");
+  const [sconti, setSconti] = useState<Sconti>(leggiSconti(initialSnap?.sconti));
   const [subProjects, setSubProjects] = useState<SubProject[]>(
     Array.isArray(initialSnap?.subProjects) ? initialSnap!.subProjects! : [],
   );
@@ -283,7 +287,7 @@ const Index = () => {
   const lastAppliedRef = useRef<string>("");
   useEffect(() => {
     const snap: StoredSnap = {
-      version: STATE_VERSION, departments, jobName, quantity, margin, vat, applyVat, customerType,
+      version: STATE_VERSION, departments, jobName, quantity, margin, vat, applyVat, customerType, sconti,
       subProjects, activeSubProjectId,
       passepartoutQuote: ppQuote, passepartoutOrder: ppOrder,
     };
@@ -304,7 +308,7 @@ const Index = () => {
       localStorage.setItem(STATE_KEY, toWrite);
       window.dispatchEvent(new Event("officina:draft-state-changed"));
     } catch { /* ignore */ }
-  }, [departments, jobName, quantity, margin, vat, applyVat, customerType, subProjects, activeSubProjectId, ppQuote, ppOrder]);
+  }, [departments, jobName, quantity, margin, vat, applyVat, customerType, sconti, subProjects, activeSubProjectId, ppQuote, ppOrder]);
 
   useEffect(() => {
     const refresh = () => setWorkshopTick((v) => v + 1);
@@ -351,6 +355,8 @@ const Index = () => {
       setVat(typeof nextSnap.vat === "number" ? nextSnap.vat : 22);
       setApplyVat(typeof nextSnap.applyVat === "boolean" ? nextSnap.applyVat : false);
       setCustomerType(nextSnap.customerType === "dealer" ? "dealer" : "final");
+      const nextSconti = leggiSconti(nextSnap.sconti);
+      setSconti(nextSconti);
       const nextSubs: SubProject[] = Array.isArray(nextSnap.subProjects) ? nextSnap.subProjects! : [];
       const nextActiveSub: string | null =
         nextSnap.activeSubProjectId && nextSubs.some((s) => s.id === nextSnap.activeSubProjectId)
@@ -367,6 +373,7 @@ const Index = () => {
         vat: typeof nextSnap.vat === "number" ? nextSnap.vat : 22,
         applyVat: typeof nextSnap.applyVat === "boolean" ? nextSnap.applyVat : false,
         customerType: nextSnap.customerType === "dealer" ? "dealer" : "final",
+        sconti: nextSconti,
         subProjects: nextSubs,
         activeSubProjectId: nextActiveSub,
         passepartoutQuote: nextSnap.passepartoutQuote ?? "",
@@ -936,6 +943,8 @@ const Index = () => {
                 setVat={setVat}
                 applyVat={applyVat}
                 setApplyVat={setApplyVat}
+                sconti={sconti}
+                setSconti={setSconti}
                 departments={summaryData}
                 subProjects={subProjects}
               />

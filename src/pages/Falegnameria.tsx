@@ -546,7 +546,7 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
   const addMaterialLine = (category?: MaterialCategory) => {
     const first = category ? project.materialCatalog.find((m) => m.category === category) : project.materialCatalog[0];
     if (!first) {
-      toast.info(category ? `In archivio non c'è ancora niente per «${categoryLabel[category]}»: aggiungilo nella scheda Materiali, oppure scrivi la voce a mano.` : "Inserisci prima un materiale nella sottosezione Materiali");
+      toast.info(category ? `In archivio non c'è ancora niente per «${categoryLabel[category]}»: aggiungilo qui sotto in «Archivio materiali», oppure scrivi la voce a mano.` : "Inserisci prima un materiale nella sottosezione Materiali");
       setSection("materiali");
       return;
     }
@@ -662,6 +662,7 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
 
           {section === "progetto" && (
             <ProjectSection
+              part="progetto"
               project={project}
               updateProject={updateProject}
               updateMaterialLine={updateMaterialLine}
@@ -675,6 +676,19 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
 
 
           {section === "lavoratori" && <WorkersSection project={project} updateProject={updateProject} updateWorker={updateWorker} />}
+          {section === "materiali" && (
+            <ProjectSection
+              part="materiali"
+              project={project}
+              updateProject={updateProject}
+              updateMaterialLine={updateMaterialLine}
+              addMaterialLine={addMaterialLine}
+              addFreeMaterialLine={addFreeMaterialLine} addListinoLine={addListinoLine}
+              labCatalog={labCatalog}
+              labPieces={labPieces}
+              dips={dips}
+            />
+          )}
           {section === "materiali" && <MaterialsSection project={project} addCatalogMaterial={addCatalogMaterial} updateMaterialCatalog={updateMaterialCatalog} updateProject={updateProject} />}
           {section === "disegno" && (
             <Card className="border-2 border-dept shadow-soft print:hidden">
@@ -812,7 +826,7 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
   return embedded ? content : <div data-dept="falegnameria" className="min-h-screen bg-dept-soft/50 text-foreground">{content}</div>;
 }
 
-const ProjectSection = ({ project, updateProject, updateMaterialLine, addMaterialLine, addFreeMaterialLine, addListinoLine, labCatalog, labPieces, dips }: { project: WoodProject; updateProject: (patch: Partial<WoodProject>) => void; updateMaterialLine: (id: string, patch: Partial<MaterialLine>) => void; addMaterialLine: (category?: MaterialCategory) => void; addFreeMaterialLine: (category: MaterialCategory, libera?: boolean) => void; addListinoLine: (category: MaterialCategory, articolo: Articolo, variante: Variante, libera?: boolean) => void; labCatalog?: CalcCatalog; labPieces?: PieceLine[]; dips: Dipendente[] }) => {
+const ProjectSection = ({ part, project, updateProject, updateMaterialLine, addMaterialLine, addFreeMaterialLine, addListinoLine, labCatalog, labPieces, dips }: { part: "progetto" | "materiali"; project: WoodProject; updateProject: (patch: Partial<WoodProject>) => void; updateMaterialLine: (id: string, patch: Partial<MaterialLine>) => void; addMaterialLine: (category?: MaterialCategory) => void; addFreeMaterialLine: (category: MaterialCategory, libera?: boolean) => void; addListinoLine: (category: MaterialCategory, articolo: Articolo, variante: Variante, libera?: boolean) => void; labCatalog?: CalcCatalog; labPieces?: PieceLine[]; dips: Dipendente[] }) => {
   const materialById = new Map(project.materialCatalog.map((m) => [m.id, m]));
   const labPiecesArr = labPieces ?? [];
   const labPieceFor = (id?: string | null) => (id ? labPiecesArr.find((p) => p.id === id) : undefined);
@@ -947,24 +961,15 @@ const ProjectSection = ({ project, updateProject, updateMaterialLine, addMateria
     { key: "legno", vuoto: "Nessun materiale in legno: pannelli, listelli, multistrati." },
     { key: "plastica", vuoto: "Nessuna plastica: plexiglass, PVC, policarbonato." },
     { key: "accessori", vuoto: "Nessun accessorio: ferramenta, viti, cerniere." },
-    { key: "libera", vuoto: "Qui metti qualsiasi altra cosa che non rientra nei settori sopra: vernici, tessuti, noleggi, lavorazioni esterne." },
+    { key: "libera", vuoto: "Qui metti prodotti o materiali che non sono a magazzino né in archivio: scrivi nome, unità, quantità e prezzo." },
   ];
 
 
 
-  return <>
+  // I materiali del progetto si compilano nella scheda Materiali; qui restano dati, ore, montaggio e trasporti.
+  if (part === "materiali") return <>
     <Card className="border-2 border-dept shadow-soft">
-      <CardHeader><CardTitle className="flex items-center gap-2"><FileText className="h-5 w-5" />Dati progetto</CardTitle></CardHeader>
-      <CardContent className="grid gap-4 md:grid-cols-2">
-        <Field label="Nome progetto"><Input value={project.name} onChange={(e) => updateProject({ name: e.target.value })} /></Field>
-        <Field label="Cliente"><Input value={project.customer} onChange={(e) => updateProject({ customer: e.target.value })} /></Field>
-        <Field label="Data"><Input type="date" value={project.date} onChange={(e) => updateProject({ date: e.target.value })} /></Field>
-        <Field label="Descrizione"><Input value={project.description} onChange={(e) => updateProject({ description: e.target.value })} /></Field>
-      </CardContent>
-    </Card>
-
-    <Card className="border-2 border-dept shadow-soft">
-      <CardHeader><CardTitle>Materiali utilizzati</CardTitle></CardHeader>
+      <CardHeader><CardTitle>Materiali di questo progetto</CardTitle></CardHeader>
       <CardContent className="space-y-6">
         {settori.map(({ key, vuoto }) => {
           const totale = project.materials.filter((l) => settoreDi(l) === key).reduce((sum, l) => sum + totaleRiga(l), 0);
@@ -991,6 +996,18 @@ const ProjectSection = ({ project, updateProject, updateMaterialLine, addMateria
       onClose={() => setListinoPer(null)}
       onPick={(articolo, variante) => { if (listinoPer === "libera") addListinoLine("legno", articolo, variante, true); else if (listinoPer) addListinoLine(listinoPer, articolo, variante); }}
     />
+  </>;
+
+  return <>
+    <Card className="border-2 border-dept shadow-soft">
+      <CardHeader><CardTitle className="flex items-center gap-2"><FileText className="h-5 w-5" />Dati progetto</CardTitle></CardHeader>
+      <CardContent className="grid gap-4 md:grid-cols-2">
+        <Field label="Nome progetto"><Input value={project.name} onChange={(e) => updateProject({ name: e.target.value })} /></Field>
+        <Field label="Cliente"><Input value={project.customer} onChange={(e) => updateProject({ customer: e.target.value })} /></Field>
+        <Field label="Data"><Input type="date" value={project.date} onChange={(e) => updateProject({ date: e.target.value })} /></Field>
+        <Field label="Descrizione"><Input value={project.description} onChange={(e) => updateProject({ description: e.target.value })} /></Field>
+      </CardContent>
+    </Card>
 
     <LaborUsageSection project={project} updateProject={updateProject} dips={dips} />
     <MontaggioSection project={project} updateProject={updateProject} dips={dips} />
@@ -1158,7 +1175,7 @@ const WorkersSection = ({ project, updateProject, updateWorker }: { project: Woo
 const MaterialsSection = ({ project, addCatalogMaterial, updateMaterialCatalog, updateProject }: { project: WoodProject; addCatalogMaterial: (category: MaterialCategory) => void; updateMaterialCatalog: (id: string, patch: Partial<WoodMaterial>) => void; updateProject: (patch: Partial<WoodProject>) => void }) => {
   return <>
     <Card className="border-2 border-dept shadow-soft">
-      <CardHeader><CardTitle>Archivio materiali</CardTitle></CardHeader>
+      <CardHeader><CardTitle>Archivio materiali</CardTitle><p className="text-sm text-muted-foreground">I materiali che usi di solito, con il loro prezzo: da qui li richiami nel progetto con «Aggiungi».</p></CardHeader>
       <CardContent className="space-y-5">
         {(["legno", "plastica", "accessori"] as MaterialCategory[]).map((category) => (
           <div key={category} className="space-y-2">

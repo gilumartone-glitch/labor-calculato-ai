@@ -198,6 +198,8 @@ type WoodProject = {
   materialCatalog: WoodMaterial[];
   materials: MaterialLine[];
   marginPct: number;
+  /** Come Falegnameria va sul preventivo: una riga sola «Costo costruzione» oppure le voci una per una. */
+  quoteMode?: "insieme" | "dettaglio";
   elements: DrawingElement[];
   /** Calcolo trasferta squadra (montaggio in cantiere). */
   trasferte?: import("@/components/montaggi/TrasferteCalculator").TrasferteConfig;
@@ -503,6 +505,14 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
     return { labor, transports, trasferta, montaggio, materialsByCategory, labMaterials, rawMaterials, production, marginEuro, sale, markupPct: production ? (marginEuro / production) * 100 : 0 };
   }, [materialById, project, labPieceById, labCatalog, dips]);
 
+
+  // Manodopera e montaggio come li calcola questa pagina: il Riepilogo generale li riprende da qui.
+  const oreTotali = project.labor.reduce((sum, line) => sum + (Number(line.hours) || 0), 0);
+  useEffect(() => {
+    if (!projectReady) return;
+    localStorage.setItem(`officina:falegnameria-costi:${draftId}`, JSON.stringify({ manodopera: totals.labor, ore: oreTotali, montaggio: totals.trasferta }));
+    window.dispatchEvent(new Event("workshop-summary-updated"));
+  }, [projectReady, draftId, totals.labor, totals.trasferta, oreTotali]);
 
   const selectedElement = project.elements.find((el) => el.id === selectedId) ?? null;
 
@@ -815,6 +825,15 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
               <Summary label="Margine in euro" value={totals.marginEuro} />
               <Summary label="Markup" value={totals.markupPct} suffix="%" />
               <div className="rounded-sm bg-dept p-4 text-dept-foreground"><div className="text-xs uppercase tracking-[0.2em] opacity-80">Prezzo vendita consigliato</div><div className="font-mono text-3xl font-bold">{eur(totals.sale)}</div></div>
+              <div className="space-y-1.5 print:hidden">
+                <Label className="label-cap block">Nel preventivo</Label>
+                <div className="grid grid-cols-2 gap-1" role="group" aria-label="Come va nel preventivo">
+                  {([["insieme", "Tutto insieme"], ["dettaglio", "Voci in dettaglio"]] as const).map(([modo, testo]) => (
+                    <Button key={modo} type="button" size="sm" variant={(project.quoteMode ?? "insieme") === modo ? "default" : "outline"} aria-pressed={(project.quoteMode ?? "insieme") === modo} onClick={() => updateProject({ quoteMode: modo })}>{testo}</Button>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">{(project.quoteMode ?? "insieme") === "insieme" ? "Una riga sola «Costo costruzione» con il totale di tutte le voci." : "Materiali, manodopera e montaggio una riga per voce."} Il trasporto va sempre in una riga a parte.</p>
+              </div>
               <div className="flex flex-wrap gap-2 print:hidden"><Button onClick={saveProject}><Save className="h-4 w-4" />Salva</Button><Button variant="outline" data-readonly-allow onClick={() => window.print()}><Printer className="h-4 w-4" />Anteprima stampabile</Button></div>
             </CardContent>
           </Card>

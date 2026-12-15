@@ -78,6 +78,10 @@ function righeInterne(d: DeptForQuote): string[][] {
       eurStr(Number(v.prezzo) || 0), eurStr(costo), eurStr(costo),
     ]);
   }
+  for (const v of d.voci ?? []) {
+    if (!(v.quantita > 0) || !(v.prezzo > 0)) continue;
+    righe.push([v.descrizione, `${num(v.quantita, 2)} ${v.um ?? ""}`.trim(), eurStr(v.prezzo / v.quantita), eurStr(v.prezzo), eurStr(v.prezzo)]);
+  }
   const st = d.state;
   if (!st) return righe;
   for (const m of st.materials ?? []) {

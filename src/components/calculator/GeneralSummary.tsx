@@ -6,6 +6,7 @@ import { DEPT_LABEL } from "@/lib/produzione/types";
 import { CustomerType } from "@/lib/pricing";
 import { CreateCommessaButton } from "./CreateCommessaButton";
 import { generateQuotePdf } from "@/lib/quote-pdf";
+import type { DettaglioFalegnameria, VoceReparto } from "@/lib/falegnameria-preventivo";
 import { CreaPreventivoGestionaleButton } from "@/components/gestionale/CreaPreventivoGestionaleButton";
 
 interface GeneralSummaryProps {
@@ -28,6 +29,10 @@ interface GeneralSummaryProps {
     customerType?: CustomerType;
     /** Reparto Vendite: i prodotti del carrello, uno per riga */
     vendite?: { nome: string; variante: string | null; um: string | null; quantita: number; prezzo: number }[];
+    /** Falegnameria: materiali per settore, costo costruzione e trasporto a parte */
+    falegnameria?: DettaglioFalegnameria;
+    /** Reparti che preparano da sé le righe del preventivo */
+    voci?: VoceReparto[];
     details?: {
       materials?: string[];
       accessories?: string[];
@@ -89,7 +94,7 @@ export const GeneralSummary = ({
   const riepilogoProgetto = () => ({
     jobName: jobName || schedinaTitle,
     quantity, margin: 0, vat, applyVat,
-    departments: departments.map((d) => ({ key: d.key, label: d.label, totals: d.totals, state: d.state, catalog: d.catalog, customer: d.customerType, vendite: d.vendite })),
+    departments: departments.map((d) => ({ key: d.key, label: d.label, totals: d.totals, state: d.state, catalog: d.catalog, customer: d.customerType, vendite: d.vendite, voci: d.voci })),
     subProjects,
   });
 
@@ -121,7 +126,8 @@ export const GeneralSummary = ({
                   {eur(d.totals.total)}
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-2 text-xs font-mono text-muted-foreground">
+              {d.falegnameria && <FalegnameriaDetail d={d.falegnameria} />}
+              <div className={`grid grid-cols-3 gap-2 text-xs font-mono text-muted-foreground ${d.falegnameria ? "hidden" : ""}`}>
                 <div className="flex justify-between">
                   <span>Materiali</span>
                   <span className="tabular-nums">{eur(d.totals.materials)}</span>
@@ -330,6 +336,51 @@ export const GeneralSummary = ({
           />
         </div>
       </aside>
+    </div>
+  );
+};
+
+const FalegnameriaDetail = ({ d }: { d: DettaglioFalegnameria }) => {
+  const riga = (nome: string, valore: number, forte = false) => (
+    <div className={`flex justify-between gap-3 font-mono text-xs ${forte ? "font-semibold text-ink" : "text-muted-foreground"}`}>
+      <span>{nome}</span><span className="tabular-nums">{eur(valore)}</span>
+    </div>
+  );
+  return (
+    <div className="space-y-3">
+      {d.settori.map((s) => (
+        <div key={s.key} role="group" aria-label={`Materiali · ${s.label}`}>
+          <div className="flex justify-between gap-3 border-b border-ink/20 pb-1 font-mono text-xs font-semibold text-ink">
+            <span>{s.label}</span><span className="tabular-nums">{eur(s.subtotale)}</span>
+          </div>
+          {s.righe.length === 0 ? (
+            <div className="pt-1 font-mono text-xs text-muted-foreground">Nessuna voce</div>
+          ) : (
+            <table className="mt-1 w-full font-mono text-xs text-muted-foreground">
+              <tbody>
+                {s.righe.map((r, i) => (
+                  <tr key={i}>
+                    <td className="py-0.5 pr-2">{r.nome || "Materiale"}</td>
+                    <td className="whitespace-nowrap px-2 text-right tabular-nums">{num(r.quantita, 2)} {r.unita}</td>
+                    <td className="whitespace-nowrap px-2 text-right tabular-nums">× {eur(r.prezzo)}</td>
+                    <td className="whitespace-nowrap pl-2 text-right tabular-nums">{eur(r.totale)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      ))}
+      <div className="space-y-1 border-t border-ink/20 pt-2">
+        {riga("Totale materiali", d.materiali)}
+        {riga(`Manodopera${d.ore > 0 ? ` · ${num(d.ore, 1)} h` : ""}`, d.manodopera)}
+        {d.montaggio > 0 && riga("Montaggio in cantiere", d.montaggio)}
+        {riga("Costo costruzione", d.prezzoCostruzione, true)}
+        {riga("Trasporto (a parte)", d.prezzoTrasporto, true)}
+        <div className="pt-1 text-[11px] text-muted-foreground">
+          Nel preventivo: {d.modo === "insieme" ? "una riga «Costo costruzione»" : "le voci una per una"}, più il trasporto a parte. Si cambia in Falegnameria, nel riquadro «Riepilogo preventivo».
+        </div>
+      </div>
     </div>
   );
 };

@@ -20,6 +20,7 @@ import { materialAwareCatalog, withoutInitialScrap } from "@/lib/piece-catalog";
 import { syncMaterialFromLabDimensions } from "@/lib/lab-sync";
 import { uid } from "@/lib/format";
 import { workerHourlyCost, workshopSalePrice } from "@/lib/workshop-shared";
+import { dettaglioFalegnameria, type RigaIngresso, type SettoreFalegnameria } from "@/lib/falegnameria-preventivo";
 import { CustomerType, priceMultiplier } from "@/lib/pricing";
 import Falegnameria from "./Falegnameria";
 import Montaggi from "./Montaggi";
@@ -592,6 +593,40 @@ const Index = () => {
       // Il margine del reparto è già nel prezzo del reparto: il riepilogo generale non ne aggiunge altri.
       // Falegnameria lo applica a tutto il costo, Montaggi lascia trasferte e trasporti a costo.
       const total = workshopSalePrice(production, project.marginPct, key === "montaggi" ? transports + trasferta : 0);
+      if (key === "falegnameria") {
+        // Manodopera e montaggio li calcola la pagina di Falegnameria (dipendenti veri, trasferta): se li ha
+        // lasciati per questa scheda valgono quelli, così Riepilogo e preventivo dicono lo stesso prezzo della pagina.
+        let costi: { manodopera?: number; ore?: number; montaggio?: number } = {};
+        try { costi = JSON.parse(localStorage.getItem(`officina:falegnameria-costi:${activeDraftId}`) || "{}") ?? {}; } catch { costi = {}; }
+        const righe: RigaIngresso[] = (project.materials ?? []).map((line: any) => {
+          const item: any = materialById.get(line.materialId);
+          const lp = line.fromLab && line.labPieceId ? labPieceById.get(line.labPieceId) : undefined;
+          if (lp) {
+            const unit = (typeof line.unitCost === "number" && line.unitCost > 0) ? line.unitCost : computeLabUnit(lp);
+            return { settore: "legno", nome: `${lp.productName || "Pezzo Laboratorio"} · ${lp.width || "?"}×${lp.height || "?"} ${lp.dimUnit}`, unita: "pannelli", quantita: computeLabPanels(lp) || Number(line.quantity) || 0, prezzo: unit };
+          }
+          const settore: SettoreFalegnameria = line.custom?.libera ? "libera" : (line.custom?.category ?? item?.category ?? "legno");
+          const nome = line.custom ? (line.custom.name || "Materiale") : [item?.name, item?.thickness ? `${item.thickness} mm` : "", item?.detail].filter(Boolean).join(" · ") || "Materiale";
+          return { settore, nome, unita: String(line.custom?.unit ?? item?.unit ?? ""), quantita: Number(line.quantity) || 0, prezzo: Number(line.unitCost ?? item?.unitCost) || 0 };
+        });
+        const d = dettaglioFalegnameria({
+          righe,
+          manodopera: Number.isFinite(Number(costi.manodopera)) ? Number(costi.manodopera) : labor,
+          ore: Number.isFinite(Number(costi.ore)) ? Number(costi.ore) : laborHours,
+          montaggio: Number.isFinite(Number(costi.montaggio)) ? Number(costi.montaggio) : trasferta,
+          trasporti: (project.transports ?? []).map((line: any) => ({ descrizione: String(line.description ?? ""), quantita: Number(line.quantity) || 0, prezzo: Number(line.unitCost) || 0 })),
+          marginePct: project.marginPct,
+          modo: project.quoteMode,
+        });
+        const sub = (k: SettoreFalegnameria) => d.settori.find((x) => x.key === k)?.subtotale ?? 0;
+        return {
+          key,
+          label,
+          totals: { materials: sub("legno") + sub("plastica") + sub("libera"), operations: d.manodopera, perimeters: 0, pieces: sub("accessori"), transports: d.montaggio + d.costoTrasporto, total: d.totale },
+          falegnameria: d,
+          voci: d.voci,
+        };
+      }
       return {
         key,
         label,
@@ -620,6 +655,7 @@ const Index = () => {
     const t = entry.totals ?? {};
     const sum = (Number(t.materials) || 0) + (Number(t.operations) || 0) + (Number(t.perimeters) || 0) + (Number(t.pieces) || 0) + (Number(t.transports) || 0) + (Number(t.total) || 0);
     if (sum > 0) return true;
+    if (entry.falegnameria) return entry.falegnameria.settori.some((x: any) => x.righe.length > 0);
     const d = entry.details ?? {};
     const hasItems = (d.materials?.length ?? 0) + (d.accessories?.length ?? 0) + (d.transports?.length ?? 0) + (d.workerCount ?? 0) + (d.laborHours ?? 0) > 0;
     return hasItems;

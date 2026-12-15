@@ -7,6 +7,7 @@ import { getProductWorks } from "@/components/calculator/types";
 import type { AliquotaIva, RigaBozza } from "./documenti";
 import { chiavePezzo, dettagliScheda, misureScheda, schedaDaPezzo, type SchedaTecnica } from "./scheda-tecnica";
 import { supabase } from "@/integrations/supabase/client";
+import type { VoceReparto } from "@/lib/falegnameria-preventivo";
 import { confermaDocumento, creaDocumento, salvaBozza, type Anagrafica, type Documento, type Testata } from "./documenti";
 
 /**
@@ -23,7 +24,7 @@ export type RiepilogoProgetto = {
   vat: number;
   applyVat: boolean;
   /** `catalog`: il listino del reparto, per i nomi e i colori delle lavorazioni nel disegno */
-  departments: { key: string; label: string; totals: DepartmentTotals; state?: DepartmentState; catalog?: Catalog; /** listino applicato al reparto: rivenditore o cliente finale */ customer?: CustomerType; /** reparto Vendite: i prodotti venduti, con il prezzo all'unità di misura (prima del margine) */ vendite?: VoceVendita[] }[];
+  departments: { key: string; label: string; totals: DepartmentTotals; state?: DepartmentState; catalog?: Catalog; /** listino applicato al reparto: rivenditore o cliente finale */ customer?: CustomerType; /** reparto Vendite: i prodotti venduti, con il prezzo all'unità di misura (prima del margine) */ vendite?: VoceVendita[]; /** reparti che preparano da sé le righe del preventivo (Falegnameria): prezzo = totale della riga, margine compreso */ voci?: VoceReparto[] }[];
   subProjects?: SubProject[];
   deptMargins?: Record<string, number>;
 };
@@ -66,6 +67,10 @@ function vociReparto(d: RiepilogoProgetto["departments"][number]): Voce[] {
   for (const v of d.vendite ?? []) {
     if (!(v.quantita > 0)) continue;
     voci.push({ descrizione: v.nome.trim() || "Vendita", dettagli: v.variante?.trim() || null, um: v.um?.trim() || null, quantita: v.quantita, costo: v.quantita * (Number(v.prezzo) || 0), tipo: "libera" });
+  }
+  for (const v of d.voci ?? []) {
+    if (!(v.quantita > 0) || !(v.prezzo > 0)) continue;
+    voci.push({ descrizione: v.descrizione, dettagli: v.dettagli, um: v.um, quantita: v.quantita, costo: v.prezzo, tipo: "libera" });
   }
   if (!st) return voci;
 

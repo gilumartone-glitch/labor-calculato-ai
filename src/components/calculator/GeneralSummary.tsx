@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { Wrench, FileText, Printer } from "lucide-react";
 import { eur, num } from "@/lib/format";
@@ -5,7 +6,9 @@ import { Catalog, DepartmentState, DepartmentTotals, SubProject, getProductWorks
 import { DEPT_LABEL } from "@/lib/produzione/types";
 import { CustomerType } from "@/lib/pricing";
 import { CreateCommessaButton } from "./CreateCommessaButton";
-import { generateQuotePdf } from "@/lib/quote-pdf";
+import { generateQuotePdf, pdfAnteprimaCliente } from "@/lib/quote-pdf";
+import { elencoAliquote } from "@/lib/gestionale/documenti";
+import { AnteprimaPagine } from "@/components/gestionale/AnteprimaPdf";
 import type { DettaglioFalegnameria, VoceReparto } from "@/lib/falegnameria-preventivo";
 import { pctSconto, totaliScontati, type Sconti } from "@/lib/sconti";
 import { CreaPreventivoGestionaleButton } from "@/components/gestionale/CreaPreventivoGestionaleButton";
@@ -54,6 +57,8 @@ export const GeneralSummary = ({
   vat, setVat, applyVat, setApplyVat, sconti, setSconti,
   departments, subProjects = [],
 }: GeneralSummaryProps) => {
+  /** A sinistra: i conti dei reparti oppure il documento come lo riceve il cliente. */
+  const [vista, setVista] = useState<"riepilogo" | "anteprima">("riepilogo");
   const allMaterials = departments.reduce((s, d) => s + d.totals.materials, 0);
   const allWorks = departments.reduce(
     (s, d) => s + d.totals.operations + (d.totals.perimeters ?? 0) + (d.totals.pieces ?? 0),
@@ -123,6 +128,21 @@ export const GeneralSummary = ({
           </p>
         </div>
 
+        <div className="inline-flex border-2 border-ink rounded-sm overflow-hidden text-xs font-bold uppercase tracking-wider" role="group" aria-label="Cosa vedere">
+          {(["riepilogo", "anteprima"] as const).map((v) => (
+            <button key={v} type="button" aria-pressed={vista === v} onClick={() => setVista(v)}
+              className={`px-4 py-2 ${vista === v ? "bg-ink text-paper" : "bg-paper text-ink hover:bg-ink/10"}`}>
+              {v === "riepilogo" ? "Riepilogo" : "Anteprima del documento"}
+            </button>
+          ))}
+        </div>
+
+        {vista === "anteprima" && (
+          total === 0
+            ? <p className="text-sm text-muted-foreground">La scheda non ha ancora costi: non c'è nulla da mostrare.</p>
+            : <AnteprimaPagine versione={JSON.stringify(riepilogoProgetto())} creaPdf={async () => (await pdfAnteprimaCliente(riepilogoProgetto(), await elencoAliquote().catch(() => []))).byte} />
+        )}
+        {vista === "riepilogo" && (<>
         <section className="panel p-6">
           <div className="flex items-center justify-between mb-4">
             <span className="font-mono text-xs text-primary font-bold tracking-widest">§ REPARTI</span>
@@ -218,6 +238,7 @@ export const GeneralSummary = ({
             </div>
           </div>
         </section>
+        </>)}
       </div>
 
       {/* Pannello finale prezzo */}

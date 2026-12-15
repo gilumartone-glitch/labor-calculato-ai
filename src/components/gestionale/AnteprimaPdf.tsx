@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -82,5 +82,42 @@ export const AnteprimaPdfDialog = ({ titolo = "Anteprima del documento", nomeFil
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+};
+
+/**
+ * Il documento disegnato dentro la pagina. Si ridisegna da solo, poco dopo l'ultima modifica,
+ * ogni volta che cambia `versione`; mentre si aggiorna resta visibile quello di prima.
+ */
+export const AnteprimaPagine = ({ creaPdf, versione }: { creaPdf: () => Promise<Uint8Array>; versione: string }) => {
+  const [pagine, setPagine] = useState<string[] | null>(null);
+  const [errore, setErrore] = useState("");
+  const [aggiorna, setAggiorna] = useState(false);
+  const crea = useRef(creaPdf);
+  crea.current = creaPdf;
+
+  useEffect(() => {
+    let vivo = true;
+    setAggiorna(true);
+    const t = setTimeout(async () => {
+      try {
+        const p = await pagineDelPdf(await crea.current(), 820);
+        if (vivo) { setPagine(p); setErrore(""); }
+      } catch (e) {
+        if (vivo) setErrore(e instanceof Error ? e.message : String(e));
+      } finally { if (vivo) setAggiorna(false); }
+    }, 400);
+    return () => { vivo = false; clearTimeout(t); };
+  }, [versione]);
+
+  return (
+    <div className="space-y-3" data-testid="anteprima-pagine">
+      <p className="text-xs text-muted-foreground flex items-center gap-2">
+        Così lo riceve il cliente. Non ha ancora il numero: lo prende quando lo crei nel Gestionale.
+        {aggiorna && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-label="Aggiorno l'anteprima" />}
+      </p>
+      {errore && <p role="alert" className="text-sm text-destructive">Non riesco a mostrare l'anteprima ({errore}).</p>}
+      {pagine?.map((src, i) => <img key={i} src={src} alt={`Pagina ${i + 1} di ${pagine.length}`} className="w-full h-auto bg-white shadow border border-ink/20" />)}
+    </div>
   );
 };

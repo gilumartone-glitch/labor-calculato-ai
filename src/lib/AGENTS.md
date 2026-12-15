@@ -9,3 +9,7 @@
 # Accounting state writes
 
 - Code outside the Contabilità page never reads the shared accounting state and saves it back: the shared read hides payroll, so writing it back as the owner erased every salary row. Change one part through its own database function (contacts: `add_contabilita_contact`). The save function also keeps parts missing from a payload and merges salary rows by id with tombstones, so only an explicit deletion removes a salary.
+
+# Carried-over residuals
+
+- Rows carried from the previous accounting year (`carry-<year>-<n>-<origin id>`) are handled through residui.ts: copies are grouped by origin id and compared with the origin's current state, and linking an existing cash entry only reduces or removes the residual, never adds cash. On load, locally regenerated carry rows absent from the saved year are discarded, because merging them by id multiplied every residual.

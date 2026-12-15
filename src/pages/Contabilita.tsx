@@ -3,7 +3,7 @@ import { DEFAULT_PAYMENT_METHODS, PAYMENT_CODES, paymentCode } from "@/lib/payme
 import { useAuth } from "@/hooks/useAuth";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowDownCircle, ArrowUpCircle, CalendarClock, Check, ChevronRight, History, Landmark, Loader2, Pencil, Plus, Redo2, Search, Trash2, Undo2, Upload, X } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, CalendarClock, Check, ChevronRight, History, Landmark, Link2, Loader2, Pencil, Plus, Redo2, Search, Trash2, Undo2, Upload, X } from "lucide-react";
 import { useConfirmShortcut } from "@/hooks/useConfirmShortcut";
 import { StepDateInput } from "@/components/contabilita/StepDateInput";
 import { QuickDateInput } from "@/components/contabilita/QuickDateInput";
@@ -35,6 +35,8 @@ import { mergeRowsById, stampChangedRows, type SyncRow } from "@/lib/row-sync";
 import { BankAccountsView } from "@/components/contabilita/BankAccountsView";
 import { canViewBankAccounts } from "@/lib/bank-management";
 import { computeAccountingTotals, computeMovementTotals } from "@/lib/accounting-totals";
+import { ResiduiDialog } from "@/components/contabilita/ResiduiDialog";
+import { isResiduo, scartaRiportiNuovi } from "@/lib/residui";
 
 type MovementType = "entrata" | "uscita";
 type MovementStatus = "cassa" | "previsto";
@@ -692,6 +694,7 @@ function ContabilitaYear({ year, onYearChange }: { year: number; onYearChange: (
   const [history, setHistory] = useState<AccountingState[]>([]);
   const [future, setFuture] = useState<AccountingState[]>([]);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [residuiOpen, setResiduiOpen] = useState(false);
 
   // ===== Sync realtime con Supabase (chiave 'main') =====
   const REMOTE_KEY = remoteKeyFor(year);
@@ -816,7 +819,9 @@ function ContabilitaYear({ year, onYearChange }: { year: number; onYearChange: (
         const remote = normalizeState(data.data as Partial<AccountingState>);
         const remoteSerialized = serializeAccountingState(remote);
         const remoteSavedAt = data.updated_at ? new Date(data.updated_at as string).getTime() : 0;
-        const local = stateRef.current ?? remote;
+        // Un riporto rifatto su questo dispositivo non si somma a quello già salvato.
+        const localNow = stateRef.current;
+        const local = localNow ? { ...localNow, movements: scartaRiportiNuovi(localNow.movements, remote.movements ?? []) } : remote;
         const localSavedAt = readLocalSavedAt();
         const preferLocalAtStart = localSavedAt > remoteSavedAt + 1000;
         const merged = mergeRemoteState(local, remote, preferLocalAtStart, preferLocalAtStart);
@@ -1188,6 +1193,7 @@ function ContabilitaYear({ year, onYearChange }: { year: number; onYearChange: (
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.movements, year]);
+  const residuiCount = useMemo(() => state.movements.filter((m) => m.status === "previsto" && isResiduo(m.id)).length, [state.movements]);
   const addMovement = () => setWizardOpen(true);
   const createMovement = (m: Omit<CashMovement, "id">) => {
     update({ movements: [...state.movements, normalizeMovement({ ...m, id: uid() })] });
@@ -1314,6 +1320,12 @@ function ContabilitaYear({ year, onYearChange }: { year: number; onYearChange: (
           <div className="flex flex-wrap gap-2 items-center"><AdminUsersLink variant="outline" /><Button variant="outline" size="sm" onClick={undo} disabled={history.length === 0} title={history.length === 0 ? "Niente da annullare" : `Annulla (${history.length})`}><Undo2 className="h-4 w-4" /><span className="hidden sm:inline">Annulla{history.length > 0 ? ` (${history.length})` : ""}</span></Button><Button variant="outline" size="sm" onClick={redo} disabled={future.length === 0} title={future.length === 0 ? "Niente da rifare" : `Avanti (${future.length})`}><Redo2 className="h-4 w-4" /><span className="hidden sm:inline">Avanti{future.length > 0 ? ` (${future.length})` : ""}</span></Button><Button variant="outline" size="sm" onClick={() => setSnapshotsOpen(true)} hidden={!isAdmin} title="Versioni precedenti (ripristino)"><History className="h-4 w-4" /><span className="hidden sm:inline">Versioni</span></Button><div className={`flex items-center gap-1.5 text-xs ${saveStatus === "error" ? "text-destructive" : "text-muted-foreground"}`} title="Salvataggio automatico in tempo reale">{saveStatus === "saving" ? (<><Loader2 className="h-3.5 w-3.5 animate-spin" /><span className="hidden sm:inline">Salvataggio…</span></>) : saveStatus === "error" ? (<><X className="h-3.5 w-3.5" /><span className="hidden sm:inline">Non salvato</span></>) : (<><Check className="h-3.5 w-3.5 text-green-600" /><span className="hidden sm:inline">Salvato</span></>)}</div></div>
         </div>
       </header>
+      {residuiOpen && <ResiduiDialog year={year} movements={state.movements} onClose={() => setResiduiOpen(false)} onChange={(change) => update((prev) => ({ movements: change(prev.movements) }))} loadPrevious={async () => {
+        const { data, error } = await remoteLoad(remoteKeyFor(year - 1), isOwnerRef.current);
+        if (error) throw new Error(error.message);
+        const saved = (data?.data ?? null) as Partial<AccountingState> | null;
+        return Array.isArray(saved?.movements) ? saved.movements.map(normalizeMovement) : [];
+      }} />}
       <SnapshotsDialog open={snapshotsOpen} onOpenChange={setSnapshotsOpen} remoteKey={REMOTE_KEY} onRestore={restoreSnapshot} />
 
       <main className="w-full px-3 md:px-6 space-y-6 py-4 md:py-8">
@@ -1333,7 +1345,7 @@ function ContabilitaYear({ year, onYearChange }: { year: number; onYearChange: (
               ))}
             </div>
           </CardHeader>
-          {tab === "mensile" && <CardContent className="flex flex-wrap gap-2 pt-0">{MONTHS.map((month, index) => <Button key={month} size="sm" variant={selectedMonth === index ? "default" : "outline"} onClick={() => setSelectedMonth(index)}>{month}</Button>)}</CardContent>}
+          {tab === "mensile" && <CardContent className="flex flex-wrap gap-2 pt-0">{MONTHS.map((month, index) => <Button key={month} size="sm" variant={selectedMonth === index ? "default" : "outline"} onClick={() => setSelectedMonth(index)}>{month}</Button>)}{residuiCount > 0 && <Button size="sm" variant="outline" className="ml-auto border-dept" onClick={() => setResiduiOpen(true)}><Link2 className="h-4 w-4" />Residui dal {year - 1} ({residuiCount})</Button>}</CardContent>}
         </Card>
 
         {tab === "generale" && <GeneralReport totals={totals} movements={allMovementsForForecast} currentCash={currentCash} />}

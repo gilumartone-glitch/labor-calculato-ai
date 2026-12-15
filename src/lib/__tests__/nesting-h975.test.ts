@@ -24,8 +24,13 @@ const mkMaterial = (): CatalogMaterial => ({
   format: "rotolo",
   priceUnit: "mq",
   dimUnit: "cm",
+  // «pezzi verticali»: l'altezza del pezzo attraversa il tessuto. Oggi lo decide il listino,
+  // prodotto per prodotto; senza questo segno l'altezza corre lungo il rotolo.
+  verticalHeight: true,
 });
 
+// «nessun margine attivo»: il margine perimetrale di taglio oggi c'è di serie, e qui si spegne
+// per verificare le misure nude dei pezzi.
 const mkCatalog = (): Catalog => ({
   materials: [mkMaterial()],
   operations: [],
@@ -34,7 +39,9 @@ const mkCatalog = (): Catalog => ({
   importedAt: null,
   fileName: null,
   printOps: [],
-});
+  __perimeterMarginMm: 0,
+  __skipPerimeterMargin: true,
+} as Catalog);
 
 const mkPiece = (id: string, w: number, h: number, qty = 1): PieceLine => ({
   id,

@@ -1306,7 +1306,16 @@ export const PieceCard = ({ index, line, catalog, dept, customerType, labCatalog
 
       {/* Breakdown materiale (calcolato automaticamente) */}
       <div className="mt-4 pt-3 border-t border-dashed border-ink/15">
-        {!mat.feasible ? (
+        {!mat.feasible && mat.daDividere ? (
+          <div role="alert" className="flex items-start gap-3 p-4 border-2 border-destructive bg-destructive/10 rounded-sm">
+            <AlertTriangle className="w-6 h-6 text-destructive shrink-0" />
+            <div>
+              <div className="text-sm font-bold uppercase tracking-wide text-destructive">Pezzo da dividere</div>
+              <div className="text-sm text-destructive mt-0.5">{mat.reason}</div>
+              <div className="text-xs text-destructive/80 mt-1">Finché non lo dividi, questo pezzo non ha prezzo e non entra nel totale.</div>
+            </div>
+          </div>
+        ) : !mat.feasible ? (
           <div className="flex items-start gap-2 p-3 border border-destructive/40 bg-destructive/5 rounded-sm">
             <AlertTriangle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
             <div className="text-xs text-destructive">{mat.reason ?? "Calcolo non disponibile"}</div>

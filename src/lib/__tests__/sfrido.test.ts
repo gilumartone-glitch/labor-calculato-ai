@@ -8,6 +8,7 @@ import {
   pieceTotal,
   pieceMaterialTotal,
   pieceInitialScrapSellCost,
+  MOTIVO_DA_DIVIDERE,
   rollQuantityNestingPlan,
 } from "../piece";
 import { buildPieceIndexMap, computeNesting, recomputeGroupWithOverride } from "../nesting";
@@ -99,6 +100,8 @@ describe("Sfrido di lavorazione (nesting)", () => {
       priceUnit: "ml",
       priceCut: 31.3,
       pricePiece: 31.3,
+      // l'altezza del pezzo attraversa il tessuto: oggi lo decide il listino, prodotto per prodotto
+      verticalHeight: true,
     });
     const catalog = { ...makeCatalog([material]), __skipInitialScrap: true } as Catalog;
     const piece = makePiece({
@@ -404,7 +407,7 @@ describe("Sfrido di lavorazione (nesting)", () => {
   it("pezzo 12,10 × 2,50 m su rotolo h 2 m → 2 teli, sfrido (2×2 − 2,5) × 12,10 = 18,15 m²", () => {
     // Caso a 2 teli per verificare la formula generale (panels × rollW − pieceW) × panelLength
     const catalog = makeCatalog([makeRollMaterial()]);
-    const piece = makePiece({ width: 12.1, height: 2.5, allowRotation: true });
+    const piece = makePiece({ width: 12.1, height: 2.5, allowRotation: true, allowSplit: true });
 
     const breakdown = computePieceMaterial(piece, catalog);
     expect(breakdown.feasible).toBe(true);
@@ -416,6 +419,33 @@ describe("Sfrido di lavorazione (nesting)", () => {
     const leftover = pieceLeftoverScrapAreaM2(piece, catalog);
     // (2 × 2 − 2,5) × 12,10 = 1,5 × 12,10 = 18,15 m²
     expect(round2(leftover)).toBe(18.15);
+  });
+
+  it("pezzo più grande del rotolo e non divisibile → non si prezza: va diviso, e lo dice", () => {
+    // Decisione: il programma non divide da solo. Segnala, e il pezzo lo divide la persona.
+    const catalog = makeCatalog([makeRollMaterial()]);
+    for (const misure of [{ width: 12.1, height: 2.5 }, { width: 4.5, height: 12.1 }]) {
+      const piece = makePiece({ ...misure, allowRotation: true });
+      const breakdown = computePieceMaterial(piece, catalog);
+      expect(breakdown.feasible).toBe(false);
+      expect(breakdown.daDividere).toBe(true);
+      expect(breakdown.reason).toBe(MOTIVO_DA_DIVIDERE);
+      expect(pieceLeftoverScrapSellCost(piece, catalog)).toBe(0);
+    }
+    // un pezzo che ci sta non è «da dividere»
+    expect(computePieceMaterial(makePiece(), catalog).daDividere).toBeUndefined();
+  });
+
+  it("lo sfrido si misura sul lato di traverso al rotolo, comunque sia orientato il pezzo", () => {
+    // rotolo alto 2 m, addebito attivo, senza rotazione: l'altezza del pezzo corre lungo il rotolo
+    const catalog = makeCatalog([makeRollMaterial()]);
+    // largo 1 m, lungo 3 m: avanza una striscia di 1 m × 3 m
+    expect(round2(pieceLeftoverScrapAreaM2(makePiece({ width: 1, height: 3, allowRotation: false }), catalog))).toBe(3);
+    // largo 1,5 m, lungo 0,5 m: avanza 0,5 m × 0,5 m
+    expect(round2(pieceLeftoverScrapAreaM2(makePiece({ width: 1.5, height: 0.5, allowRotation: false }), catalog))).toBe(0.25);
+    // stesso pezzo girato dal programma o già messo per lungo: stesso sfrido
+    expect(round2(pieceLeftoverScrapAreaM2(makePiece({ width: 0.5, height: 12.1, allowRotation: false }), catalog))).toBe(18.15);
+    expect(round2(pieceLeftoverScrapAreaM2(makePiece({ width: 12.1, height: 0.5, allowRotation: true }), catalog))).toBe(18.15);
   });
 
   it("pezzo che occupa esattamente la larghezza del rotolo → sfrido di lavorazione = 0", () => {
@@ -431,7 +461,7 @@ describe("Sfrido di lavorazione (nesting)", () => {
     // Il sistema NON deve scegliere 7 teli da 4,50 m (sfrido 8,55 m²), ma 3 teli
     // da 12,10 m con sfrido fisicamente coerente: 1,5 m × 12,10 m = 18,15 m².
     const catalog = makeCatalog([makeRollMaterial()]);
-    const piece = makePiece({ width: 4.5, height: 12.1, allowRotation: true });
+    const piece = makePiece({ width: 4.5, height: 12.1, allowRotation: true, allowSplit: true });
 
     const breakdown = computePieceMaterial(piece, catalog);
     expect(breakdown.feasible).toBe(true);
@@ -447,7 +477,7 @@ describe("Sfrido di lavorazione (nesting)", () => {
 
   it("pezzo 12,10 × 4,50 m (lato lungo già orizzontale) su rotolo h 2 m → 3 teli da 12,10 m", () => {
     const catalog = makeCatalog([makeRollMaterial()]);
-    const piece = makePiece({ width: 12.1, height: 4.5, allowRotation: true });
+    const piece = makePiece({ width: 12.1, height: 4.5, allowRotation: true, allowSplit: true });
 
     const breakdown = computePieceMaterial(piece, catalog);
     expect(breakdown.panels).toBe(3);
@@ -457,7 +487,7 @@ describe("Sfrido di lavorazione (nesting)", () => {
 
   it("stampa 12,10 × 4,50: materiale sui mq effettivi, sfrido nesting separato, sfrido iniziale separato", () => {
     const catalog = makeCatalog([makeRollMaterial({ pricePiece: 3.75, priceCut: 3.75 })]);
-    const piece = makePiece({ width: 4.5, height: 12.1, allowRotation: true });
+    const piece = makePiece({ width: 4.5, height: 12.1, allowRotation: true, allowSplit: true });
 
     const breakdown = computePieceMaterial(piece, catalog);
     expect(round2(breakdown.pieceWidthM * breakdown.pieceHeightM)).toBe(54.45);

@@ -149,6 +149,9 @@ export const pieceHemAllowanceM = (
   return { addW, addH };
 };
 
+/** Il pezzo è più grande del materiale e non è stato dato il permesso di dividerlo: il programma non lo divide da solo. */
+export const MOTIVO_DA_DIVIDERE = "Il pezzo è più grande del materiale: è obbligatorio dividerlo. Crea più pezzi che ci stiano, oppure segnalo come «Divisibile».";
+
 /** Risultato di calcolo materiale per un pezzo. */
 export type PieceMaterialBreakdown = {
   /** materiale auto-matchato dal listino (può essere null se nessuna variante copre) */
@@ -194,6 +197,8 @@ export type PieceMaterialBreakdown = {
   feasible: boolean;
   /** motivo del fallimento se !feasible */
   reason?: string;
+  /** vero quando il pezzo non entra intero nel materiale: va diviso prima di poterlo prezzare */
+  daDividere?: boolean;
 };
 
 /**
@@ -775,7 +780,8 @@ export const computePieceMaterial = (
       ...empty,
       reason: piece.allowSplit === true
         ? "Impossibile calcolare il piano di taglio"
-        : "Pezzo indivisibile: nessuna lastra/rotolo disponibile lo contiene intero",
+        : MOTIVO_DA_DIVIDERE,
+      daDividere: piece.allowSplit !== true,
     };
   }
 
@@ -830,7 +836,12 @@ export const computePieceMaterial = (
   // Dimensione trasversale (occupata sull'altezza del tessuto) e sviluppo.
   // Per i rotoli il piano naturale mette l'ALTEZZA del pezzo sull'altezza del
   // tessuto, quindi i ruoli si invertono rispetto alle lastre.
-  const crossIsHeight = rollOnly ? !best.rotated : best.rotated;
+  // Sui rotoli il piano naturale dipende dall'orientamento del listino: con l'altezza «lungo il
+  // rotolo» (il caso normale) di traverso ci sta la LARGHEZZA del pezzo, con l'altezza «attraverso
+  // il tessuto» ci sta l'altezza; la rotazione scambia. Chi legge `pieceWidthM` lo usa come misura
+  // di traverso (sfrido = teli × altezza rotolo − pieceWidthM): se qui si sbaglia lato, lo sfrido
+  // addebitato viene sbagliato.
+  const crossIsHeight = rollOnly ? (heightHorizontal ? best.rotated : !best.rotated) : best.rotated;
   const effectivePieceWidthM = crossIsHeight ? pieceHM : pieceWM;
   const effectivePieceHeightM = crossIsHeight ? pieceWM : pieceHM;
 

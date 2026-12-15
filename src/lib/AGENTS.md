@@ -26,3 +26,8 @@
 
 ## Quote discounts
 - Quote discounts (one percentage per department plus one on the whole quote) are saved with the draft as `sconti` and computed only in `sconti.ts`. On the Gestionale document they are visible to the customer as each line's `sconto_pct` (department and final discount combined into one percentage), and the summary uses that same combined percentage so its net equals the document's. Product works take only the final discount.
+
+## Roll pieces: orientation, splitting and processing scrap
+- On rolls, `computePieceMaterial` reports `pieceWidthM` as the dimension ACROSS the roll and `pieceHeightM` as the one along it, whatever the listino orientation (`resolveHeightOrientation`: height runs along the roll unless the product is flagged `verticalHeight`) and whether the piece was rotated. Every reader (processing scrap = panels × roll height − `pieceWidthM`, the piece card, the laboratory minimum) relies on that meaning; getting the side wrong silently mis-charges the scrap.
+- A piece larger than the material is never split by the program (owner's decision): it stays not feasible with `daDividere` and `MOTIVO_DA_DIVIDERE`, the card shows a prominent "Pezzo da dividere" alert, and the person splits it (more pieces, or the «Divisibile» switch). Such a piece has no price.
+- Processing scrap on rolls (the strip beside the piece) is charged only when the piece's «Addebita» switch is on. Owner's rule: charge it when no other piece can use that strip, otherwise let the order nesting reuse it. Today the switch is manual per piece; do not charge it automatically without asking.

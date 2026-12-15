@@ -21,13 +21,14 @@ describe("Falegnameria nel riepilogo e nel preventivo", () => {
     expect(d.materiali).toBe(190);
   });
 
-  it("il costo costruzione è il totale di tutte le voci, trasporto escluso, con il margine di Falegnameria", () => {
+  it("il costo costruzione è il totale di tutte le voci con il margine di Falegnameria; il trasporto è a parte e a costo", () => {
     const d = dettaglioFalegnameria(base);
     expect(d.costoCostruzione).toBe(450);
     expect(d.prezzoCostruzione).toBeCloseTo(585, 6);
     expect(d.voci.map((v) => v.descrizione)).toEqual(["Costo costruzione", "Trasporto — Consegna"]);
     expect(d.voci[0].prezzo).toBeCloseTo(585, 6);
-    expect(d.totale).toBeCloseTo(585 + 130, 6);
+    expect(d.voci[1].prezzo).toBe(100);
+    expect(d.totale).toBeCloseTo(585 + 100, 6);
   });
 
   it("in dettaglio elenca le voci una per una e il totale non cambia", () => {
@@ -45,7 +46,7 @@ describe("Falegnameria nel riepilogo e nel preventivo", () => {
       departments: [{ key: "falegnameria", label: "Falegnameria", totals: { materials: 0, operations: 0, perimeters: 0, pieces: 0, transports: 0, total: d.totale } as never, voci: d.voci }],
     }, [{ id: "iva22", percentuale: 22, natura: null } as never]);
     const righe = p.righe.filter((r) => r.tipo_riga !== "nota");
-    expect(righe.map((r) => [r.descrizione, r.quantita, r.prezzo_unitario])).toEqual([["Costo costruzione", 1, 585], ["Trasporto — Consegna", 1, 130]]);
-    expect(p.netto).toBe(715);
+    expect(righe.map((r) => [r.descrizione, r.quantita, r.prezzo_unitario])).toEqual([["Costo costruzione", 1, 585], ["Trasporto — Consegna", 1, 100]]);
+    expect(p.netto).toBe(685);
   });
 });

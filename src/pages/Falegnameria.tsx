@@ -500,7 +500,8 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
     const trasferta = trasferteTotals?.total ?? 0;
     const montaggio = trasferta + transports;
     const production = labor + rawMaterials + materialsByCategory.accessori + montaggio;
-    const marginEuro = production * (project.marginPct / 100);
+    // Il margine vale sul costo costruzione; i trasporti passano al cliente a costo.
+    const marginEuro = Math.max(0, production - transports) * (Math.max(0, Number(project.marginPct) || 0) / 100);
     const sale = production + marginEuro;
     return { labor, transports, trasferta, montaggio, materialsByCategory, labMaterials, rawMaterials, production, marginEuro, sale, markupPct: production ? (marginEuro / production) * 100 : 0 };
   }, [materialById, project, labPieceById, labCatalog, dips]);

@@ -12,8 +12,8 @@ export const NOME_SETTORE: Record<SettoreFalegnameria, string> = {
 };
 const ORDINE: SettoreFalegnameria[] = ["legno", "plastica", "accessori", "libera"];
 
-/** Il margine di Falegnameria vale anche sul trasporto, come nel «Prezzo vendita consigliato» della pagina. */
-export const MARGINE_SUL_TRASPORTO = true;
+/** Il trasporto passa al cliente a costo: il margine di Falegnameria vale solo sul costo costruzione (scelta del titolare). */
+export const MARGINE_SUL_TRASPORTO = false;
 
 export type RigaIngresso = { settore: SettoreFalegnameria; nome: string; unita: string; quantita: number; prezzo: number };
 export type RigaMateriale = RigaIngresso & { totale: number };

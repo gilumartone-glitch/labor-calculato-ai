@@ -591,8 +591,9 @@ const Index = () => {
       }
       const production = Number(materialsByCategory.legno ?? 0) + Number(materialsByCategory.plastica ?? 0) + Number(materialsByCategory.accessori ?? 0) + labor + transports + trasferta;
       // Il margine del reparto è già nel prezzo del reparto: il riepilogo generale non ne aggiunge altri.
-      // Falegnameria lo applica a tutto il costo, Montaggi lascia trasferte e trasporti a costo.
-      const total = workshopSalePrice(production, project.marginPct, key === "montaggi" ? transports + trasferta : 0);
+      // Falegnameria lascia a costo i trasporti (il suo prezzo vero viene da dettaglioFalegnameria, qui sotto),
+      // Montaggi lascia a costo trasferte e trasporti.
+      const total = workshopSalePrice(production, project.marginPct, key === "montaggi" ? transports + trasferta : transports);
       if (key === "falegnameria") {
         // Manodopera e montaggio li calcola la pagina di Falegnameria (dipendenti veri, trasferta): se li ha
         // lasciati per questa scheda valgono quelli, così Riepilogo e preventivo dicono lo stesso prezzo della pagina.

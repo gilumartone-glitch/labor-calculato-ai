@@ -473,7 +473,7 @@ const normalizeState = (saved: Partial<AccountingState>): AccountingState => {
   };
 };
 
-/** Stato di partenza per un anno nuovo: nessun seed, solo riporti dall'anno precedente. */
+/** Stato di partenza per un anno nuovo: nessun seed; dall'anno precedente arrivano solo cassa finale, spese fisse, tariffe e contatti. */
 const carryOverStateFromPreviousYear = (year: number): AccountingState => {
   const empty: AccountingState = normalizeState({
     openingCash: 0,
@@ -503,28 +503,11 @@ const carryOverStateFromPreviousYear = (year: number): AccountingState => {
     if (processed[s.month]) cash -= (s.cassaBanca || 0) + (s.cassaContanti || 0);
   }
 
-  // Residui: tutto ciò che era ancora in competenza viene riportato a gennaio del nuovo anno.
-  const residui: CashMovement[] = prev.movements
-    .filter((m) => m.status === "previsto" && !m.id.startsWith("__"))
-    .map((m, i) => {
-      const day = (m.date || "").slice(8, 10) || "15";
-      const monthIdx = Number((m.date || "").slice(5, 7)) - 1;
-      const label = MONTHS[monthIdx] ? ` (residuo ${MONTHS[monthIdx]} ${year - 1})` : ` (residuo ${year - 1})`;
-      return normalizeMovement({
-        ...m,
-        id: `carry-${year}-${i}-${m.id}`,
-        date: `${year}-01-${day}`,
-        description: `${m.description}${label}`,
-        amount: Math.max(0, m.amount - acconto(m)),
-        acconto: 0,
-      });
-    })
-    .filter((m) => m.amount > 0);
-
+  // I residui dell'anno precedente NON si riportano più da soli: li inserisce l'utente.
   return normalizeState({
     ...empty,
     openingCash: Math.round(cash * 100) / 100,
-    movements: residui,
+    movements: [],
     fixedExpenses: (prev.fixedExpenses ?? []).map((e) => ({ ...e })),
     salaryRates: prev.salaryRates ?? [],
     contacts: prev.contacts ?? [],

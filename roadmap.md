@@ -81,3 +81,5 @@
 - [x] Activate and verify open-banking.io imports: user confirmed €3 + €1 plan, official terms verified and saved (€4/month for two accounts); business consent verified and 592 movements imported. No wallet top-up or auto-pay activated.
 - [x] Activate background updates with the user's revised 08:30/15:00 Italian schedule; external bank rate limits remain enforced, no automatic immediate retries.
 - [x] Test reconciliation persistence, amounts, duplicate protection and accounting read-back; verified a 1 € outgoing payment against 1.50 € competence leaves 0.50 €, plus a direct 0.50 € incoming payment, using temporary records removed afterward.
+- [x] Stop the automatic carry-over of residuals into a new accounting year (owner enters them himself).
+- [ ] Remove the still-open `carry-` rows from `main-2027` with tombstones, keeping those with cash or advances; waits on backend maintenance ending 15:00 UTC on 15 Dec 2026.

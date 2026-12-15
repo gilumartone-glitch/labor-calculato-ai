@@ -13,3 +13,4 @@
 # Carried-over residuals
 
 - Rows carried from the previous accounting year (`carry-<year>-<n>-<origin id>`) are handled through residui.ts: copies are grouped by origin id and compared with the origin's current state, and linking an existing cash entry only reduces or removes the residual, never adds cash. On load, locally regenerated carry rows absent from the saved year are discarded, because merging them by id multiplied every residual.
+- A new accounting year no longer carries open competence rows forward automatically (owner's choice: he enters residuals himself); only closing cash, fixed expenses, rates and contacts are inherited. Existing `carry-` rows already turned into cash stay.

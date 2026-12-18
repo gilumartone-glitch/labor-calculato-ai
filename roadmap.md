@@ -1,6 +1,6 @@
 # Tasks
 
-- [ ] Embed authorized Arial Black in all document PDFs and serve the font to devices without it installed. Blocked: owner cannot supply the font file. App styles request installed Arial Black with Arial fallback; PDFs retain their existing font, no unauthorized font distributed.
+- [ ] Ubuntu also in document PDFs: waiting for the owner's answer (asked 18 Dec 2026). App already uses Ubuntu; PDFs keep their existing font.
 
 - [x] Anchor final totals at the bottom of Gestionale documents, quote previews/internal PDFs and account statements; 29 focused tests passed. Visually checked short quote, order, invoice, credit note and all three pages of a long quote: totals on the last page, no overlap with payment details or company footer. No stored documents or amounts changed.
 

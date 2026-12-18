@@ -14,9 +14,9 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ["Arial Black", "Arial", "sans-serif"],
-        display: ["Arial Black", "Arial", "sans-serif"],
-        mono: ["Arial Black", "Arial", "sans-serif"],
+        sans: ["Ubuntu", "Arial", "sans-serif"],
+        display: ["Ubuntu", "Arial", "sans-serif"],
+        mono: ["Ubuntu", "Arial", "sans-serif"],
       },
       colors: {
         border: "hsl(var(--border))",

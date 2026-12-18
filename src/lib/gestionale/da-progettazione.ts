@@ -58,6 +58,18 @@ function pesoPezzo(pezzo: PieceLine, listino: Catalog | undefined, cliente: Cust
 
 type Voce = { descrizione: string; dettagli: string | null; um: string | null; quantita: number; costo: number; tipo: "lavorazione" | "libera"; schede?: SchedaTecnica[] };
 
+/** La stessa ripartizione dei pezzi nel riepilogo interno e nel preventivo. */
+export function costiPezziReparto(d: RiepilogoProgetto["departments"][number]): number[] {
+  const pezzi = d.state?.pieces ?? [];
+  const totale = Number(d.totals.pieces) || 0;
+  if (!pezzi.length || totale <= 0) return pezzi.map(() => 0);
+  const minimo = d.key === "stampa" && d.catalog ? laboratoryMinimumByPiece(pezzi, d.catalog, d.customer) : new Map<string, number>();
+  let pesi = pezzi.map(p => pesoPezzo(p, d.catalog, d.customer) + (minimo.get(p.id) ?? 0));
+  if (pesi.some(x => x <= 0)) pesi = pezzi.map(p => Number(p.quantity) > 0 ? Number(p.quantity) : 1);
+  const somma = pesi.reduce((a, x) => a + x, 0);
+  return pesi.map(peso => totale * peso / somma);
+}
+
 /**
  * Le voci di un reparto, una per una: ogni pezzo (i pezzi identici si sommano), ogni materiale,
  * ogni lavorazione, ogni trasporto. I costi dei pezzi sono la ripartizione del totale pezzi del reparto
@@ -80,16 +92,12 @@ function vociReparto(d: RiepilogoProgetto["departments"][number]): Voce[] {
   const pezzi = st.pieces ?? [];
   const totalePezzi = Number(d.totals.pieces) || 0;
   if (pezzi.length > 0 && totalePezzi > 0) {
-    const copie = (p: PieceLine) => (Number(p.quantity) > 0 ? Number(p.quantity) : 1);
-    const minimo = d.key === "stampa" && d.catalog ? laboratoryMinimumByPiece(pezzi, d.catalog, d.customer) : new Map<string, number>();
-    let pesi = pezzi.map((p) => pesoPezzo(p, d.catalog, d.customer) + (minimo.get(p.id) ?? 0));
-    if (pesi.some((x) => x <= 0)) pesi = pezzi.map(copie);
-    const somma = pesi.reduce((a, x) => a + x, 0);
+    const costi = costiPezziReparto(d);
     const uniti = new Map<string, Voce>();
     pezzi.forEach((p, i) => {
       const scheda = schedaDaPezzo(p, d.label, d.catalog);
       const chiave = chiavePezzo(scheda);
-      const costo = totalePezzi * pesi[i] / somma;
+      const costo = costi[i];
       const gia = uniti.get(chiave);
       if (gia) {
         // stesso pezzo: una riga sola, con le copie sommate

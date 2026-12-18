@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
+import { costiPezziReparto } from "@/lib/gestionale/da-progettazione";
 import { GeneralSummary } from "./GeneralSummary";
 import type { PieceLine } from "./types";
 
@@ -37,4 +38,11 @@ it("separa materiale e lavorazioni dei pezzi solo nel riepilogo interno senza so
   expect(materiali?.textContent).toContain("60,00");
   expect(lavorazioni?.textContent).toContain("40,00");
   expect(screen.getByText("Totale costi diretti").parentElement?.textContent).toContain("100,00");
+});
+
+it("ripartisce il totale pezzi come nel preventivo senza aggiungere costi", () => {
+  const state = { pieces: [{ id: "a", quantity: 1 }, { id: "b", quantity: 3 }] } as any;
+  const prezzi = costiPezziReparto({ key: "tappezzeria", label: "Tappezzeria", state, totals: { total: 200, pieces: 200, materials: 0, operations: 0, perimeters: 0, transports: 0 } });
+  expect(prezzi).toEqual([50, 150]);
+  expect(prezzi.reduce((a, b) => a + b, 0)).toBe(200);
 });

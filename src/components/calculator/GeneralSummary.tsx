@@ -4,7 +4,9 @@ import { pieceTitle } from "@/lib/confection";
 import { misureScheda } from "@/lib/gestionale/scheda-tecnica";
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Wrench, FileText, Printer } from "lucide-react";
+import { Wrench, FileText, Printer, Trash2 } from "lucide-react";
+import { costiPezziReparto } from "@/lib/gestionale/da-progettazione";
+import { perimeterCost } from "@/lib/perimeter";
 import { eur, num } from "@/lib/format";
 import { Catalog, DepartmentState, DepartmentTotals, SubProject, getProductWorks } from "./types";
 import { DEPT_LABEL } from "@/lib/produzione/types";
@@ -165,7 +167,9 @@ export const GeneralSummary = ({
           </div>
           <div className="rule-line mb-4" />
 
-          {departments.map((d) => (
+          {departments.map((d) => {
+            const costiPezzi = costiPezziReparto({ ...d, customer: d.customerType });
+            return (
             <div key={d.key} className="py-3 border-b border-dashed border-ink/20 last:border-0">
               <div className="flex items-center justify-between mb-2">
                 <h3 className="font-display text-xl font-semibold">{d.label}</h3>
@@ -183,14 +187,18 @@ export const GeneralSummary = ({
                 ].filter(r => Math.abs(r.value) >= 0.005).map(r => <div key={r.label} className="flex justify-between gap-2"><span>{r.label}</span><span className="tabular-nums">{eur(r.value)}</span></div>)}
               </div>
               {d.state && <ul className="mt-3 space-y-2 text-sm">
-                {(["pieces", "materials", "operations", "perimeters", "transports"] as QuoteCollection[]).flatMap(collection => (d.state![collection] ?? []).map(row => {
+                {(["pieces", "materials", "operations", "perimeters", "transports"] as QuoteCollection[]).flatMap(collection => (d.state![collection] ?? []).map((row, index) => {
                   const item = row as any;
                   const name = collection === "pieces" ? pieceTitle(item) : item.name || item.description || (collection === "materials" ? d.catalog?.materials.find(m => m.id === item.catalogId)?.name || "Materiale" : "Lavorazione");
                   const misure = collection === "pieces" ? (item.width > 0 && item.height > 0
                     ? misureScheda({ forma: item.shape ?? "rect", larghezza: Number(item.width), altezza: Number(item.height), unita: item.dimUnit ?? "cm", baseMinore: item.widthBottom ? Number(item.widthBottom) : null })
                     : "Misure non indicate") : null;
+                  const prezzo = collection === "pieces" ? costiPezzi[index]
+                    : collection === "operations" ? item.quantity * item.rate
+                    : collection === "perimeters" ? perimeterCost(item)
+                    : item.quantity * item.unitCost;
                   return <li key={`${collection}:${item.id}`} className="border-t border-dashed border-ink/20 pt-2">
-                    <div className="flex justify-between gap-3"><span className="min-w-0">{name}{misure && <span className="text-muted-foreground font-mono text-xs"> · {misure}</span>}</span>{onRemoveItem && canRemoveDepartment?.(d.key) && !item.ghostFromPieceId && <button type="button" aria-label={`Togli ${name} dal preventivo`} onClick={() => onRemoveItem(d.key, collection, item.id)} className="text-destructive underline shrink-0">Togli</button>}</div>
+                    <div className="flex items-center justify-between gap-3"><span className="min-w-0">{name}{misure && <span className="text-muted-foreground font-mono text-xs"> · {misure}</span>}</span><span className="ml-auto shrink-0 whitespace-nowrap font-mono tabular-nums">{eur(Number.isFinite(prezzo) ? prezzo : 0)}</span>{onRemoveItem && canRemoveDepartment?.(d.key) && !item.ghostFromPieceId && <button type="button" aria-label={`Togli ${name} dal preventivo`} title={`Togli ${name} dal preventivo`} onClick={() => onRemoveItem(d.key, collection, item.id)} className="text-destructive shrink-0 inline-flex items-center justify-center rounded-sm p-2 hover:bg-destructive/10"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>}</div>
                   </li>;
                 }))}
               </ul>}
@@ -200,7 +208,7 @@ export const GeneralSummary = ({
                     <li key={`${v.categoria}:${v.indice ?? i}`} className="flex items-center justify-between gap-3 border-t border-dashed border-ink/20 pt-2">
                       <span>{v.nome}{v.variante ? ` · ${v.variante}` : ""} · {num(v.quantita, 2)} {v.um} · {eur(v.quantita * v.prezzo)}</span>
                       {onRemoveSale && v.categoria !== undefined && v.indice !== undefined && (
-                        <button type="button" aria-label={`Togli ${v.nome} dal preventivo`} onClick={() => onRemoveSale(v.categoria!, v.indice!)} className="text-destructive underline shrink-0">Togli</button>
+                        <button type="button" aria-label={`Togli ${v.nome} dal preventivo`} title={`Togli ${v.nome} dal preventivo`} onClick={() => onRemoveSale(v.categoria!, v.indice!)} className="text-destructive shrink-0 inline-flex items-center justify-center rounded-sm p-2 hover:bg-destructive/10"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
                       )}
                     </li>
                   ))}
@@ -215,7 +223,7 @@ export const GeneralSummary = ({
                 </div>
               )}
             </div>
-          ))}
+          ); })}
 
           <WorkshopSummaryItems department="falegnameria" writable={!!canRemoveDepartment?.("falegnameria")} />
           <WorkshopSummaryItems department="montaggi" writable={!!canRemoveDepartment?.("montaggi")} />
@@ -234,7 +242,7 @@ export const GeneralSummary = ({
                   <div key={r.id} className="flex items-center justify-between">
                     <span>· {r.subName} — {r.name} <span className="opacity-60">({DEPT_LABEL[r.dept as keyof typeof DEPT_LABEL] ?? r.dept})</span> · {num(r.hours, 1)}h × {eur(r.rate)}/h</span>
                     <span className="tabular-nums">{eur(r.cost)}</span>
-                    {onRemoveProductWork && <button type="button" aria-label={`Togli ${r.name} da ${r.subName}`} className="text-destructive underline" onClick={() => onRemoveProductWork(r.subId, r.workId)}>Togli</button>}
+                    {onRemoveProductWork && <button type="button" aria-label={`Togli ${r.name} da ${r.subName}`} title={`Togli ${r.name} da ${r.subName}`} className="text-destructive shrink-0 inline-flex items-center justify-center rounded-sm p-2 hover:bg-destructive/10" onClick={() => onRemoveProductWork(r.subId, r.workId)}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>}
                   </div>
                 ))}
                 <div className="text-[10px] italic mt-1">

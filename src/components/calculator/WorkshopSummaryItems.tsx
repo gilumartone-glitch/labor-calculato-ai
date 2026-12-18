@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { Trash2 } from 'lucide-react';
 import { useCloudWorkspace } from '@/hooks/useCloudWorkspace';
 import { ReadOnlyBoundary, useReadOnly } from '@/components/ReadOnlyBoundary';
 
@@ -34,9 +35,9 @@ function Items({ department }: { department: 'falegnameria' | 'montaggi' }) {
     window.dispatchEvent(new Event('workshop-summary-updated'));
   };
   return <>{rows.length > 0 && <h4 className="mt-3 font-semibold">Voci di {department === 'falegnameria' ? 'Costruzione' : 'Montaggi'}</h4>}<ul className="mt-3 space-y-2 text-sm">{rows.map((r: any) => <li key={`${r.collection}:${r.id}`} className="flex justify-between gap-3 border-t border-dashed border-ink/20 pt-2">
-    <span>{r.name}</span><button type="button" aria-label={`Togli ${r.name} dal preventivo`} className="text-destructive underline" onClick={() => remove(r.collection, r.id)}>Togli</button>
+    <span>{r.name}</span><button type="button" aria-label={`Togli ${r.name} dal preventivo`} title={`Togli ${r.name} dal preventivo`} className="text-destructive shrink-0 inline-flex items-center justify-center rounded-sm p-2 hover:bg-destructive/10" onClick={() => remove(r.collection, r.id)}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
   </li>)}</ul>
-    {department === 'montaggi' && project.trasferte && <button type="button" className="mt-2 text-destructive underline text-sm" onClick={() => { if (readOnly) return; const next = { ...project, trasferte: null }; cloud.setState(next); localStorage.setItem(localKey, JSON.stringify(next)); window.dispatchEvent(new Event('workshop-summary-updated')); }}>Togli trasferta dal preventivo</button>}
+    {department === 'montaggi' && project.trasferte && <button type="button" aria-label="Togli trasferta dal preventivo" title="Togli trasferta dal preventivo" className="mt-2 text-destructive inline-flex items-center justify-center rounded-sm p-2 hover:bg-destructive/10" onClick={() => { if (readOnly) return; const next = { ...project, trasferte: null }; cloud.setState(next); localStorage.setItem(localKey, JSON.stringify(next)); window.dispatchEvent(new Event('workshop-summary-updated')); }}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>}
     {cloud.status === 'error' && <p role="alert">La cancellazione non è ancora salvata. Non chiudere la scheda.</p>}
   </>;
 }

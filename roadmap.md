@@ -1,5 +1,7 @@
 # Tasks
 
+- [x] Anchor final totals at the bottom of Gestionale documents, quote previews/internal PDFs and account statements; 29 focused tests passed. Visually checked short quote, order, invoice, credit note and all three pages of a long quote: totals on the last page, no overlap with payment details or company footer. No stored documents or amounts changed.
+
 - [x] Quote customer picker searches the single active Gestionale/Mexal customer archive by name, VAT ID, Mexal code or email (50 results per search); shows the saved email and uses the same email-first rule in document delivery and account statements. 23 focused tests and a temporary-user browser check with intercepted reads verified selection with/without email. No customer data changed, document created or message sent.
 
 - [x] Summary shows one removal per whole product (Sipario/Fondale), without nested work rows. Browser with temporary account confirmed whole Sipario removal at the source and Fondale preservation; 10 focused tests passed.

@@ -16,7 +16,7 @@ import { elencoAliquote, type AliquotaIva, type Intestatario } from "@/lib/gesti
 import { haSconti, totaliScontati } from "@/lib/sconti";
 import { leggiAzienda, logoAzienda } from "@/lib/gestionale/azienda";
 import { preventivoDaProgettazione, type RiepilogoProgetto } from "@/lib/gestionale/da-progettazione";
-import { creaPdfDocumento, intestazioneAzienda, nomeFilePdf, piePagina, STILE_PDF, titoloStampa, type DatiStampa } from "@/lib/gestionale/stampa-pdf";
+import { creaPdfDocumento, intestazioneAzienda, nomeFilePdf, piePagina, posizioneTotali, STILE_PDF, titoloStampa, type DatiStampa } from "@/lib/gestionale/stampa-pdf";
 import { AZIENDA_VUOTA, type DatiAzienda } from "@/lib/gestionale/fattura-pa";
 
 export type QuoteMode = "cliente" | "interno";
@@ -218,7 +218,7 @@ function pdfInterno(input: QuoteInput, azienda: DatiAzienda, logo: string | null
     ...(input.quantity > 1 ? [[`Cadauno (${input.quantity} pz)`, eurStr(totale / input.quantity), false] as [string, string, boolean]] : []),
   ];
   const altezza = voci.length * 5.4 + 4;
-  if (y + altezza > STILE_PDF.FONDO_PAGINA) { doc.addPage(); y = MARGINE; }
+  y = posizioneTotali(doc, y, altezza);
   const xTot = MARGINE + LARGHEZZA - 84;
   doc.setFillColor(...FONDO);
   doc.rect(xTot, y, 84, altezza, "F");

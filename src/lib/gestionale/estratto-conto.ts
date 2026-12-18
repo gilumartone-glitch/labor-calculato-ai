@@ -7,7 +7,7 @@ import autoTable from "jspdf-autotable";
 import { numeroDocumento, type Intestatario, type TipoDocumento } from "./documenti";
 import type { Scadenza, StatoScadenza, Verso } from "./scadenzario";
 import { testoLatino, type DatiAzienda } from "./fattura-pa";
-import { STILE_PDF, intestazioneAzienda, piePagina } from "./stampa-pdf";
+import { STILE_PDF, intestazioneAzienda, piePagina, posizioneTotali } from "./stampa-pdf";
 
 const arrotonda2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -168,7 +168,14 @@ export function creaPdfEstrattoConto(
     ["di cui già scaduto", euro(estratto.totali.scaduto), estratto.totali.scaduto !== 0],
     ["di cui non ancora scaduto", euro(estratto.totali.aScadere), false],
   ];
-  if (y + voci.length * 5.4 + 30 > FONDO_PAGINA) { doc.addPage(); y = MARGINE; }
+  const largPagamento = LARGHEZZA - 84 - 6;
+  stile("normal", 9);
+  const righeIban = cliente && azienda.iban.trim() ? doc.splitTextToSize(`IBAN ${azienda.iban.trim()}${azienda.banca.trim() ? ` - ${t(azienda.banca)}` : ""}`, largPagamento).length : 0;
+  const righeIntestato = righeIban ? doc.splitTextToSize(`Intestato a ${t(azienda.denominazione, 80)}`, largPagamento).length : 0;
+  stile("normal", 8, GRIGIO);
+  const righeAvviso = cliente ? doc.splitTextToSize(`Situazione aggiornata al ${dataIt(opzioni.alGiorno)}. Se nel frattempo avete già provveduto al pagamento, non tenete conto di questa comunicazione.`, largPagamento).length : 0;
+  const altezzaPagamento = 3 + (righeIban ? 4.8 + (righeIban + righeIntestato) * 4.4 + 1.5 : 0) + righeAvviso * 3.9;
+  y = posizioneTotali(doc, y, Math.max(voci.length * 5.4 + 4, altezzaPagamento));
   const xTot = MARGINE + LARGHEZZA - 84;
   doc.setFillColor(...FONDO);
   doc.rect(xTot, y, 84, voci.length * 5.4 + 4, "F");

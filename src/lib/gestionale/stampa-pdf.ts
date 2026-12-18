@@ -222,6 +222,13 @@ export function piePagina(doc: jsPDF, sinistra: string, destra: string): void {
   }
 }
 
+/** Il blocco conclusivo resta in basso sull'ultima pagina, senza invadere la calce. */
+export function posizioneTotali(doc: jsPDF, fineCorpo: number, altezza: number): number {
+  const inizio = FONDO_PAGINA - altezza - 4;
+  if (fineCorpo > inizio) doc.addPage();
+  return inizio;
+}
+
 export const STILE_PDF = { INCHIOSTRO, GRIGIO, FONDO, MARGINE, LARGHEZZA, FONDO_PAGINA };
 
 export function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo?: string | null): jsPDF {
@@ -349,62 +356,6 @@ export function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo?: str
   });
   y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 5;
 
-  /* ---- Totali e scadenze ---- */
-  if (!soloQuantita) {
-    const tot = calcolaTotali(d.righe, d.aliquote);
-    const basi = new Map<string, number>();
-    for (const r of d.righe) if (r.aliquota_id && r.tipo_riga !== "nota") basi.set(r.aliquota_id, (basi.get(r.aliquota_id) ?? 0) + importoRiga(r));
-    const split = d.esigibilita_iva === "S" && (d.tipo === "fattura" || d.tipo === "nota_credito" || d.tipo === "ordine" || d.tipo === "preventivo");
-    const bollo = d.bollo_virtuale && (d.tipo === "fattura" || d.tipo === "nota_credito");
-    const daPagare = split ? tot.imponibile : tot.totale;
-    const voci: [string, string, boolean][] = [[offerta ? "Imponibile (IVA esclusa)" : "Imponibile", euro(tot.imponibile), false]];
-    for (const [id, base] of basi) {
-      const a = d.aliquote.find((x) => x.id === id);
-      if (!a) continue;
-      voci.push([a.percentuale === 0 ? t(a.descrizione, 60) : `IVA ${quantita(a.percentuale)}% su ${euro(base)}`, euro(Math.round(base * a.percentuale) / 100), false]);
-    }
-    // righe senza aliquota in un'offerta: l'IVA va comunque dichiarata, anche se non si può calcolare
-    const senzaAliquota = d.righe.filter((r) => r.tipo_riga !== "nota" && !r.aliquota_id).reduce((s, r) => s + importoRiga(r), 0);
-    if (offerta && Math.abs(senzaAliquota) >= 0.005) voci.push([`+ IVA di legge su ${euro(senzaAliquota)}`, "da aggiungere", false]);
-    voci.push([d.tipo === "nota_credito" ? "TOTALE NOTA DI CREDITO" : !offerta ? "TOTALE DOCUMENTO" : Math.abs(senzaAliquota) >= 0.005 ? "TOTALE" : "TOTALE IVA COMPRESA", offerta && Math.abs(senzaAliquota) >= 0.005 ? `${euro(tot.totale)} + IVA` : euro(tot.totale), true]);
-    if (split) voci.push(["NETTO A PAGARE", euro(daPagare), true]);
-
-    const xTot = MARGINE + LARGHEZZA - 84;
-    const altezzaTot = voci.length * 5.4 + 4;
-    const mostraScadenze = (d.tipo === "fattura" || d.tipo === "ordine") && daPagare > 0;
-    const rate = mostraScadenze ? anteprimaScadenze(daPagare, d.data, d.condizione) : [];
-    spazio(Math.max(altezzaTot, rate.length * 4.4 + 16) + 4);
-    const yTot = y;
-    doc.setFillColor(...FONDO);
-    doc.rect(xTot, y, 84, altezzaTot, "F");
-    let yv = y + 5.6;
-    for (const [nome, valore, forte] of voci) {
-      stile(forte ? "bold" : "normal", forte ? 10 : 9);
-      for (const riga of doc.splitTextToSize(nome, 52).slice(0, 1)) doc.text(riga, xTot + 3, yv);
-      doc.text(valore, xTot + 81, yv, { align: "right" });
-      yv += 5.4;
-    }
-
-    let yp = yTot + 3;
-    const largPag = LARGHEZZA - 84 - 6;
-    if (mostraScadenze) {
-      stile("normal", 7.5, GRIGIO); doc.text("SCADENZE DI PAGAMENTO", MARGINE, yp); yp += 4.8;
-      stile("normal", 9);
-      for (const r of rate) { doc.text(`${dataIt(r.data)}`, MARGINE, yp); doc.text(euro(r.importo), MARGINE + 48, yp, { align: "right" }); yp += 4.4; }
-      if (azienda.iban.trim()) {
-        yp += 1;
-        for (const riga of doc.splitTextToSize(`IBAN ${azienda.iban.trim()}${azienda.banca.trim() ? ` - ${t(azienda.banca)}` : ""}`, largPag)) { doc.text(riga, MARGINE, yp); yp += 4.4; }
-      }
-    }
-    const avvisi = [
-      split ? "Operazione con scissione dei pagamenti, art. 17-ter DPR 633/72: l'IVA è versata dal cliente." : "",
-      bollo ? "Imposta di bollo assolta in modo virtuale (2,00 €)." : "",
-    ].filter(Boolean);
-    stile("normal", 8, GRIGIO);
-    for (const a of avvisi) for (const riga of doc.splitTextToSize(a, largPag)) { doc.text(riga, MARGINE, yp + 1); yp += 3.9; }
-    y = Math.max(yTot + altezzaTot, yp) + 6;
-  }
-
   /* ---- Trasporto (DDT e fattura accompagnatoria) ---- */
   if (conTrasporto(d)) {
     spazio(46);
@@ -442,6 +393,68 @@ export function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo?: str
   /* ---- Disegni e lavorazioni dei pezzi (non in fattura e nota di credito: lì le lavorazioni sono nel dettaglio delle righe) ---- */
   if (conDisegno(d.tipo)) {
     y = sezioneSchede(doc, d.righe.map((r) => ({ riga: t(r.descrizione, 60), schede: leggiSchede(r.schede_tecniche) })), y, { margine: MARGINE, larghezza: LARGHEZZA, fondoPagina });
+  }
+
+  /* ---- Totali e scadenze ---- */
+  if (!soloQuantita) {
+    const tot = calcolaTotali(d.righe, d.aliquote);
+    const basi = new Map<string, number>();
+    for (const r of d.righe) if (r.aliquota_id && r.tipo_riga !== "nota") basi.set(r.aliquota_id, (basi.get(r.aliquota_id) ?? 0) + importoRiga(r));
+    const split = d.esigibilita_iva === "S" && (d.tipo === "fattura" || d.tipo === "nota_credito" || d.tipo === "ordine" || d.tipo === "preventivo");
+    const bollo = d.bollo_virtuale && (d.tipo === "fattura" || d.tipo === "nota_credito");
+    const daPagare = split ? tot.imponibile : tot.totale;
+    const voci: [string, string, boolean][] = [[offerta ? "Imponibile (IVA esclusa)" : "Imponibile", euro(tot.imponibile), false]];
+    for (const [id, base] of basi) {
+      const a = d.aliquote.find((x) => x.id === id);
+      if (!a) continue;
+      voci.push([a.percentuale === 0 ? t(a.descrizione, 60) : `IVA ${quantita(a.percentuale)}% su ${euro(base)}`, euro(Math.round(base * a.percentuale) / 100), false]);
+    }
+    // righe senza aliquota in un'offerta: l'IVA va comunque dichiarata, anche se non si può calcolare
+    const senzaAliquota = d.righe.filter((r) => r.tipo_riga !== "nota" && !r.aliquota_id).reduce((s, r) => s + importoRiga(r), 0);
+    if (offerta && Math.abs(senzaAliquota) >= 0.005) voci.push([`+ IVA di legge su ${euro(senzaAliquota)}`, "da aggiungere", false]);
+    voci.push([d.tipo === "nota_credito" ? "TOTALE NOTA DI CREDITO" : !offerta ? "TOTALE DOCUMENTO" : Math.abs(senzaAliquota) >= 0.005 ? "TOTALE" : "TOTALE IVA COMPRESA", offerta && Math.abs(senzaAliquota) >= 0.005 ? `${euro(tot.totale)} + IVA` : euro(tot.totale), true]);
+    if (split) voci.push(["NETTO A PAGARE", euro(daPagare), true]);
+
+    const xTot = MARGINE + LARGHEZZA - 84;
+    const altezzaTot = voci.length * 5.4 + 4;
+    const mostraScadenze = (d.tipo === "fattura" || d.tipo === "ordine") && daPagare > 0;
+    const rate = mostraScadenze ? anteprimaScadenze(daPagare, d.data, d.condizione) : [];
+    const largPag = LARGHEZZA - 84 - 6;
+    const avvisi = [
+      split ? "Operazione con scissione dei pagamenti, art. 17-ter DPR 633/72: l'IVA è versata dal cliente." : "",
+      bollo ? "Imposta di bollo assolta in modo virtuale (2,00 €)." : "",
+    ].filter(Boolean);
+    stile("normal", 9);
+    const righeIban = mostraScadenze && azienda.iban.trim()
+      ? doc.splitTextToSize(`IBAN ${azienda.iban.trim()}${azienda.banca.trim() ? ` - ${t(azienda.banca)}` : ""}`, largPag).length : 0;
+    stile("normal", 8, GRIGIO);
+    const righeAvvisi = avvisi.reduce((n, a) => n + doc.splitTextToSize(a, largPag).length, 0);
+    const altezzaPagamento = 5 + (mostraScadenze ? 4.8 + rate.length * 4.4 : 0) + (righeIban ? 1 + righeIban * 4.4 : 0) + righeAvvisi * 3.9;
+    y = posizioneTotali(doc, y, Math.max(altezzaTot, altezzaPagamento));
+    const yTot = y;
+    doc.setFillColor(...FONDO);
+    doc.rect(xTot, y, 84, altezzaTot, "F");
+    let yv = y + 5.6;
+    for (const [nome, valore, forte] of voci) {
+      stile(forte ? "bold" : "normal", forte ? 10 : 9);
+      for (const riga of doc.splitTextToSize(nome, 52).slice(0, 1)) doc.text(riga, xTot + 3, yv);
+      doc.text(valore, xTot + 81, yv, { align: "right" });
+      yv += 5.4;
+    }
+
+    let yp = yTot + 3;
+    if (mostraScadenze) {
+      stile("normal", 7.5, GRIGIO); doc.text("SCADENZE DI PAGAMENTO", MARGINE, yp); yp += 4.8;
+      stile("normal", 9);
+      for (const r of rate) { doc.text(`${dataIt(r.data)}`, MARGINE, yp); doc.text(euro(r.importo), MARGINE + 48, yp, { align: "right" }); yp += 4.4; }
+      if (azienda.iban.trim()) {
+        yp += 1;
+        for (const riga of doc.splitTextToSize(`IBAN ${azienda.iban.trim()}${azienda.banca.trim() ? ` - ${t(azienda.banca)}` : ""}`, largPag)) { doc.text(riga, MARGINE, yp); yp += 4.4; }
+      }
+    }
+    stile("normal", 8, GRIGIO);
+    for (const a of avvisi) for (const riga of doc.splitTextToSize(a, largPag)) { doc.text(riga, MARGINE, yp + 1); yp += 3.9; }
+    y = Math.max(yTot + altezzaTot, yp) + 6;
   }
 
   /* ---- Piè di pagina su ogni pagina ---- */

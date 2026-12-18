@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
-import { creaPdfDocumento, nomeFilePdf, riferimentiStampa, titoloStampa, type DatiStampa } from "./stampa-pdf";
+import { creaPdfDocumento, nomeFilePdf, posizioneTotali, riferimentiStampa, titoloStampa, type DatiStampa } from "./stampa-pdf";
 import { AZIENDA_VUOTA } from "./fattura-pa";
 
 const base: DatiStampa = {
@@ -19,6 +19,16 @@ const base: DatiStampa = {
 };
 
 describe("stampa PDF", () => {
+  it("mantiene i totali sulla pagina se il corpo lascia spazio e aggiunge una pagina solo quando necessario", () => {
+    const doc = creaPdfDocumento({ ...AZIENDA_VUOTA }, { ...base, righe: [] });
+    const pagine = doc.getNumberOfPages();
+    const inizio = posizioneTotali(doc, 80, 30);
+    expect(doc.getNumberOfPages()).toBe(pagine);
+    posizioneTotali(doc, inizio, 30);
+    expect(doc.getNumberOfPages()).toBe(pagine);
+    posizioneTotali(doc, inizio + 1, 30);
+    expect(doc.getNumberOfPages()).toBe(pagine + 1);
+  });
   it("titolo con numero e data; la bozza e la fattura accompagnatoria si riconoscono", () => {
     expect(titoloStampa(base)).toBe("FATTURA n. 7/2027 del 15/01/2027");
     expect(titoloStampa({ ...base, accompagnatoria: true })).toBe("FATTURA ACCOMPAGNATORIA n. 7/2027 del 15/01/2027");

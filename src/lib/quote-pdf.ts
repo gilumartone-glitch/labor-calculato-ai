@@ -157,7 +157,7 @@ function pdfInterno(input: QuoteInput, azienda: DatiAzienda, logo: string | null
       styles: { font: "helvetica", fontSize: 9, textColor: INCHIOSTRO, cellPadding: { top: 1.6, bottom: 1.6, left: 1.5, right: 1.5 }, lineColor: [205, 212, 214], lineWidth: { bottom: 0.15 }, valign: "top" },
       headStyles: { fillColor: FONDO, fontStyle: "bold", fontSize: 8, textColor: INCHIOSTRO, lineWidth: 0 },
       columnStyles: { 1: { halign: "right", cellWidth: 20 }, 2: { halign: "right", cellWidth: 20 }, 3: { halign: "right", cellWidth: 24 }, 4: { halign: "right", cellWidth: 28 } },
-      margin: { left: MARGINE, right: MARGINE, bottom: 18 },
+      margin: { left: MARGINE, right: MARGINE, bottom: 27 },
     });
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 5;
   }
@@ -197,7 +197,7 @@ function pdfInterno(input: QuoteInput, azienda: DatiAzienda, logo: string | null
       styles: { font: "helvetica", fontSize: 9, textColor: INCHIOSTRO, cellPadding: { top: 1.6, bottom: 1.6, left: 1.5, right: 1.5 }, lineColor: [205, 212, 214], lineWidth: { bottom: 0.15 }, valign: "top" },
       headStyles: { fillColor: FONDO, fontStyle: "bold", fontSize: 8, textColor: INCHIOSTRO, lineWidth: 0 },
       columnStyles: { 1: { halign: "right", cellWidth: 20 }, 2: { halign: "right", cellWidth: 20 }, 3: { halign: "right", cellWidth: 24 }, 4: { halign: "right", cellWidth: 28 } },
-      margin: { left: MARGINE, right: MARGINE, bottom: 18 },
+      margin: { left: MARGINE, right: MARGINE, bottom: 27 },
     });
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 5;
   }
@@ -218,7 +218,7 @@ function pdfInterno(input: QuoteInput, azienda: DatiAzienda, logo: string | null
     ...(input.quantity > 1 ? [[`Cadauno (${input.quantity} pz)`, eurStr(totale / input.quantity), false] as [string, string, boolean]] : []),
   ];
   const altezza = voci.length * 5.4 + 4;
-  if (y + altezza > 297 - 16) { doc.addPage(); y = MARGINE; }
+  if (y + altezza > STILE_PDF.FONDO_PAGINA) { doc.addPage(); y = MARGINE; }
   const xTot = MARGINE + LARGHEZZA - 84;
   doc.setFillColor(...FONDO);
   doc.rect(xTot, y, 84, altezza, "F");

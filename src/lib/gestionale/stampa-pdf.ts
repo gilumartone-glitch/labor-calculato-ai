@@ -68,6 +68,10 @@ const GRIGIO: [number, number, number] = [110, 120, 124];
 const FONDO: [number, number, number] = [238, 242, 243];
 const MARGINE = 14;
 const LARGHEZZA = 210 - MARGINE * 2;
+// Indirizzi della stampa: non cambiano i dati fiscali usati nell'XML.
+const INDIRIZZO_STAMPA = "Via G. Bonito 54 - 80026 - Casoria (Na)";
+const SEDE_LEGALE_STAMPA = "Sede Legale Via E. De Filippo 11 - 80013 - Casalnuovo di Napoli (Na)";
+const FONDO_PAGINA = 270;
 
 const dataIt = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
 // "always": il punto delle migliaia anche a quattro cifre (1.035,00), che in italiano di norma si omette
@@ -157,42 +161,46 @@ export function intestazioneAzienda(doc: jsPDF, azienda: DatiAzienda, logo?: str
       xAzienda += larga + 6;
     } catch { /* senza scritta */ }
   }
-  const largTesto = MARGINE + LARGHEZZA - xAzienda;
-  stile("bold", 13);
-  doc.text(doc.splitTextToSize(t(azienda.denominazione, 80) || "Dati azienda da compilare", largTesto)[0], xAzienda, y + 4.6);
+  const destra = MARGINE + LARGHEZZA;
+  const largTesto = destra - xAzienda;
   stile("normal", 7.8, GRIGIO);
-  const sede = [t(azienda.indirizzo), [azienda.cap.trim(), t(azienda.comune), azienda.provincia.trim() ? `(${azienda.provincia.trim().toUpperCase()})` : ""].filter(Boolean).join(" ")].filter(Boolean).join(" - ");
   const fiscale = [
     azienda.partita_iva.trim() ? `P.IVA ${azienda.partita_iva.trim()}` : "",
     azienda.codice_fiscale.trim() && azienda.codice_fiscale.trim() !== azienda.partita_iva.trim() ? `C.F. ${azienda.codice_fiscale.trim()}` : "",
     azienda.rea_numero.trim() ? `REA ${azienda.rea_ufficio.trim().toUpperCase()}-${azienda.rea_numero.trim()}` : "",
     azienda.capitale_sociale.trim() ? `Cap. soc. ${azienda.capitale_sociale.trim()} €` : "",
   ].filter(Boolean).join(" · ");
-  const operativa = t(azienda.sede_operativa ?? "", 140);
   const contatti = [azienda.telefono.trim() ? `Tel. ${azienda.telefono.trim()}` : "", azienda.email.trim()].filter(Boolean).join(" · ");
   const rete = [(azienda.sito ?? "").trim(), (azienda.pec ?? "").trim() ? `PEC ${(azienda.pec ?? "").trim()}` : ""].filter(Boolean).join(" · ");
-  // con la sede operativa le due sedi si dichiarano; senza, resta l'indirizzo e basta
-  const righe = [
-    sede ? (operativa ? `Sede legale: ${sede}` : sede) : "",
-    operativa ? `Sede operativa: ${operativa}` : "",
-    fiscale, contatti, rete,
-  ].filter(Boolean).flatMap((riga) => doc.splitTextToSize(riga, largTesto) as string[]);
-  righe.forEach((riga, i) => doc.text(riga, xAzienda, y + 9.2 + i * 3.7));
-  // i canali, ognuno col suo simbolo, in fila sotto le righe di testo
+  const righe = [INDIRIZZO_STAMPA, fiscale, contatti, rete]
+    .filter(Boolean).flatMap((riga) => doc.splitTextToSize(riga, largTesto) as string[]);
+  righe.forEach((riga, i) => doc.text(riga, destra, y + 4.6 + i * 3.7, { align: "right" }));
+  // Ogni fila dei canali termina sullo stesso bordo destro del testo.
   const canali = ([["whatsapp", azienda.whatsapp], ["facebook", azienda.facebook], ["instagram", azienda.instagram]] as const)
     .map(([quale, v]) => [quale, t(v ?? "", 40)] as const).filter(([, v]) => v);
-  if (canali.length) {
-    const yc = y + 9.2 + righe.length * 3.7 + 0.6;
-    let x = xAzienda;
-    for (const [quale, v] of canali) {
+  const file: { quale: "whatsapp" | "facebook" | "instagram"; testo: string; larghezza: number }[][] = [];
+  let largFila = 0;
+  for (const [quale, v] of canali) {
+    const testo = (doc.splitTextToSize(v, Math.max(10, largTesto - 4.2)) as string[]).join(" ");
+    const larghezza = 4.2 + doc.getTextWidth(testo);
+    if (!file.length || (largFila + 5 + larghezza > largTesto && file[file.length - 1].length)) {
+      file.push([]); largFila = 0;
+    }
+    file[file.length - 1].push({ quale, testo, larghezza });
+    largFila += (largFila ? 5 : 0) + larghezza;
+  }
+  file.forEach((fila, i) => {
+    const yc = y + 4.6 + righe.length * 3.7 + 1 + i * 5;
+    let x = destra - fila.reduce((somma, c) => somma + c.larghezza, 0) - (fila.length - 1) * 5;
+    for (const { quale, testo, larghezza } of fila) {
       simboloCanale(doc, quale, x, yc - 2.5, 3.2);
       stile("normal", 7.8, GRIGIO);
-      doc.text(v, x + 4.2, yc);
-      x += 4.2 + doc.getTextWidth(v) + 5;
+      doc.text(testo, x + larghezza, yc, { align: "right" });
+      x += larghezza + 5;
     }
-  }
-  // l'intestazione è alta almeno quanto il marchio; di più se le righe sono tante
-  y += Math.max(28, 9.2 + (righe.length + (canali.length ? 1.2 : 0)) * 3.7 + 2.5);
+  });
+  // L'intestazione rimane alta almeno quanto il marchio.
+  y += Math.max(28, 4.6 + righe.length * 3.7 + file.length * 5 + 3);
 
   return y;
 }
@@ -203,18 +211,22 @@ export function piePagina(doc: jsPDF, sinistra: string, destra: string): void {
   for (let p = 1; p <= pagine; p++) {
     doc.setPage(p);
     doc.setDrawColor(...INCHIOSTRO); doc.setLineWidth(0.3);
-    doc.line(MARGINE, 297 - 12, MARGINE + LARGHEZZA, 297 - 12);
+    doc.line(MARGINE, 273, MARGINE + LARGHEZZA, 273);
     doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...GRIGIO);
-    doc.text(sinistra, MARGINE, 297 - 8);
+    doc.setFont("helvetica", "bold");
+    doc.text("Tecnofra srls", MARGINE, 277);
+    doc.setFont("helvetica", "normal");
+    doc.text(SEDE_LEGALE_STAMPA, MARGINE, 281);
+    if (sinistra) doc.text(sinistra, MARGINE, 285);
     doc.text(`${destra} · pag. ${p} di ${pagine}`, MARGINE + LARGHEZZA, 297 - 8, { align: "right" });
   }
 }
 
-export const STILE_PDF = { INCHIOSTRO, GRIGIO, FONDO, MARGINE, LARGHEZZA };
+export const STILE_PDF = { INCHIOSTRO, GRIGIO, FONDO, MARGINE, LARGHEZZA, FONDO_PAGINA };
 
 export function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo?: string | null): jsPDF {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
-  const fondoPagina = 297 - 16;
+  const fondoPagina = FONDO_PAGINA;
   let y = MARGINE;
   const spazio = (serve: number) => { if (y + serve > fondoPagina) { doc.addPage(); y = MARGINE; } };
   const stile = (peso: "normal" | "bold", corpo: number, colore: [number, number, number] = INCHIOSTRO) => {
@@ -322,7 +334,7 @@ export function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo?: str
   }
   autoTable(doc, {
     startY: y,
-    margin: { left: MARGINE, right: MARGINE, bottom: 18 },
+    margin: { left: MARGINE, right: MARGINE, bottom: 27 },
     head: [testa],
     body: corpo.length > 0 ? corpo : [testa.map((_, i) => (i === iDescr ? "Nessuna riga" : ""))],
     theme: "plain",
@@ -438,14 +450,6 @@ export function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo?: str
     fattura: "Copia di cortesia: l'originale è la fattura elettronica trasmessa al Sistema di Interscambio.",
     nota_credito: "Copia di cortesia: l'originale è il documento elettronico trasmesso al Sistema di Interscambio.",
   };
-  const pagine = doc.getNumberOfPages();
-  for (let p = 1; p <= pagine; p++) {
-    doc.setPage(p);
-    doc.setDrawColor(...INCHIOSTRO); doc.setLineWidth(0.3);
-    doc.line(MARGINE, 297 - 12, MARGINE + LARGHEZZA, 297 - 12);
-    stile("normal", 7.5, GRIGIO);
-    doc.text(avvertenza[d.tipo] ?? t(azienda.denominazione, 80), MARGINE, 297 - 8);
-    doc.text(`${titoloStampa(d).split(" del ")[0]} · pag. ${p} di ${pagine}`, MARGINE + LARGHEZZA, 297 - 8, { align: "right" });
-  }
+  piePagina(doc, avvertenza[d.tipo] ?? "", titoloStampa(d).split(" del ")[0]);
   return doc;
 }

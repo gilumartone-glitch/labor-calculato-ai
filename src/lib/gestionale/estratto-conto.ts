@@ -97,7 +97,7 @@ export function creaPdfEstrattoConto(
   azienda: DatiAzienda, controparte: Intestatario, estratto: Estratto,
   opzioni: FiltroEstratto & { alGiorno: string }, logo?: string | null,
 ): jsPDF {
-  const { INCHIOSTRO, GRIGIO, FONDO, MARGINE, LARGHEZZA } = STILE_PDF;
+  const { INCHIOSTRO, GRIGIO, FONDO, MARGINE, LARGHEZZA, FONDO_PAGINA } = STILE_PDF;
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const stile = (peso: "normal" | "bold", corpo: number, colore: [number, number, number] = INCHIOSTRO) => { doc.setFont("helvetica", peso); doc.setFontSize(corpo); doc.setTextColor(...colore); };
   const t = (s: string | null | undefined, max = 300) => testoLatino(s, max);
@@ -143,7 +143,7 @@ export function creaPdfEstrattoConto(
   }
   autoTable(doc, {
     startY: y,
-    margin: { left: MARGINE, right: MARGINE, bottom: 18 },
+    margin: { left: MARGINE, right: MARGINE, bottom: 27 },
     head: [["Documento", "Data", "Scadenza", "Importo", cliente ? "Incassato" : "Pagato", "Da saldare", "Stato"]],
     body: corpo.length > 0 ? corpo : [["Nessun documento", "", "", "", "", "", ""]],
     theme: "plain",
@@ -168,7 +168,7 @@ export function creaPdfEstrattoConto(
     ["di cui già scaduto", euro(estratto.totali.scaduto), estratto.totali.scaduto !== 0],
     ["di cui non ancora scaduto", euro(estratto.totali.aScadere), false],
   ];
-  if (y + voci.length * 5.4 + 30 > 297 - 16) { doc.addPage(); y = MARGINE; }
+  if (y + voci.length * 5.4 + 30 > FONDO_PAGINA) { doc.addPage(); y = MARGINE; }
   const xTot = MARGINE + LARGHEZZA - 84;
   doc.setFillColor(...FONDO);
   doc.rect(xTot, y, 84, voci.length * 5.4 + 4, "F");
@@ -192,6 +192,6 @@ export function creaPdfEstrattoConto(
     for (const r of doc.splitTextToSize(`Situazione aggiornata al ${dataIt(opzioni.alGiorno)}. Se nel frattempo avete già provveduto al pagamento, non tenete conto di questa comunicazione.`, larg)) { doc.text(r, MARGINE, yp); yp += 3.9; }
   }
 
-  piePagina(doc, t(azienda.denominazione, 80), `Estratto conto ${t(controparte.ragione_sociale, 40)}`);
+  piePagina(doc, "", `Estratto conto ${t(controparte.ragione_sociale, 40)}`);
   return doc;
 }

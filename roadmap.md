@@ -1,5 +1,7 @@
 # Tasks
 
+- [x] Apply Ubuntu Bold (700) throughout app and PDFs, retaining Bold Italic. Seventeen focused tests passed; app weight checked in browser, short quote/invoice/DDT and six-page quote visually checked without overlap; existing documents and amounts unchanged.
+
 - [x] Embed Ubuntu regular, bold, italic and bold italic in Gestionale document PDFs and project quote PDFs. 28 focused tests passed; browser-generated quote, order, DDT, invoice, credit note, loading note, statement, production sheet and labels verified; six-page quote checked visually with final totals in place. Font embedding confirmed; no customer delivery or stored documents changed.
 
 - [x] Anchor final totals at the bottom of Gestionale documents, quote previews/internal PDFs and account statements; 29 focused tests passed. Visually checked short quote, order, invoice, credit note and all three pages of a long quote: totals on the last page, no overlap with payment details or company footer. No stored documents or amounts changed.

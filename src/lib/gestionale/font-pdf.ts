@@ -1,13 +1,11 @@
 import type jsPDF from "jspdf";
-import regular from "@/assets/fonts/Ubuntu-Regular.ttf.asset.json";
 import bold from "@/assets/fonts/Ubuntu-Bold.ttf.asset.json";
-import italic from "@/assets/fonts/Ubuntu-Italic.ttf.asset.json";
 import boldItalic from "@/assets/fonts/Ubuntu-BoldItalic.ttf.asset.json";
 
 export const FONT_PDF = "Ubuntu";
 const varianti = [
-  { asset: regular, stile: "normal" }, { asset: bold, stile: "bold" },
-  { asset: italic, stile: "italic" }, { asset: boldItalic, stile: "bolditalic" },
+  { asset: bold, stili: ["normal", "bold"] },
+  { asset: boldItalic, stili: ["italic", "bolditalic"] },
 ] as const;
 let caricamento: Promise<string[]> | null = null;
 
@@ -28,9 +26,10 @@ export async function preparaFontPdf(doc: jsPDF): Promise<void> {
     } finally { clearTimeout(timer); }
   })).catch((errore) => { caricamento = null; throw errore; });
   const dati = await caricamento;
-  varianti.forEach(({ asset, stile }, i) => {
+  varianti.forEach(({ asset, stili }, i) => {
     doc.addFileToVFS(asset.original_filename, dati[i]);
-    doc.addFont(asset.original_filename, FONT_PDF, stile);
+    // Existing PDF styles all use the genuine heavy face; italics stay italic.
+    stili.forEach((stile) => doc.addFont(asset.original_filename, FONT_PDF, stile));
   });
   doc.setFont(FONT_PDF, "normal");
 }

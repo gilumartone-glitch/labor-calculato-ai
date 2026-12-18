@@ -13,6 +13,11 @@ export default {
       },
     },
     extend: {
+      // Ubuntu's heaviest supplied weight applies to all text, including weight utilities.
+      fontWeight: {
+        thin: "700", extralight: "700", light: "700", normal: "700", medium: "700",
+        semibold: "700", bold: "700", extrabold: "700", black: "700",
+      },
       fontFamily: {
         sans: ["Ubuntu", "Arial", "sans-serif"],
         display: ["Ubuntu", "Arial", "sans-serif"],

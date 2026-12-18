@@ -1,3 +1,4 @@
+vi.mock("@/lib/gestionale/font-pdf", () => ({ FONT_PDF: "helvetica", preparaFontPdf: async () => {} }));
 import { beforeEach, expect, it, vi } from "vitest";
 import type jsPDF from "jspdf";
 import { AZIENDA_VUOTA } from "@/lib/gestionale/fattura-pa";

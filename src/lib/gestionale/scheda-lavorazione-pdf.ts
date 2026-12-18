@@ -3,6 +3,7 @@
  * Senza prezzi. Per ogni pezzo il disegno grande con i lati lavorati, le lavorazioni lato per lato, le copie da fare
  * e le caselle da spuntare; poi i materiali e le altre voci da preparare.
  */
+import { FONT_PDF, preparaFontPdf } from "./font-pdf";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { testoLatino, type DatiAzienda } from "./fattura-pa";
@@ -33,11 +34,12 @@ export function contenutoScheda(righe: DatiStampa["righe"]): { pezzi: number; co
   return { pezzi, copie, altre };
 }
 
-export function creaPdfSchedaLavorazione(_azienda: DatiAzienda, d: DatiStampa): jsPDF {
-  const doc = new jsPDF({ unit: "mm", format: "a4" });
+export async function creaPdfSchedaLavorazione(_azienda: DatiAzienda, d: DatiStampa): Promise<jsPDF> {
+  const doc = new jsPDF({ putOnlyUsedFonts: true, unit: "mm", format: "a4" });
+  await preparaFontPdf(doc);
   let y = MARGINE;
   const stile = (peso: "normal" | "bold" | "italic", corpo: number, colore: [number, number, number] = INCHIOSTRO) => {
-    doc.setFont("helvetica", peso); doc.setFontSize(corpo); doc.setTextColor(...colore);
+    doc.setFont(FONT_PDF, peso); doc.setFontSize(corpo); doc.setTextColor(...colore);
   };
 
   // «Conferma d'ordine n. 7/2027 del 12/01/2027»: in laboratorio la dicitura «fattura proforma» non serve
@@ -138,7 +140,7 @@ export function creaPdfSchedaLavorazione(_azienda: DatiAzienda, d: DatiStampa): 
         return ["", [t(r.descrizione), ...dettagli].join("\n"), nota ? "" : t(r.um, 8), nota ? "" : quantita(r.quantita)];
       }),
       theme: "plain",
-      styles: { font: "helvetica", fontSize: 9.5, textColor: INCHIOSTRO, cellPadding: { top: 1.8, bottom: 1.8, left: 2, right: 2 }, lineColor: [205, 212, 214], lineWidth: { bottom: 0.15 } as never, valign: "top" },
+      styles: { font: FONT_PDF, fontSize: 9.5, textColor: INCHIOSTRO, cellPadding: { top: 1.8, bottom: 1.8, left: 2, right: 2 }, lineColor: [205, 212, 214], lineWidth: { bottom: 0.15 } as never, valign: "top" },
       headStyles: { fontSize: 7.5, textColor: GRIGIO, fontStyle: "normal" },
       columnStyles: { 0: { cellWidth: 9 }, 2: { cellWidth: 16, halign: "center" }, 3: { cellWidth: 22, halign: "right", fontStyle: "bold" } },
       didParseCell: (c) => { if (c.section === "body" && altre[c.row.index]?.tipo_riga === "nota") { c.cell.styles.fontStyle = "bold"; c.cell.styles.fontSize = 8.5; c.cell.styles.textColor = GRIGIO; } },

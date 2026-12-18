@@ -3,6 +3,7 @@
  * (sagoma in proporzione, quote di base e altezza, lati lavorati evidenziati con il colore della lavorazione),
  * tracciato in vettoriale.
  */
+import { FONT_PDF } from "./font-pdf";
 import type jsPDF from "jspdf";
 import type { PerimeterSide } from "@/components/calculator/types";
 import { testoLatino } from "./fattura-pa";
@@ -28,7 +29,7 @@ export function disegnaPezzo(doc: jsPDF, s: SchedaTecnica, x: number, y: number,
   doc.rect(x, y, larghezza, altezza, "FD");
   doc.line(x, y + altezza - piede, x + larghezza, y + altezza - piede);
   const { area, perimetro } = areaPerimetro(s);
-  doc.setFont("helvetica", "normal"); doc.setFontSize(6.5); doc.setTextColor(...GRIGIO);
+  doc.setFont(FONT_PDF, "normal"); doc.setFontSize(6.5); doc.setTextColor(...GRIGIO);
   doc.text(`AREA ${numero(area)} m2`, x + 2, y + altezza - 1.6);
   doc.text(`PERIMETRO ${numero(perimetro)} m`, x + larghezza - 2, y + altezza - 1.6, { align: "right" });
 
@@ -76,7 +77,7 @@ export function disegnaPezzo(doc: jsPDF, s: SchedaTecnica, x: number, y: number,
       // etichetta: solo la prima lavorazione del lato, «+N» se ce ne sono altre
       const quante = perLato[lato].length;
       const scritta = t(quante > 1 ? `${v.nome} +${quante - 1}` : v.nome, 26).toUpperCase();
-      doc.setFont("helvetica", "bold"); doc.setFontSize(5.5); doc.setTextColor(...v.colore);
+      doc.setFont(FONT_PDF, "bold"); doc.setFontSize(5.5); doc.setTextColor(...v.colore);
       const lunga = doc.getTextWidth(scritta);
       // se la scritta non sta lungo il lato si lascia solo il tratto colorato: il nome è nell'elenco accanto
       if (lunga > (lato === "top" || lato === "bottom" ? w : h) - 1.5) return;
@@ -96,10 +97,10 @@ export function disegnaPezzo(doc: jsPDF, s: SchedaTecnica, x: number, y: number,
   doc.line(px, py + h + 0.8, px, yq + 1.4); doc.line(px + w, py + h + 0.8, px + w, yq + 1.4);
   doc.setLineWidth(0.25); doc.line(px, yq, px + w, yq);
   punta(doc, px, yq, -1, 0); punta(doc, px + w, yq, 1, 0);
-  doc.setFont("helvetica", "bold"); doc.setFontSize(7.5);
+  doc.setFont(FONT_PDF, "bold"); doc.setFontSize(7.5);
   doc.text(`${s.forma === "trapezoid" ? "B " : ""}${numero(s.larghezza)} ${s.unita}`, px + w / 2, yq + 3.6, { align: "center" });
   if (s.forma === "trapezoid" && s.baseMinore) {
-    doc.setFont("helvetica", "normal"); doc.setFontSize(6.5);
+    doc.setFont(FONT_PDF, "normal"); doc.setFontSize(6.5);
     doc.text(`b ${numero(s.baseMinore)} ${s.unita}`, px + w / 2, py + h - 1.5, { align: "center" });
   }
   const xq = px + w + fuoriDx + 4.2;
@@ -107,7 +108,7 @@ export function disegnaPezzo(doc: jsPDF, s: SchedaTecnica, x: number, y: number,
   doc.line(px + w + 0.8, py, xq + 1.4, py); doc.line(px + w + 0.8, py + h, xq + 1.4, py + h);
   doc.setLineWidth(0.25); doc.line(xq, py, xq, py + h);
   punta(doc, xq, py, 0, -1); punta(doc, xq, py + h, 0, 1);
-  doc.setFont("helvetica", "bold"); doc.setFontSize(7.5);
+  doc.setFont(FONT_PDF, "bold"); doc.setFontSize(7.5);
   const quotaH = `${numero(s.altezza)} ${s.unita}`;
   doc.text(quotaH, xq + 3.8, py + h / 2 + doc.getTextWidth(quotaH) / 2, { angle: 90 });
 }
@@ -124,9 +125,9 @@ export function testoScheda(doc: jsPDF, s: SchedaTecnica, x: number, y: number, 
   const spezza = (testo: string, larg: number) => doc.splitTextToSize(t(testo, 400) || " ", larg) as string[];
   const riga = (testo: string, passo: number) => { if (scrivi) doc.text(testo, x, yt); yt += passo; };
 
-  doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(...INCHIOSTRO);
+  doc.setFont(FONT_PDF, "bold"); doc.setFontSize(10); doc.setTextColor(...INCHIOSTRO);
   for (const r of spezza(`${s.titolo.toLocaleUpperCase("it-IT")}${s.quantita > 1 ? `  x ${numero(s.quantita)}` : ""}`, larghezza)) riga(r, 4.8);
-  doc.setFont("helvetica", "normal"); doc.setFontSize(9);
+  doc.setFont(FONT_PDF, "normal"); doc.setFontSize(9);
   for (const r of spezza([misureScheda(s), ...caratteristicheScheda(s)].join("  ·  "), larghezza)) riga(r, 4.3);
 
   const { lati, altre, haLati } = lavorazioniPerLato(s);
@@ -135,13 +136,13 @@ export function testoScheda(doc: jsPDF, s: SchedaTecnica, x: number, y: number, 
     ...(altre.length > 0 ? [{ nome: haLati ? "Altre" : "Lavorazioni", voci: altre.map((nome) => ({ nome, colore: null })) }] : []),
   ];
   yt += 1.2;
-  doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(...GRIGIO);
+  doc.setFont(FONT_PDF, "normal"); doc.setFontSize(7); doc.setTextColor(...GRIGIO);
   riga(gruppi.length > 0 ? "LAVORAZIONI" : "NESSUNA LAVORAZIONE", 4.4);
   const xVoci = x + 19; const largVoci = larghezza - 19;
   for (const g of gruppi) {
-    doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...INCHIOSTRO);
+    doc.setFont(FONT_PDF, "bold"); doc.setFontSize(9); doc.setTextColor(...INCHIOSTRO);
     if (scrivi) doc.text(`${g.nome}:`, x, yt);
-    doc.setFont("helvetica", "normal");
+    doc.setFont(FONT_PDF, "normal");
     if (g.voci.length === 0) { doc.setTextColor(...GRIGIO); if (scrivi) doc.text("-", xVoci, yt); yt += 4.3; continue; }
     // le voci scorrono una dopo l'altra, ognuna con il suo quadratino, e vanno a capo quando non ci stanno
     let xv = xVoci;
@@ -157,7 +158,7 @@ export function testoScheda(doc: jsPDF, s: SchedaTecnica, x: number, y: number, 
   }
   if (s.nota) {
     yt += 0.8;
-    doc.setFont("helvetica", "italic"); doc.setFontSize(8.5); doc.setTextColor(...GRIGIO);
+    doc.setFont(FONT_PDF, "italic"); doc.setFontSize(8.5); doc.setTextColor(...GRIGIO);
     for (const r of spezza(s.nota, larghezza)) riga(r, 4.2);
   }
   return yt - y;
@@ -177,7 +178,7 @@ export function altezzaTagli(s: SchedaTecnica, larghezza: number): number {
 export function disegnaTagli(doc: jsPDF, s: SchedaTecnica, x: number, y: number, larghezza: number): void {
   const tagli = s.tagli ?? [];
   if (tagli.length === 0) return;
-  doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(...GRIGIO);
+  doc.setFont(FONT_PDF, "normal"); doc.setFontSize(7); doc.setTextColor(...GRIGIO);
   doc.text("FILE DI TAGLIO", x, y + 5.6);
   const colonne = perRiga(larghezza);
   tagli.forEach((f, i) => {
@@ -195,9 +196,9 @@ export function disegnaTagli(doc: jsPDF, s: SchedaTecnica, x: number, y: number,
       for (let j = 2; j + 1 < l.p.length; j += 2) doc.line(ox + l.p[j - 2] * k, oy + l.p[j - 1] * k, ox + l.p[j] * k, oy + l.p[j + 1] * k);
       if (l.z && l.p.length >= 6) doc.line(ox + l.p[l.p.length - 2] * k, oy + l.p[l.p.length - 1] * k, ox + l.p[0] * k, oy + l.p[1] * k);
     }
-    doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.setTextColor(...INCHIOSTRO);
+    doc.setFont(FONT_PDF, "bold"); doc.setFontSize(7.5); doc.setTextColor(...INCHIOSTRO);
     doc.text(`${f.pezzi} ${f.pezzi === 1 ? "pezzo" : "pezzi"}`, bx + 2, by + TAGLIO_H - 4.6);
-    doc.setFont("helvetica", "normal"); doc.setFontSize(6.5); doc.setTextColor(...GRIGIO);
+    doc.setFont(FONT_PDF, "normal"); doc.setFontSize(6.5); doc.setTextColor(...GRIGIO);
     doc.text(`${numero(f.larghezzaMm)} x ${numero(f.altezzaMm)} mm`, bx + TAGLIO_L - 2, by + TAGLIO_H - 4.6, { align: "right" });
     doc.text(doc.splitTextToSize(t(f.nome, 60), TAGLIO_L - 4)[0] ?? "", bx + 2, by + TAGLIO_H - 1.6);
   });
@@ -215,7 +216,7 @@ export function sezioneSchede(doc: jsPDF, gruppi: { riga: string; schede: Scheda
   const nuovaPagina = () => { doc.addPage(); y = margine; };
   if (y + 14 + ALT_DISEGNO > fondoPagina) nuovaPagina(); else y += 3;
   doc.setFillColor(...INCHIOSTRO); doc.rect(margine, y, larghezza, 7, "F");
-  doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(255, 255, 255);
+  doc.setFont(FONT_PDF, "bold"); doc.setFontSize(9.5); doc.setTextColor(255, 255, 255);
   doc.text("DISEGNI E LAVORAZIONI", margine + 3, y + 4.9);
   y += 11;
 
@@ -228,7 +229,7 @@ export function sezioneSchede(doc: jsPDF, gruppi: { riga: string; schede: Scheda
       const alto = Math.max(ALT_DISEGNO, 6 + testoScheda(doc, s, xTesto, 0, largTesto, false)) + altoTagli;
       if (y + alto > fondoPagina) nuovaPagina();
       disegnaPezzo(doc, s, margine, y, LARG_DISEGNO, ALT_DISEGNO);
-      doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(...GRIGIO);
+      doc.setFont(FONT_PDF, "normal"); doc.setFontSize(7); doc.setTextColor(...GRIGIO);
       doc.text(t(`PEZZO ${pezzo}${s.reparto ? ` - ${s.reparto}` : ""}`, 90).toUpperCase(), xTesto, y + 3);
       testoScheda(doc, s, xTesto, y + 8.2, largTesto, true);
       if (altoTagli > 0) disegnaTagli(doc, s, margine, y + alto - altoTagli, larghezza);

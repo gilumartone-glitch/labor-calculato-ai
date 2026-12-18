@@ -6,6 +6,7 @@
  *   finiscono nel preventivo del Gestionale: così la stampa e il documento numerato coincidono.
  * - «interno»: foglio di lavoro con i costi reparto per reparto, con la stessa intestazione.
  */
+import { FONT_PDF, preparaFontPdf } from "@/lib/gestionale/font-pdf";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { eur, num } from "@/lib/format";
@@ -110,10 +111,11 @@ function righeInterne(d: DeptForQuote): string[][] {
 }
 
 /** Foglio interno: i costi reparto per reparto, con l'intestazione dell'azienda. */
-function pdfInterno(input: QuoteInput, azienda: DatiAzienda, logo: string | null): jsPDF {
-  const doc = new jsPDF({ unit: "mm", format: "a4" });
+async function pdfInterno(input: QuoteInput, azienda: DatiAzienda, logo: string | null): Promise<jsPDF> {
+  const doc = new jsPDF({ putOnlyUsedFonts: true, unit: "mm", format: "a4" });
+  await preparaFontPdf(doc);
   const stile = (peso: "normal" | "bold", corpo: number, colore: [number, number, number] = INCHIOSTRO) => {
-    doc.setFont("helvetica", peso); doc.setFontSize(corpo); doc.setTextColor(...colore);
+    doc.setFont(FONT_PDF, peso); doc.setFontSize(corpo); doc.setTextColor(...colore);
   };
   let y = intestazioneAzienda(doc, azienda, logo);
 
@@ -154,7 +156,7 @@ function pdfInterno(input: QuoteInput, azienda: DatiAzienda, logo: string | null
       // un reparto può avere un totale senza voci dettagliate: il costo si mostra comunque
       body: righe.length > 0 ? righe : [["Totale del reparto", "", "", eurStr(d.totals.total), eurStr(totaleFinale)]],
       theme: "plain",
-      styles: { font: "helvetica", fontSize: 9, textColor: INCHIOSTRO, cellPadding: { top: 1.6, bottom: 1.6, left: 1.5, right: 1.5 }, lineColor: [205, 212, 214], lineWidth: { bottom: 0.15 }, valign: "top" },
+      styles: { font: FONT_PDF, fontSize: 9, textColor: INCHIOSTRO, cellPadding: { top: 1.6, bottom: 1.6, left: 1.5, right: 1.5 }, lineColor: [205, 212, 214], lineWidth: { bottom: 0.15 }, valign: "top" },
       headStyles: { fillColor: FONDO, fontStyle: "bold", fontSize: 8, textColor: INCHIOSTRO, lineWidth: 0 },
       columnStyles: { 1: { halign: "right", cellWidth: 20 }, 2: { halign: "right", cellWidth: 20 }, 3: { halign: "right", cellWidth: 24 }, 4: { halign: "right", cellWidth: 28 } },
       margin: { left: MARGINE, right: MARGINE, bottom: 27 },
@@ -194,7 +196,7 @@ function pdfInterno(input: QuoteInput, azienda: DatiAzienda, logo: string | null
       head: [["Descrizione", "Ore", "€/h", "Costo", "Prezzo cliente"]],
       body: lavorazioni,
       theme: "plain",
-      styles: { font: "helvetica", fontSize: 9, textColor: INCHIOSTRO, cellPadding: { top: 1.6, bottom: 1.6, left: 1.5, right: 1.5 }, lineColor: [205, 212, 214], lineWidth: { bottom: 0.15 }, valign: "top" },
+      styles: { font: FONT_PDF, fontSize: 9, textColor: INCHIOSTRO, cellPadding: { top: 1.6, bottom: 1.6, left: 1.5, right: 1.5 }, lineColor: [205, 212, 214], lineWidth: { bottom: 0.15 }, valign: "top" },
       headStyles: { fillColor: FONDO, fontStyle: "bold", fontSize: 8, textColor: INCHIOSTRO, lineWidth: 0 },
       columnStyles: { 1: { halign: "right", cellWidth: 20 }, 2: { halign: "right", cellWidth: 20 }, 3: { halign: "right", cellWidth: 24 }, 4: { halign: "right", cellWidth: 28 } },
       margin: { left: MARGINE, right: MARGINE, bottom: 27 },
@@ -251,11 +253,11 @@ export async function generateQuotePdf(input: QuoteInput, mode: QuoteMode): Prom
     mode === "cliente" ? conRipiego(elencoAliquote(), [] as AliquotaIva[]) : Promise.resolve([] as AliquotaIva[]),
   ]);
   if (mode === "interno") {
-    pdfInterno(input, azienda, logo).save(nomeInterno(input));
+    (await pdfInterno(input, azienda, logo)).save(nomeInterno(input));
     return;
   }
   const dati = datiStampaPreventivo(input, aliquote);
-  creaPdfDocumento(azienda, dati, logo).save(nomeFilePdf(dati));
+  (await creaPdfDocumento(azienda, dati, logo)).save(nomeFilePdf(dati));
 }
 
 /**
@@ -265,7 +267,7 @@ export async function generateQuotePdf(input: QuoteInput, mode: QuoteMode): Prom
 export async function pdfAnteprimaCliente(input: QuoteInput, aliquote: AliquotaIva[], cliente?: Intestatario | null): Promise<{ byte: Uint8Array; nomeFile: string }> {
   const [azienda, logo] = await Promise.all([leggiAzienda().catch(() => ({ ...AZIENDA_VUOTA })), logoAzienda().catch(() => null)]);
   const dati = { ...datiStampaPreventivo(input, aliquote), cliente: cliente ?? {} };
-  return { byte: new Uint8Array(creaPdfDocumento(azienda, dati, logo).output("arraybuffer")), nomeFile: nomeFilePdf(dati) };
+  return { byte: new Uint8Array((await creaPdfDocumento(azienda, dati, logo)).output("arraybuffer")), nomeFile: nomeFilePdf(dati) };
 }
 
 export { titoloStampa };

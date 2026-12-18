@@ -2,6 +2,7 @@
  * Estratto conto di un cliente (o di un fornitore): i suoi documenti, quanto è stato saldato,
  * quanto resta e quanto è già scaduto. Si costruisce dalle scadenze: nessun dato a parte.
  */
+import { FONT_PDF, preparaFontPdf } from "./font-pdf";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { numeroDocumento, type Intestatario, type TipoDocumento } from "./documenti";
@@ -93,13 +94,14 @@ const euro = (n: number) => `${n.toLocaleString("it-IT", { minimumFractionDigits
 export const nomeFileEstratto = (ragioneSociale: string, al: string): string =>
   `Estratto-conto_${testoLatino(ragioneSociale, 60).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "cliente"}_${al}.pdf`;
 
-export function creaPdfEstrattoConto(
+export async function creaPdfEstrattoConto(
   azienda: DatiAzienda, controparte: Intestatario, estratto: Estratto,
   opzioni: FiltroEstratto & { alGiorno: string }, logo?: string | null,
-): jsPDF {
+): Promise<jsPDF> {
   const { INCHIOSTRO, GRIGIO, FONDO, MARGINE, LARGHEZZA, FONDO_PAGINA } = STILE_PDF;
-  const doc = new jsPDF({ unit: "mm", format: "a4" });
-  const stile = (peso: "normal" | "bold", corpo: number, colore: [number, number, number] = INCHIOSTRO) => { doc.setFont("helvetica", peso); doc.setFontSize(corpo); doc.setTextColor(...colore); };
+  const doc = new jsPDF({ putOnlyUsedFonts: true, unit: "mm", format: "a4" });
+  await preparaFontPdf(doc);
+  const stile = (peso: "normal" | "bold", corpo: number, colore: [number, number, number] = INCHIOSTRO) => { doc.setFont(FONT_PDF, peso); doc.setFontSize(corpo); doc.setTextColor(...colore); };
   const t = (s: string | null | undefined, max = 300) => testoLatino(s, max);
   const cliente = opzioni.verso === "incasso";
   let y = intestazioneAzienda(doc, azienda, logo);
@@ -147,7 +149,7 @@ export function creaPdfEstrattoConto(
     head: [["Documento", "Data", "Scadenza", "Importo", cliente ? "Incassato" : "Pagato", "Da saldare", "Stato"]],
     body: corpo.length > 0 ? corpo : [["Nessun documento", "", "", "", "", "", ""]],
     theme: "plain",
-    styles: { font: "helvetica", fontSize: 9, textColor: INCHIOSTRO, cellPadding: { top: 1.7, bottom: 1.7, left: 1.5, right: 1.5 }, lineColor: [205, 212, 214], lineWidth: { bottom: 0.15 } },
+    styles: { font: FONT_PDF, fontSize: 9, textColor: INCHIOSTRO, cellPadding: { top: 1.7, bottom: 1.7, left: 1.5, right: 1.5 }, lineColor: [205, 212, 214], lineWidth: { bottom: 0.15 } },
     headStyles: { fillColor: FONDO, fontStyle: "bold", fontSize: 8 },
     columnStyles: { 1: { cellWidth: 20 }, 2: { cellWidth: 20 }, 3: { halign: "right", cellWidth: 25 }, 4: { halign: "right", cellWidth: 25 }, 5: { halign: "right", cellWidth: 25 }, 6: { cellWidth: 34 } },
     didParseCell: (c) => {

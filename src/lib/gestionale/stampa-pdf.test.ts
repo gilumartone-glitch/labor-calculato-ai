@@ -1,3 +1,4 @@
+vi.mock("./font-pdf", () => ({ FONT_PDF: "helvetica", preparaFontPdf: async () => {} }));
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
@@ -19,8 +20,8 @@ const base: DatiStampa = {
 };
 
 describe("stampa PDF", () => {
-  it("mantiene i totali sulla pagina se il corpo lascia spazio e aggiunge una pagina solo quando necessario", () => {
-    const doc = creaPdfDocumento({ ...AZIENDA_VUOTA }, { ...base, righe: [] });
+  it("mantiene i totali sulla pagina se il corpo lascia spazio e aggiunge una pagina solo quando necessario", async () => {
+    const doc = (await creaPdfDocumento({ ...AZIENDA_VUOTA }, { ...base, righe: [] }));
     const pagine = doc.getNumberOfPages();
     const inizio = posizioneTotali(doc, 80, 30);
     expect(doc.getNumberOfPages()).toBe(pagine);
@@ -29,16 +30,16 @@ describe("stampa PDF", () => {
     posizioneTotali(doc, inizio + 1, 30);
     expect(doc.getNumberOfPages()).toBe(pagine + 1);
   });
-  it("titolo con numero e data; la bozza e la fattura accompagnatoria si riconoscono", () => {
+  it("titolo con numero e data; la bozza e la fattura accompagnatoria si riconoscono", async () => {
     expect(titoloStampa(base)).toBe("FATTURA n. 7/2027 del 15/01/2027");
     expect(titoloStampa({ ...base, accompagnatoria: true })).toBe("FATTURA ACCOMPAGNATORIA n. 7/2027 del 15/01/2027");
     expect(titoloStampa({ ...base, tipo: "ordine", numero: null })).toBe("CONFERMA D'ORDINE / FATTURA PROFORMA - BOZZA del 15/01/2027");
   });
-  it("nome del file leggibile e senza caratteri strani", () => {
+  it("nome del file leggibile e senza caratteri strani", async () => {
     expect(nomeFilePdf(base)).toBe("Fattura_7-2027_Fondazione-Teatro-di-Prova-Stagione-Lirica.pdf");
     expect(nomeFilePdf({ ...base, tipo: "preventivo", numero: null, cliente: {} })).toBe("Preventivo_bozza.pdf");
   });
-  it("i riferimenti sono gli stessi della fattura elettronica, solo quelli compilati", () => {
+  it("i riferimenti sono gli stessi della fattura elettronica, solo quelli compilati", async () => {
     expect(riferimentiStampa(base)).toEqual([
       ["Ordine cliente", "OP 4500123 del 02/11/2026"],
       ["Produzione", "Il Barbiere di Siviglia"],
@@ -51,9 +52,9 @@ describe("stampa PDF", () => {
     expect(riferimentiStampa({ ...base, tipo: "ordine" }).map(([n]) => n)).toContain("Consegna prevista");
     expect(riferimentiStampa({ ...base, tipo: "ddt" }).map(([n]) => n)).not.toContain("Pagamento");
   });
-  it("crea il file anche con dati azienda vuoti e senza righe; molte righe vanno su più pagine", () => {
-    expect(creaPdfDocumento({ ...AZIENDA_VUOTA }, { ...base, righe: [] }).getNumberOfPages()).toBe(1);
+  it("crea il file anche con dati azienda vuoti e senza righe; molte righe vanno su più pagine", async () => {
+    expect((await creaPdfDocumento({ ...AZIENDA_VUOTA }, { ...base, righe: [] })).getNumberOfPages()).toBe(1);
     const lunga = { ...base, righe: Array.from({ length: 80 }, () => base.righe[0]) };
-    expect(creaPdfDocumento({ ...AZIENDA_VUOTA }, lunga).getNumberOfPages()).toBeGreaterThan(1);
+    expect((await creaPdfDocumento({ ...AZIENDA_VUOTA }, lunga)).getNumberOfPages()).toBeGreaterThan(1);
   });
 });

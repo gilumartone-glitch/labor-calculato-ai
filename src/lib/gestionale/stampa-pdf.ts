@@ -3,6 +3,7 @@
  * fattura (copia di cortesia), nota di credito, bolla di carico.
  * Una sola impaginazione per tutti: cambiano il titolo, le colonne e i riquadri in fondo.
  */
+import { FONT_PDF, preparaFontPdf } from "./font-pdf";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import {
@@ -121,7 +122,7 @@ function simboloCanale(doc: jsPDF, quale: "whatsapp" | "facebook" | "instagram",
   const cx = x + l / 2, cy = y + l / 2, r = l / 2;
   if (quale === "facebook") {
     doc.setFillColor(24, 119, 242); doc.circle(cx, cy, r, "F");
-    doc.setFont("helvetica", "bold"); doc.setFontSize(l * 2.5); doc.setTextColor(255, 255, 255);
+    doc.setFont(FONT_PDF, "bold"); doc.setFontSize(l * 2.5); doc.setTextColor(255, 255, 255);
     doc.text("f", cx + l * 0.04, cy + l * 0.36, { align: "center" });
   } else if (quale === "instagram") {
     doc.setFillColor(225, 48, 108); doc.roundedRect(x, y, l, l, l * 0.28, l * 0.28, "F");
@@ -146,7 +147,7 @@ function simboloCanale(doc: jsPDF, quale: "whatsapp" | "facebook" | "instagram",
 export function intestazioneAzienda(doc: jsPDF, azienda: DatiAzienda, logo?: string | null): number {
   let y = MARGINE;
   const stile = (peso: "normal" | "bold", corpo: number, colore: [number, number, number] = INCHIOSTRO) => {
-    doc.setFont("helvetica", peso); doc.setFontSize(corpo); doc.setTextColor(...colore);
+    doc.setFont(FONT_PDF, peso); doc.setFontSize(corpo); doc.setTextColor(...colore);
   };
   let xAzienda = MARGINE;
   if (logo) {
@@ -212,10 +213,10 @@ export function piePagina(doc: jsPDF, sinistra: string, destra: string): void {
     doc.setPage(p);
     doc.setDrawColor(...INCHIOSTRO); doc.setLineWidth(0.3);
     doc.line(MARGINE, 273, MARGINE + LARGHEZZA, 273);
-    doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...GRIGIO);
-    doc.setFont("helvetica", "bold");
+    doc.setFont(FONT_PDF, "normal"); doc.setFontSize(7.5); doc.setTextColor(...GRIGIO);
+    doc.setFont(FONT_PDF, "bold");
     doc.text("Tecnofra srls", MARGINE, 277);
-    doc.setFont("helvetica", "normal");
+    doc.setFont(FONT_PDF, "normal");
     doc.text(SEDE_LEGALE_STAMPA, MARGINE, 281);
     if (sinistra) doc.text(sinistra, MARGINE, 285);
     doc.text(`${destra} · pag. ${p} di ${pagine}`, MARGINE + LARGHEZZA, 297 - 8, { align: "right" });
@@ -231,13 +232,14 @@ export function posizioneTotali(doc: jsPDF, fineCorpo: number, altezza: number):
 
 export const STILE_PDF = { INCHIOSTRO, GRIGIO, FONDO, MARGINE, LARGHEZZA, FONDO_PAGINA };
 
-export function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo?: string | null): jsPDF {
-  const doc = new jsPDF({ unit: "mm", format: "a4" });
+export async function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo?: string | null): Promise<jsPDF> {
+  const doc = new jsPDF({ putOnlyUsedFonts: true, unit: "mm", format: "a4" });
+  await preparaFontPdf(doc);
   const fondoPagina = FONDO_PAGINA;
   let y = MARGINE;
   const spazio = (serve: number) => { if (y + serve > fondoPagina) { doc.addPage(); y = MARGINE; } };
   const stile = (peso: "normal" | "bold", corpo: number, colore: [number, number, number] = INCHIOSTRO) => {
-    doc.setFont("helvetica", peso); doc.setFontSize(corpo); doc.setTextColor(...colore);
+    doc.setFont(FONT_PDF, peso); doc.setFontSize(corpo); doc.setTextColor(...colore);
   };
 
   y = intestazioneAzienda(doc, azienda, logo);
@@ -345,7 +347,7 @@ export function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo?: str
     head: [testa],
     body: corpo.length > 0 ? corpo : [testa.map((_, i) => (i === iDescr ? "Nessuna riga" : ""))],
     theme: "plain",
-    styles: { font: "helvetica", fontSize: 9, textColor: INCHIOSTRO, cellPadding: { top: 1.8, bottom: 1.8, left: 1.5, right: 1.5 }, lineColor: [205, 212, 214], lineWidth: { bottom: 0.15 }, valign: "top" },
+    styles: { font: FONT_PDF, fontSize: 9, textColor: INCHIOSTRO, cellPadding: { top: 1.8, bottom: 1.8, left: 1.5, right: 1.5 }, lineColor: [205, 212, 214], lineWidth: { bottom: 0.15 }, valign: "top" },
     headStyles: { fillColor: FONDO, fontStyle: "bold", fontSize: 8, textColor: INCHIOSTRO, lineWidth: 0 },
     columnStyles: colonne,
     didParseCell: (cella) => {

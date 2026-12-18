@@ -1,3 +1,4 @@
+vi.mock("./font-pdf", () => ({ FONT_PDF: "helvetica", preparaFontPdf: async () => {} }));
 import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 
@@ -30,15 +31,15 @@ const dati: DatiStampa = {
 };
 
 describe("scheda di lavorazione", () => {
-  it("conta pezzi, copie e altre voci (non le note né l'arrotondamento)", () => {
+  it("conta pezzi, copie e altre voci (non le note né l'arrotondamento)", async () => {
     expect(contenutoScheda(dati.righe)).toEqual({ pezzi: 2, copie: 4, altre: 3 });
     expect(contenutoScheda([{ tipo_riga: "nota", descrizione: "x" }, { tipo_riga: "libera", descrizione: "Arrotondamento" }] as never)).toEqual({ pezzi: 0, copie: 0, altre: 0 });
   });
-  it("nome del file", () => {
+  it("nome del file", async () => {
     expect(nomeFileSchedaLavorazione(dati)).toMatch(/^Scheda_lavorazione_.*7_2027.*Fondazione_Teatro_di_Prova\.pdf$/);
   });
-  it("il PDF si crea, ha i pezzi e le voci e non contiene prezzi", () => {
-    const pdf = creaPdfSchedaLavorazione({ ...AZIENDA_VUOTA, denominazione: "Tecnofra srls" }, dati);
+  it("il PDF si crea, ha i pezzi e le voci e non contiene prezzi", async () => {
+    const pdf = (await creaPdfSchedaLavorazione({ ...AZIENDA_VUOTA, denominazione: "Tecnofra srls" }, dati));
     const byte = Buffer.from(pdf.output("arraybuffer"));
     if (process.env.SALVA_PDF) fs.writeFileSync("/tmp/Esempio-scheda-di-lavorazione.pdf", byte);
     const testo = byte.toString("latin1");
@@ -47,24 +48,24 @@ describe("scheda di lavorazione", () => {
     for (const prezzo of preventivo.righe.filter((r) => r.prezzo_unitario > 0).map((r) => r.prezzo_unitario.toLocaleString("it-IT", { minimumFractionDigits: 2 }))) expect(testo).not.toContain(prezzo);
     expect(testo).not.toMatch(/EUR|\\200| € /);
   });
-  it("documento senza disegni: resta l'elenco delle voci", () => {
+  it("documento senza disegni: resta l'elenco delle voci", async () => {
     const semplice = { ...dati, righe: [{ tipo_riga: "libera", variante_id: null, codice: null, descrizione: "Tappeto danza", dettagli: "nero", um: "m", quantita: 10, prezzo_unitario: 14.9, sconto_pct: 0, aliquota_id: "a22" }] } as DatiStampa;
-    const testo = Buffer.from(creaPdfSchedaLavorazione(AZIENDA_VUOTA, semplice).output("arraybuffer")).toString("latin1");
+    const testo = Buffer.from((await creaPdfSchedaLavorazione(AZIENDA_VUOTA, semplice)).output("arraybuffer")).toString("latin1");
     expect(testo).toContain("Nessun pezzo con disegno"); expect(testo).not.toContain("PEZZI DA REALIZZARE"); expect(testo).not.toContain("14,90");
   });
-  it("il preventivo e la scheda stampano solo Sacca assegnata, mai Squadratura, con prezzi invariati", () => {
+  it("il preventivo e la scheda stampano solo Sacca assegnata, mai Squadratura, con prezzi invariati", async () => {
     const copia = structuredClone(dati);
     const scheda = copia.righe.find((r) => r.schede_tecniche?.length)?.schede_tecniche?.[0];
     expect(scheda).toBeDefined();
     scheda!.lavorazioni.push({ nome: "Squadratura", lati: ["left"], quantita: null, colore: "#000000" }, { nome: "Sacca", lati: [], quantita: null, colore: null });
     const prezzi = copia.righe.map((r) => [r.prezzo_unitario, r.quantita, r.sconto_pct]);
     for (const genera of [creaPdfDocumento, creaPdfSchedaLavorazione]) {
-      const senza = Buffer.from(genera(AZIENDA_VUOTA, copia).output("arraybuffer")).toString("latin1");
+      const senza = Buffer.from((await genera(AZIENDA_VUOTA, copia)).output("arraybuffer")).toString("latin1");
       expect(senza).not.toMatch(/squadratura|sacca/i);
     }
     scheda!.lavorazioni.push({ nome: "Sacca", lati: ["bottom"], quantita: null, colore: "#000000" });
     for (const genera of [creaPdfDocumento, creaPdfSchedaLavorazione]) {
-      const con = Buffer.from(genera(AZIENDA_VUOTA, copia).output("arraybuffer")).toString("latin1");
+      const con = Buffer.from((await genera(AZIENDA_VUOTA, copia)).output("arraybuffer")).toString("latin1");
       expect(con).toContain("Sacca");
       expect(con).not.toMatch(/squadratura/i);
     }

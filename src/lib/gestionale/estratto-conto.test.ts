@@ -1,3 +1,4 @@
+vi.mock("./font-pdf", () => ({ FONT_PDF: "helvetica", preparaFontPdf: async () => {} }));
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
@@ -22,14 +23,14 @@ const scadenze = [
 ];
 
 describe("estratto conto", () => {
-  it("elenco dei clienti con partite: prima chi deve di più, con lo scaduto", () => {
+  it("elenco dei clienti con partite: prima chi deve di più, con lo scaduto", async () => {
     expect(anagraficheConPartite(scadenze, "incasso")).toEqual([
       { anagrafica_id: "teatro", ragione_sociale: "Teatro Prova srl", documenti: 4, residuo: 1310, scaduto: 410 },
       { anagrafica_id: "altro", ragione_sociale: "Altro Cliente", documenti: 1, residuo: 50, scaduto: 50 },
     ]);
     expect(anagraficheConPartite(scadenze, "pagamento").map((p) => p.ragione_sociale)).toEqual(["Tessuti Nord spa"]);
   });
-  it("tutti i documenti del cliente con saldato, da saldare e scaduto; la nota di credito scala", () => {
+  it("tutti i documenti del cliente con saldato, da saldare e scaduto; la nota di credito scala", async () => {
     const e = estrattoConto(scadenze, "teatro", { verso: "incasso", soloAperte: false });
     expect(e.documenti.map((d) => [nomeDocumentoEstratto(d), d.totale, d.pagato, d.residuo, d.scaduto])).toEqual([
       ["Fattura n. 1/2027", 1220, 810, 410, 410],
@@ -40,23 +41,23 @@ describe("estratto conto", () => {
     expect(e.documenti[0].rate.map((r) => r.numero_rata)).toEqual([1, 2]);
     expect(e.totali).toEqual({ totale: 2730, pagato: 1420, residuo: 1310, scaduto: 410, aScadere: 900 });
   });
-  it("solo partite aperte e filtro per data del documento", () => {
+  it("solo partite aperte e filtro per data del documento", async () => {
     const aperte = estrattoConto(scadenze, "teatro", { verso: "incasso", soloAperte: true });
     expect(aperte.documenti.map((d) => d.numero)).toEqual(["1/2027", "2/2027", "1/2027"]);
     expect(aperte.totali.residuo).toBe(1310);
     const marzo = estrattoConto(scadenze, "teatro", { verso: "incasso", soloAperte: false, dal: "2027-03-01", al: "2027-03-31" });
     expect(marzo.totali).toMatchObject({ totale: 900, residuo: 900 });
   });
-  it("fornitori: il documento è quello del fornitore", () => {
+  it("fornitori: il documento è quello del fornitore", async () => {
     const e = estrattoConto(scadenze, "forn", { verso: "pagamento", soloAperte: true });
     expect(nomeDocumentoEstratto(e.documenti[0])).toBe("Fattura FT 55");
   });
-  it("PDF: si crea anche vuoto e va su più pagine con molti documenti", () => {
+  it("PDF: si crea anche vuoto e va su più pagine con molti documenti", async () => {
     const vuoto = estrattoConto([], "teatro", { verso: "incasso", soloAperte: true });
-    expect(creaPdfEstrattoConto({ ...AZIENDA_VUOTA }, {}, vuoto, { verso: "incasso", soloAperte: true, alGiorno: "2027-04-01" }).getNumberOfPages()).toBe(1);
+    expect((await creaPdfEstrattoConto({ ...AZIENDA_VUOTA }, {}, vuoto, { verso: "incasso", soloAperte: true, alGiorno: "2027-04-01" })).getNumberOfPages()).toBe(1);
     const tante = Array.from({ length: 90 }, (_, i) => s({ id: `r${i}`, documento_id: `d${i}`, documento_numero: i + 1 }));
     const e = estrattoConto(tante, "teatro", { verso: "incasso", soloAperte: false });
-    expect(creaPdfEstrattoConto({ ...AZIENDA_VUOTA }, { ragione_sociale: "Teatro Prova srl" }, e, { verso: "incasso", soloAperte: false, alGiorno: "2027-04-01" }).getNumberOfPages()).toBeGreaterThan(1);
+    expect((await creaPdfEstrattoConto({ ...AZIENDA_VUOTA }, { ragione_sociale: "Teatro Prova srl" }, e, { verso: "incasso", soloAperte: false, alGiorno: "2027-04-01" })).getNumberOfPages()).toBeGreaterThan(1);
     expect(nomeFileEstratto("Teatro “Prova” s.r.l.", "2027-04-01")).toBe("Estratto-conto_Teatro-Prova-s-r-l_2027-04-01.pdf");
   });
 });

@@ -2,6 +2,7 @@
  * Etichette delle pezze con codice QR. Inquadrando il codice con il telefono si apre
  * il Gestionale direttamente su quella pezza.
  */
+import { FONT_PDF, preparaFontPdf } from "./font-pdf";
 import jsPDF from "jspdf";
 import { creaQr } from "./qr";
 import { testoLatino } from "./fattura-pa";
@@ -55,9 +56,10 @@ function disegnaQr(doc: jsPDF, testo: string, x: number, y: number, lato: number
   });
 }
 
-export function creaPdfEtichette(etichette: EtichettaPezza[], formato: FormatoEtichette, base: string): jsPDF {
+export async function creaPdfEtichette(etichette: EtichettaPezza[], formato: FormatoEtichette, base: string): Promise<jsPDF> {
   const g = GEOMETRIA[formato];
-  const doc = new jsPDF({ unit: "mm", format: g.pagina, orientation: g.pagina[0] > g.pagina[1] ? "landscape" : "portrait" });
+  const doc = new jsPDF({ putOnlyUsedFonts: true, unit: "mm", format: g.pagina, orientation: g.pagina[0] > g.pagina[1] ? "landscape" : "portrait" });
+  await preparaFontPdf(doc);
   const perPagina = g.colonne * g.righe;
   const grande = g.altezza >= 45;
   etichette.forEach((e, i) => {
@@ -74,7 +76,7 @@ export function creaPdfEtichette(etichette: EtichettaPezza[], formato: FormatoEt
     let y = y0 + bordo + (grande ? 6 : 4);
     const riga = (testo: string, corpo: number, forte = false, max = 1) => {
       if (!testo) return;
-      doc.setFont("helvetica", forte ? "bold" : "normal"); doc.setFontSize(corpo); doc.setTextColor(0, 0, 0);
+      doc.setFont(FONT_PDF, forte ? "bold" : "normal"); doc.setFontSize(corpo); doc.setTextColor(0, 0, 0);
       for (const r of (doc.splitTextToSize(testoLatino(testo, 200).replace(/²/g, "2"), larg) as string[]).slice(0, max)) { doc.text(r, x, y); y += corpo * 0.42; }
     };
     riga(e.codice, grande ? 17 : 11, true);
@@ -87,7 +89,7 @@ export function creaPdfEtichette(etichette: EtichettaPezza[], formato: FormatoEt
     if (e.ignifugo) {
       // «IGNIFUGO» in negativo, in basso a destra: si vede da lontano
       const testo = "IGNIFUGO"; const corpo = grande ? 9 : 6;
-      doc.setFont("helvetica", "bold"); doc.setFontSize(corpo);
+      doc.setFont(FONT_PDF, "bold"); doc.setFontSize(corpo);
       const w = doc.getTextWidth(testo) + 3; const h = corpo * 0.5 + 1;
       const bx = x0 + g.larghezza - bordo - w; const by = y0 + g.altezza - bordo - h;
       doc.setFillColor(0, 0, 0); doc.rect(bx, by, w, h, "F");

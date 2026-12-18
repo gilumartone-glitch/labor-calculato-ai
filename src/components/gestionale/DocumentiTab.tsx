@@ -370,7 +370,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   };
   const pdfPerEmail = async (): Promise<Uint8Array> => {
     const [azienda, logo] = await Promise.all([leggiAzienda(), logoAzienda()]);
-    return new Uint8Array(creaPdfDocumento(azienda, datiStampa(), logo).output("arraybuffer"));
+    return new Uint8Array((await creaPdfDocumento(azienda, datiStampa(), logo)).output("arraybuffer"));
   };
   /** Manda il documento su WhatsApp: il PDF si carica e nel messaggio ci va il link. */
   const preparaWhatsApp = (giaVisto = false) => {
@@ -429,7 +429,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
     if (conto.pezzi + conto.altre === 0) { toast({ title: "Niente da lavorare", description: "Questo documento non ha righe.", variant: "destructive" }); return; }
     setOccupato(true);
     try {
-      creaPdfSchedaLavorazione(await leggiAzienda(), dati).save(nomeFileSchedaLavorazione(dati));
+      (await creaPdfSchedaLavorazione(await leggiAzienda(), dati)).save(nomeFileSchedaLavorazione(dati));
       toast({
         title: "Scheda di lavorazione scaricata",
         description: conto.pezzi === 0 ? "Questo documento non ha disegni (non nasce da Progettazione): la scheda elenca solo le voci." : `${conto.pezzi} ${conto.pezzi === 1 ? "pezzo" : "pezzi"} con disegno, ${conto.altre} altre voci. Senza prezzi.`,
@@ -441,7 +441,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
     try {
       const [azienda, logo] = await Promise.all([leggiAzienda(), logoAzienda()]);
       const dati = datiStampa();
-      creaPdfDocumento(azienda, dati, logo).save(nomeFilePdf(dati));
+      (await creaPdfDocumento(azienda, dati, logo)).save(nomeFilePdf(dati));
       if (!azienda.denominazione.trim()) toast({ title: "Dati azienda mancanti", description: "Il PDF è senza intestazione: compila «Dati azienda» in alto a destra." });
     } catch (e) { errore(e); } finally { setOccupato(false); }
   };

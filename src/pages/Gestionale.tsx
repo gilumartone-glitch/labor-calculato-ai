@@ -604,16 +604,16 @@ const Gestionale = () => {
   );
   const varianteCorrente = varianteById.get(varianteSel) ?? null;
 
-  const stampaEtichette = (elenco: PezzaGiacenza[]) => {
+  const stampaEtichette = async (elenco: PezzaGiacenza[]) => {
     if (!varianteCorrente || elenco.length === 0) return;
     const articolo = articoloById.get(varianteCorrente.articolo_id);
     try {
       // il codice QR porta sempre al sito, anche se l'etichetta è stampata dall'app per PC
       const base = /^https?:/.test(window.location.origin) && !/localhost|127\.0\.0\.1/.test(window.location.origin) ? window.location.origin : "https://flow.tecnofra.it";
-      creaPdfEtichette(elenco.map((pz) => ({
+      (await creaPdfEtichette(elenco.map((pz) => ({
         codice: pz.codice, articolo: articolo?.nome ?? "", variante: descriviVariante(varianteCorrente), codice_variante: varianteCorrente.codice,
         bagno: pz.codice_bagno, metri: pz.lunghezza_iniziale_m, posizione: pz.posizione, ignifugo: varianteCorrente.ignifugo,
-      })), formatoEtichette, base).save(elenco.length === 1 ? `Etichetta_${elenco[0].codice}.pdf` : `Etichette_${varianteCorrente.codice}.pdf`);
+      })), formatoEtichette, base)).save(elenco.length === 1 ? `Etichetta_${elenco[0].codice}.pdf` : `Etichette_${varianteCorrente.codice}.pdf`);
     } catch (e) { toast({ title: "Errore", description: messaggio(e), variant: "destructive" }); }
   };
 

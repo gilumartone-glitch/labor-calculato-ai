@@ -1,6 +1,6 @@
 # Tasks
 
-- [ ] Ubuntu also in document PDFs: waiting for the owner's answer (asked 18 Dec 2026). App already uses Ubuntu; PDFs keep their existing font.
+- [x] Embed Ubuntu regular, bold, italic and bold italic in Gestionale document PDFs and project quote PDFs. 28 focused tests passed; browser-generated quote, order, DDT, invoice, credit note, loading note, statement, production sheet and labels verified; six-page quote checked visually with final totals in place. Font embedding confirmed; no customer delivery or stored documents changed.
 
 - [x] Anchor final totals at the bottom of Gestionale documents, quote previews/internal PDFs and account statements; 29 focused tests passed. Visually checked short quote, order, invoice, credit note and all three pages of a long quote: totals on the last page, no overlap with payment details or company footer. No stored documents or amounts changed.
 

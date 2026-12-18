@@ -52,7 +52,7 @@ const EstrattoContoTab = ({ anagrafiche, onApriDocumento }: { anagrafiche: Anagr
     if (!corrente || !estratto) throw new Error("Scegli prima un cliente.");
     const [azienda, logo] = await Promise.all([leggiAzienda(), logoAzienda()]);
     const scheda = anagrafiche.find((a) => a.id === corrente.anagrafica_id);
-    return { azienda, pdf: creaPdfEstrattoConto(azienda, scheda ?? { ragione_sociale: corrente.ragione_sociale }, estratto, { ...filtro, alGiorno: oggi() }, logo) };
+    return { azienda, pdf: (await creaPdfEstrattoConto(azienda, scheda ?? { ragione_sociale: corrente.ragione_sociale }, estratto, { ...filtro, alGiorno: oggi() }, logo)) };
   };
   const preparaEmail = async () => {
     if (!corrente || !estratto) return;

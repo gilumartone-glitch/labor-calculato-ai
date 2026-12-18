@@ -16,13 +16,13 @@ describe("scheda tecnica dal pezzo di Progettazione", () => {
   it("il tipo di confezione precede il prodotto e distingue i pezzi", () => {
     const fondale = schedaDaPezzo({ ...pezzo, confectionType: "Fondale" }, "Tappezzeria", listino);
     const quinta = schedaDaPezzo({ ...pezzo, confectionType: "Quinta" }, "Stampa", listino);
-    expect(fondale.titolo).toBe("Fondale Velluto");
-    expect(quinta.titolo).toBe("Quinta Velluto");
+    expect(fondale.titolo).toBe("FONDALE VELLUTO");
+    expect(quinta.titolo).toBe("QUINTA VELLUTO");
     expect(chiavePezzo(fondale)).not.toBe(chiavePezzo(quinta));
   });
   const s = schedaDaPezzo(pezzo, "Tappezzeria", listino);
   it("fotografa misure, caratteristiche e tutte le lavorazioni, senza prezzi", () => {
-    expect(s).toMatchObject({ titolo: "Velluto", reparto: "Tappezzeria", forma: "rect", larghezza: 600, altezza: 400, unita: "cm", quantita: 2, colore: "nero", ignifugo: "classe 1", ricchezza: 50, nota: "Consegna piegato" });
+    expect(s).toMatchObject({ titolo: "VELLUTO", reparto: "Tappezzeria", forma: "rect", larghezza: 600, altezza: 400, unita: "cm", quantita: 2, colore: "nero", ignifugo: "classe 1", ricchezza: 50, nota: "Consegna piegato" });
     expect(lavorazioniScheda(s)).toEqual(["Stampa UV fronte/retro", "Orlo: alto, basso", "Occhielli: alto × 20", "Lavorazione"]);
     expect(JSON.stringify(s)).not.toMatch(/price|30|pricePerMeter/);
     expect(caratteristicheScheda(s)).toEqual(["Colore nero", "Ignifugo classe 1", "Ricchezza 50%"]);
@@ -64,7 +64,7 @@ describe("scheda tecnica dal pezzo di Progettazione", () => {
     expect(misureScheda({ forma: "triangle", larghezza: 2, altezza: 1.5, unita: "m", baseMinore: null })).toBe("2 × 1,5 m (triangolo)");
     expect(areaPerimetro({ forma: "rect", larghezza: 600, altezza: 400, unita: "cm", baseMinore: null })).toEqual({ area: 24, perimetro: 20 });
     const nudo = schedaDaPezzo({ id: "n", productName: "", width: 100, height: 50, dimUnit: "cm", perimeters: [] } as unknown as PieceLine, "Falegnameria");
-    expect(nudo).toMatchObject({ titolo: "Pezzo", quantita: 1, colore: null, stampa: null, lavorazioni: [], lavorazioniLibere: [] });
+    expect(nudo).toMatchObject({ titolo: "PEZZO", quantita: 1, colore: null, stampa: null, lavorazioni: [], lavorazioniLibere: [] });
   });
 });
 

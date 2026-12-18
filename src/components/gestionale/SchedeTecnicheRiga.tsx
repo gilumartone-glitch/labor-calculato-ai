@@ -22,7 +22,7 @@ export const SchedeTecnicheRiga = ({ schede }: { schede: SchedaTecnica[] }) => {
             />
             <div className="text-xs space-y-1 min-w-0">
               <div className="font-semibold text-sm">
-                {s.titolo}{s.quantita > 1 && <span className="ml-1 font-mono text-muted-foreground">× {s.quantita}</span>}
+                {s.titolo.toLocaleUpperCase("it-IT")}{s.quantita > 1 && <span className="ml-1 font-mono text-muted-foreground">× {s.quantita}</span>}
               </div>
               <div className="text-muted-foreground">{[misureScheda(s), ...caratteristicheScheda(s)].join(" · ")}</div>
               <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground pt-1">

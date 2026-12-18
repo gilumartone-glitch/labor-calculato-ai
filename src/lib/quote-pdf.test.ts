@@ -70,3 +70,17 @@ it("prints the company name in the header of both", async () => {
     expect(saved.document?.output()).toContain("Tecnofra srls");
   }
 });
+
+it.each(["cliente", "interno"] as const)("scrive tipo e prodotto in maiuscolo nel PDF %s senza cambiare il pezzo", async (mode) => {
+  const copia = structuredClone(input);
+  copia.departments[0].totals = { materials: 0, operations: 0, perimeters: 0, pieces: 100, transports: 20, total: 120 };
+  const pezzo = { id: "p", confectionType: "Sipario" as const, productName: "Velluto", width: 450, height: 320, dimUnit: "cm" as const, quantity: 1, perimeters: [] };
+  copia.departments[0].state!.pieces = [pezzo as never];
+  await generateQuotePdf(copia, mode);
+  const pdf = saved.document?.output();
+  expect(pdf).toContain("SIPARIO VELLUTO");
+  expect(pdf).not.toContain("Sipario Velluto");
+  expect(pdf).toContain("120,00");
+  expect(pezzo.productName).toBe("Velluto");
+  expect(pezzo.confectionType).toBe("Sipario");
+});

@@ -96,8 +96,8 @@ describe("preventivo del Gestionale da una scheda di Progettazione", () => {
     const p = preventivoDaProgettazione(input, aliquote);
     expect(p.righe.map((r) => [r.descrizione, r.quantita, r.um, r.prezzo_unitario])).toEqual([
       // senza listino il totale pezzi (600) si divide per copie: 2 su 3 al velluto, 1 su 3 alla fodera; senza aggiunte
-      ["Velluto — 450 × 320 cm", 2, "pz", 200],
-      ["Fodera — 450 × 320 cm", 1, "pz", 200],
+      ["VELLUTO — 450 × 320 cm", 2, "pz", 200],
+      ["FODERA — 450 × 320 cm", 1, "pz", 200],
       ["Fettuccia", 9, "m", 1.2],
       ["Confezione", 3, "h", 30],
       ["Consegna a Roma", 1, null, 50],       // sui trasporti niente margine
@@ -126,12 +126,12 @@ describe("preventivo del Gestionale da una scheda di Progettazione", () => {
     const p = preventivoDaProgettazione(input, aliquote);
     expect(p.righe.map((r) => [r.tipo_riga, r.descrizione, r.quantita])).toEqual([
       ["nota", "TAPPEZZERIA", 0],
-      ["lavorazione", "Velluto — 450 × 320 cm", 3], ["lavorazione", "Velluto — 450 × 320 cm", 1], ["lavorazione", "Fodera — 450 × 320 cm", 1],
+      ["lavorazione", "VELLUTO — 450 × 320 cm", 3], ["lavorazione", "VELLUTO — 450 × 320 cm", 1], ["lavorazione", "FODERA — 450 × 320 cm", 1],
       ["lavorazione", "Falegnameria", 1],       // reparto senza dettaglio: resta una riga sola
     ]);
     const [, nero, rosso, fodera, fal] = p.righe;
     expect(nero.schede_tecniche).toHaveLength(1);
-    expect(nero.schede_tecniche?.[0]).toMatchObject({ titolo: "Velluto", quantita: 3, colore: "nero", lavorazioni: [{ nome: "Orlo", lati: ["top", "bottom"], colore: "#c00" }], lavorazioniLibere: ["Sacca per catena"] });
+    expect(nero.schede_tecniche?.[0]).toMatchObject({ titolo: "VELLUTO", quantita: 3, colore: "nero", lavorazioni: [{ nome: "Orlo", lati: ["top", "bottom"], colore: "#c00" }], lavorazioniLibere: ["Sacca per catena"] });
     expect(nero.dettagli).toBe("Colore nero\nSopra: Orlo\nSotto: Orlo\nSinistra: —\nDestra: —");
     expect(rosso.schede_tecniche?.[0]).toMatchObject({ colore: "rosso", quantita: 1 });
     expect(fodera.dettagli).toBeNull();
@@ -149,7 +149,7 @@ describe("preventivo del Gestionale da una scheda di Progettazione", () => {
           state: stato({ pieces: [1, 2, 3].map((n) => ({ id: `p${n}`, productName: `Telo ${n}`, color: "", width: 100 * n, height: 100, dimUnit: "cm", quantity: 3, perimeters: [] })) as unknown as DepartmentState["pieces"] }) }],
       };
       const p = preventivoDaProgettazione(input, aliquote);
-      expect(p.righe.filter((r) => r.descrizione.startsWith("Telo"))).toHaveLength(3);
+      expect(p.righe.filter((r) => r.descrizione.startsWith("TELO"))).toHaveLength(3);
       expect(p.righe.find((r) => r.descrizione === "Stampa — altre voci")?.quantita).toBe(1);
       const atteso = Math.round((nettoProgettazione(input) + Number.EPSILON) * 100) / 100;
       expect(p.netto).toBe(atteso);

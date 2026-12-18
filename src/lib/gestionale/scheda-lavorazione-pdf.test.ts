@@ -42,7 +42,7 @@ describe("scheda di lavorazione", () => {
     const byte = Buffer.from(pdf.output("arraybuffer"));
     if (process.env.SALVA_PDF) fs.writeFileSync("/tmp/Esempio-scheda-di-lavorazione.pdf", byte);
     const testo = byte.toString("latin1");
-    for (const atteso of ["SCHEDA DI LAVORAZIONE", "PEZZI DA REALIZZARE", "Velluto 500 g", "03/02/2027", "Il Barbiere di Siviglia", "MATERIALI E ALTRE VOCI", "Catena piombata", "Tappeto danza", "Sopra:", "Taglio"]) expect(testo).toContain(atteso);
+    for (const atteso of ["SCHEDA DI LAVORAZIONE", "PEZZI DA REALIZZARE", "VELLUTO 500 G", "03/02/2027", "Il Barbiere di Siviglia", "MATERIALI E ALTRE VOCI", "Catena piombata", "Tappeto danza", "Sopra:", "Taglio"]) expect(testo).toContain(atteso);
     // nessun importo: né i prezzi delle righe né il simbolo dell'euro
     for (const prezzo of preventivo.righe.filter((r) => r.prezzo_unitario > 0).map((r) => r.prezzo_unitario.toLocaleString("it-IT", { minimumFractionDigits: 2 }))) expect(testo).not.toContain(prezzo);
     expect(testo).not.toMatch(/EUR|\\200| € /);

@@ -125,7 +125,7 @@ export function testoScheda(doc: jsPDF, s: SchedaTecnica, x: number, y: number, 
   const riga = (testo: string, passo: number) => { if (scrivi) doc.text(testo, x, yt); yt += passo; };
 
   doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(...INCHIOSTRO);
-  for (const r of spezza(`${s.titolo}${s.quantita > 1 ? `  x ${numero(s.quantita)}` : ""}`, larghezza)) riga(r, 4.8);
+  for (const r of spezza(`${s.titolo.toLocaleUpperCase("it-IT")}${s.quantita > 1 ? `  x ${numero(s.quantita)}` : ""}`, larghezza)) riga(r, 4.8);
   doc.setFont("helvetica", "normal"); doc.setFontSize(9);
   for (const r of spezza([misureScheda(s), ...caratteristicheScheda(s)].join("  ·  "), larghezza)) riga(r, 4.3);
 

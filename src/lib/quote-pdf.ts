@@ -94,7 +94,7 @@ function righeInterne(d: DeptForQuote): string[][] {
   for (const p of st.pieces ?? []) {
     const copie = Number(p.quantity) || 1;
     const dim = `${num(p.width, 1)}×${num(p.height, 1)} ${p.dimUnit}`;
-    righe.push([`${pieceTitle(p)} — ${dim}${p.color ? ` · ${p.color}` : ""}`, `${copie} pz`, "", "", ""]);
+    righe.push([`${pieceTitle(p).toLocaleUpperCase("it-IT")} — ${dim}${p.color ? ` · ${p.color}` : ""}`, `${copie} pz`, "", "", ""]);
   }
   for (const op of st.operations ?? []) {
     const costo = op.quantity * op.rate;

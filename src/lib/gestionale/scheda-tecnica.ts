@@ -71,7 +71,7 @@ export function schedaDaPezzo(pezzo: PieceLine, reparto: string, listino?: Catal
   const forma: PieceShape = pezzo.shape ?? "rect";
   const tagli: TaglioScheda[] = fileTaglioValidi(pezzo.cutFiles).map((f) => ({ nome: f.nome, pezzi: f.pezzi, larghezzaMm: f.larghezzaMm, altezzaMm: f.altezzaMm, linee: f.linee }));
   return {
-    titolo: pieceTitle(pezzo), reparto,
+    titolo: pieceTitle(pezzo).toLocaleUpperCase("it-IT"), reparto,
     forma, larghezza: Number(pezzo.width) || 0, altezza: Number(pezzo.height) || 0, unita: pezzo.dimUnit ?? "cm",
     baseMinore: forma === "trapezoid" && pezzo.widthBottom ? Number(pezzo.widthBottom) : null,
     quantita: Number(pezzo.quantity) > 0 ? Number(pezzo.quantity) : 1,

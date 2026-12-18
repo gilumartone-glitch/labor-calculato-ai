@@ -1,6 +1,7 @@
 import { WorkshopSummaryItems } from "./WorkshopSummaryItems";
 import type { QuoteCollection } from "@/lib/quote-removal";
 import { pieceTitle } from "@/lib/confection";
+import { misureScheda } from "@/lib/gestionale/scheda-tecnica";
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Wrench, FileText, Printer } from "lucide-react";
@@ -185,8 +186,11 @@ export const GeneralSummary = ({
                 {(["pieces", "materials", "operations", "perimeters", "transports"] as QuoteCollection[]).flatMap(collection => (d.state![collection] ?? []).map(row => {
                   const item = row as any;
                   const name = collection === "pieces" ? pieceTitle(item) : item.name || item.description || (collection === "materials" ? d.catalog?.materials.find(m => m.id === item.catalogId)?.name || "Materiale" : "Lavorazione");
+                  const misure = collection === "pieces" ? (item.width > 0 && item.height > 0
+                    ? misureScheda({ forma: item.shape ?? "rect", larghezza: Number(item.width), altezza: Number(item.height), unita: item.dimUnit ?? "cm", baseMinore: item.widthBottom ? Number(item.widthBottom) : null })
+                    : "Misure non indicate") : null;
                   return <li key={`${collection}:${item.id}`} className="border-t border-dashed border-ink/20 pt-2">
-                    <div className="flex justify-between gap-3"><span>{name}</span>{onRemoveItem && canRemoveDepartment?.(d.key) && !item.ghostFromPieceId && <button type="button" aria-label={`Togli ${name} dal preventivo`} onClick={() => onRemoveItem(d.key, collection, item.id)} className="text-destructive underline">Togli</button>}</div>
+                    <div className="flex justify-between gap-3"><span className="min-w-0">{name}{misure && <span className="text-muted-foreground font-mono text-xs"> · {misure}</span>}</span>{onRemoveItem && canRemoveDepartment?.(d.key) && !item.ghostFromPieceId && <button type="button" aria-label={`Togli ${name} dal preventivo`} onClick={() => onRemoveItem(d.key, collection, item.id)} className="text-destructive underline shrink-0">Togli</button>}</div>
                   </li>;
                 }))}
               </ul>}

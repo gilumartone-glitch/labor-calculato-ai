@@ -1,5 +1,7 @@
 # Tasks
 
+- [x] Register Worldline incoming merchant settlements directly in cash as POS through shared rules and service-only server allowlist, retaining bank dates and duplicate protection. Existing 12 Worldline receipts are already fully allocated and left unchanged; no provider refresh requested.
+
 - [x] Falegnameria materials used: one block per sector (legno, plastica, accessori), visible remove button, add from Falegnameria archive, from Gestionale listino (owner chose both) or by hand.
 
 - [x] Falegnameria: department margin now reaches the general summary/quote (also Montaggi, same gap), archive material fields wrap instead of hiding under the summary panel, free material/accessory lines not in the archive, Lab link kept on reload. 3 tests; browser check with writes blocked: free line 2 x 50 EUR + 30% = 130 EUR in page and Riepilogo.

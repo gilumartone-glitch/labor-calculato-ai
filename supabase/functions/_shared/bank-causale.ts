@@ -29,6 +29,13 @@ export function bankCausale(movement: Movement): string {
   const original = movement.description ?? "";
   const amount = movement.amount ?? 0;
 
+  // Worldline merchant settlements are POS receipts, never outgoing charges.
+  if (amount > 0 && (
+    /\bWORLDLINE\s+MERCHANT\s+SERVICES\b/i.test(movement.counterparty_name ?? "") ||
+    /(?:^\s*O\s*\/\s*C\s*|\bORD\s*:\s*|\bORDINANTE\s*:\s*|^\s*)WORLDLINE\s+MERCHANT\s+SERVICES\b/i.test(original) ||
+    /^\s*Bonifico\s+SEPA\s+Italia\s+a\s+Vs\.\s+favore\s+YYY\d{8}\s+WORLDLINE\s+MERCHANT\s+SERVICES\b/i.test(original)
+  )) return "POS";
+
   // PayPal: "name · subject · note".
   if (original.includes(" · ")) return counterpartyName(original.split(" · ")[0]);
 

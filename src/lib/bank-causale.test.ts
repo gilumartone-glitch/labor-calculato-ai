@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 import { bankCausale } from "./bank-causale";
 
 describe("bank payer and recipient causali", () => {
+  it("labels Worldline POS receipts without changing the original bank details", () => {
+    const description = "O/CWORLDLINE MERCHANT SERVICES IT /BENEF/ B.ORD:01005/03200/ B.DES:01005/39840/ ORD:WORLDLINE MERCHANT SERVICES ITALIA DES/BEN:TECNOFRA SOCI";
+    const movement = { amount: 100, description, counterparty_name: "WORLDLINE MERCHANT SERVICES ITALIA" };
+    expect(bankCausale(movement)).toBe("POS");
+    expect(movement.description).toBe(description);
+    expect(bankCausale({ amount: 100, description: "ord:worldline merchant services italia DES/BEN:TECNOFRA" })).toBe("POS");
+    expect(bankCausale({ amount: 100, description: "INCASSO", counterparty_name: "WORLDLINE MERCHANT SERVICES ITALIA" })).toBe("POS");
+  });
   it("finds payer or recipient across real Credem formats", () => {
     const c = (d: string, amount = -1) => bankCausale({ description: d, amount });
     expect(c("Ordinante:  LSDM S.R.L. VIA MAGNA GRAECIA, 121; ulteriori descrizioni: BONIFICO A CREDITO          OCRET Fattura", 10)).toBe("LSDM");

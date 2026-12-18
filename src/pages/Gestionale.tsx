@@ -473,15 +473,21 @@ const Gestionale = () => {
   const { can } = usePermissions();
   const puoScrivere = can("gestionale", "write");
 
-  const [parametri] = useSearchParams();
+  const [parametri, setParametri] = useSearchParams();
   const [documentoIniziale, setDocumentoIniziale] = useState<string | null>(parametri.get("doc"));
   // arrivando da Progettazione con un preventivo appena numerato si apre subito l'invio per email
   // «1» è la vecchia forma, valeva solo per l'email
   const chiesto = parametri.get("invia");
-  const inviaSubito: ModoInvio | null =
+  const [inviaSubito, setInviaSubito] = useState<ModoInvio | null>(
     chiesto === "1" || chiesto === "email" ? "email"
     : chiesto === "whatsapp" || chiesto === "entrambi" ? chiesto
-    : null;
+    : null);
+  // l'invio si apre da solo una volta sola: poi la richiesta esce anche dall'indirizzo,
+  // così ricaricando la pagina o riaprendo il documento non riparte l'invio
+  const invioAperto = useCallback(() => {
+    setInviaSubito(null);
+    setParametri((p) => { const n = new URLSearchParams(p); n.delete("invia"); return n; }, { replace: true });
+  }, [setParametri]);
   const [tab, setTab] = useState("documenti");
   // Banche: gli stessi conti della Contabilità (saldi, movimenti, associazione alle competenze).
   // Li vede solo chi li vede già lì.
@@ -764,7 +770,7 @@ const Gestionale = () => {
               <DocumentiTab
                 anagrafiche={anagrafiche} aliquote={aliquote} condizioni={condizioni} articoli={articoli} varianti={varianti}
                 puoScrivere={puoScrivere} onAnagraficheChanged={caricaClientiFornitori}
-                documentoIniziale={documentoIniziale} inviaSubito={inviaSubito}
+                documentoIniziale={documentoIniziale} inviaSubito={inviaSubito} onInvioAperto={invioAperto}
               />
             </TabsContent>
 

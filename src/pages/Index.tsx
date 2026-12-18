@@ -23,6 +23,7 @@ import { uid } from "@/lib/format";
 import { workerHourlyCost, workshopSalePrice } from "@/lib/workshop-shared";
 import { dettaglioFalegnameria, type RigaIngresso, type SettoreFalegnameria } from "@/lib/falegnameria-preventivo";
 import { CustomerType, priceMultiplier } from "@/lib/pricing";
+import { clienteDaStato } from "@/lib/scheda-cliente";
 import Falegnameria from "./Falegnameria";
 import Montaggi from "./Montaggi";
 import MagazzinoCalc from "./MagazzinoCalc";
@@ -304,8 +305,14 @@ const Index = () => {
       let toWrite = serialized;
       try {
         const prev = JSON.parse(localStorage.getItem(STATE_KEY) || "null");
-        if (prev?.salesCarts && typeof prev.salesCarts === "object") {
-          toWrite = JSON.stringify({ ...snap, salesCarts: prev.salesCarts });
+        // Anche il cliente della scheda lo scrive un altro componente (barra delle schede).
+        const cliente = clienteDaStato(prev);
+        if ((prev?.salesCarts && typeof prev.salesCarts === "object") || cliente) {
+          toWrite = JSON.stringify({
+            ...snap,
+            ...(prev?.salesCarts && typeof prev.salesCarts === "object" ? { salesCarts: prev.salesCarts } : {}),
+            ...(cliente ? { cliente } : {}),
+          });
         }
       } catch { /* stato precedente illeggibile: si scrive quello nuovo */ }
       localStorage.setItem(STATE_KEY, toWrite);

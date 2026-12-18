@@ -59,3 +59,26 @@ describe("email dell'estratto conto", () => {
     expect(emailEstrattoConto({ alGiorno: "2027-02-10", residuo: 0, scaduto: 0 }, azienda).testo).toContain("non risultano importi da saldare");
   });
 });
+
+describe("stato dell'invio di un documento", () => {
+  const riga = (esito: "inviata" | "errore", creato_il: string, destinatari = ["cliente@example.com"]) => ({ esito, creato_il, destinatari, errore: esito === "errore" ? "casella piena" : null });
+
+  it("senza invii il documento non è mai partito", async () => {
+    const { statoInvio } = await import("./invio-email");
+    expect(statoInvio([])).toEqual({ stato: "mai" });
+  });
+
+  it("riporta l'ultimo invio riuscito e quante volte è partito, anche se un tentativo dopo è fallito", async () => {
+    const { statoInvio } = await import("./invio-email");
+    expect(statoInvio([
+      riga("errore", "2026-12-18T17:00:00Z"),
+      riga("inviata", "2026-12-18T16:00:00Z", ["nuovo@example.com"]),
+      riga("inviata", "2026-12-17T09:00:00Z"),
+    ])).toEqual({ stato: "inviato", quando: "2026-12-18T16:00:00Z", destinatari: ["nuovo@example.com"], volte: 2 });
+  });
+
+  it("solo tentativi falliti: il documento non risulta inviato", async () => {
+    const { statoInvio } = await import("./invio-email");
+    expect(statoInvio([riga("errore", "2026-12-18T17:00:00Z")])).toEqual({ stato: "non_riuscito", quando: "2026-12-18T17:00:00Z", errore: "casella piena" });
+  });
+});

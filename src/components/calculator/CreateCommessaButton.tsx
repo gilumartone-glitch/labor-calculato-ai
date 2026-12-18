@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { leggiClienteScheda } from "@/lib/scheda-cliente";
 import { Workflow, Loader2, PackageCheck } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -356,6 +357,11 @@ export const CreateCommessaButton = ({
         const ds = readDesignState() as { passepartoutOrder?: string; passepartoutQuote?: string };
         const ppNum = (ppOrder || ds.passepartoutOrder || "").trim() || (ppQuote || ds.passepartoutQuote || "").trim();
         if (ppNum) setForm((f) => ({ ...f, refType: "OC", refNumber: ppNum }));
+      }
+      {
+        // Il cliente messo sulla scheda di Progettazione arriva già compilato (si può cambiare).
+        const daScheda = leggiClienteScheda();
+        if (daScheda) setForm((f) => ({ ...f, cliente: daScheda.nome }));
       }
       if (defaultTitle && defaultTitle.trim()) {
         // Auto-sync titolo con il nome della schedina (Progetto N) ad ogni apertura.

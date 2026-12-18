@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, KeyboardEvent } from "react";
-import { Plus, X, Send, Pencil, Loader2, Check, History, RotateCcw, Trash2, Users2, ChevronDown, Search } from "lucide-react";
+import { Plus, X, Send, Pencil, UserRound, Loader2, Check, History, RotateCcw, Trash2, Users2, ChevronDown, Search } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ShareDraftDialog } from "./ShareDraftDialog";
+import { SceltaCliente } from "@/components/gestionale/SceltaCliente";
+import { leggiClienteScheda, scriviClienteScheda, type ClienteScheda } from "@/lib/scheda-cliente";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -307,6 +309,17 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
   const [sendBusy, setSendBusy] = useState(false);
   const [sendTitolo, setSendTitolo] = useState("");
   const [sendCliente, setSendCliente] = useState("");
+  // Cliente della scheda aperta: sta nello stato della scheda e si salva con lei
+  const [clienteScheda, setClienteScheda] = useState<ClienteScheda | null>(() => leggiClienteScheda());
+  useEffect(() => {
+    const rileggi = () => setClienteScheda(leggiClienteScheda());
+    window.addEventListener("officina:draft-state-loaded", rileggi);
+    window.addEventListener("officina:draft-state-changed", rileggi);
+    return () => {
+      window.removeEventListener("officina:draft-state-loaded", rileggi);
+      window.removeEventListener("officina:draft-state-changed", rileggi);
+    };
+  }, []);
   const [sendImporto, setSendImporto] = useState<number>(0);
   const [sendReparto, setSendReparto] = useState<CommessaReparto>("tappezzeria");
   const [sendPriorita, setSendPriorita] = useState<CommessaPriorita>("media");
@@ -691,7 +704,7 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
     const revTitolo = snap?._revisionTitolo || snap?.revision?.titolo || snap?.jobName;
     const revCliente = snap?._revisionCliente || snap?.revision?.cliente;
     setSendTitolo((revTitolo as string) || active.name || "Progetto");
-    setSendCliente((revCliente as string) || "");
+    setSendCliente((revCliente as string) || leggiClienteScheda()?.nome || "");
     setSendImporto(computeDefaultAmount(snap));
     setSendReparto("tappezzeria");
     setSendPriorita("media");
@@ -1138,6 +1151,37 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
                 </div>
               ) : (
                 <span className="text-sm text-muted-foreground">Nessuna scheda aperta</span>
+              )}
+
+              {/* Cliente della scheda: dall'archivio clienti del Gestionale */}
+              {activeDraft && (
+                <div className="inline-flex items-center rounded-sm border-2 border-ink/25 max-w-[46vw] sm:max-w-[280px]">
+                  <SceltaCliente
+                    sceltoId={clienteScheda?.id ?? null}
+                    onScegli={(a) => { scriviClienteScheda({ id: a.id, nome: a.ragione_sociale }); toast.success(`Cliente della scheda: ${a.ragione_sociale}`); }}
+                  >
+                    <button
+                      type="button"
+                      aria-label="Cliente della scheda"
+                      title={clienteScheda ? `Cliente: ${clienteScheda.nome} — clicca per cambiarlo` : "Scegli un cliente già in archivio: verrà riportato nel preventivo e nell'invio al Flow"}
+                      className="inline-flex items-center gap-1.5 min-w-0 px-2.5 py-1.5 text-sm font-semibold text-ink/80 hover:text-ink"
+                    >
+                      <UserRound className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{clienteScheda ? clienteScheda.nome : "Cliente…"}</span>
+                    </button>
+                  </SceltaCliente>
+                  {clienteScheda && (
+                    <button
+                      type="button"
+                      onClick={() => scriviClienteScheda(null)}
+                      aria-label="Togli il cliente dalla scheda"
+                      title="Togli il cliente dalla scheda"
+                      className="w-6 h-6 mr-1 grid place-items-center opacity-60 hover:opacity-100 hover:text-destructive"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               )}
 
               {/* Selettore compatto di tutte le schede */}

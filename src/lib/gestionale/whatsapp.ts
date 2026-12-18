@@ -157,3 +157,10 @@ export async function caricaPdf(nomeFile: string, pdf: Uint8Array, documentoId?:
   if (riga.error) throw new Error(`Non riesco a creare il collegamento: ${riga.error.message}`);
   return `${SITO}/d/${codice}`;
 }
+
+/** Quando è stato preparato un collegamento WhatsApp per un documento (dal più recente). Elenco vuoto se non si può leggere. */
+export async function collegamentiDelDocumento(documentoId: string): Promise<string[]> {
+  const { data, error } = await db.from("gest_link_documenti").select("creato_il").eq("documento_id", documentoId)
+    .order("creato_il", { ascending: false }).limit(20);
+  return error ? [] : (data as { creato_il: string }[]).map((r) => r.creato_il);
+}

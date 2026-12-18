@@ -19,6 +19,8 @@ import {
 export type EmailDaInviare = {
   a: string; oggetto: string; testo: string; nomeFile: string;
   contesto: ContestoEmail; documentoId?: string | null; anagraficaId?: string | null;
+  /** Il documento è appena stato guardato (anteprima di Progettazione prima di dargli il numero): non si ripete l'anteprima. */
+  giaVisto?: boolean;
 };
 
 const quando = (iso: string) => new Date(iso).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -49,7 +51,7 @@ export const InviaEmailDialog = ({ email, onClose, creaPdf }: {
   const [tentativo, setTentativo] = useState(0);
   /** Prima di scrivere il messaggio si guarda il documento che parte. */
   const [visto, setVisto] = useState(false);
-  useEffect(() => { setVisto(false); }, [email]);
+  useEffect(() => { setVisto(email?.giaVisto === true); }, [email]);
 
   useEffect(() => {
     if (!email) return;
@@ -77,7 +79,7 @@ export const InviaEmailDialog = ({ email, onClose, creaPdf }: {
   }, [da, firme, email, caselle]);
 
   if (!email) return null;
-  if (!visto) return <AnteprimaPdfDialog nomeFile={email.nomeFile} creaPdf={creaPdf} prosegui={() => setVisto(true)} onClose={onClose} />;
+  if (!visto && !email.giaVisto) return <AnteprimaPdfDialog nomeFile={email.nomeFile} creaPdf={creaPdf} prosegui={() => setVisto(true)} onClose={onClose} />;
 
   const disponibili = caselle ? casellePerContesto(email.contesto, caselle) : [];
   const diretto = disponibili.length > 0;

@@ -1,19 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronsUpDown, FilePlus2, FileText, Loader2, Mail, MessageCircle, RefreshCw, Send } from "lucide-react";
+import { ChevronsUpDown, FilePlus2, FileText, Loader2, Mail, MessageCircle, RefreshCw, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { usePermissions } from "@/hooks/usePermissions";
-import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
 import { eur } from "@/lib/format";
-import { cercaClientiPreventivo, elencoAliquote, numeroDocumento, type AliquotaIva, type Anagrafica } from "@/lib/gestionale/documenti";
+import { elencoAliquote, leggiCliente, numeroDocumento, type AliquotaIva, type Anagrafica } from "@/lib/gestionale/documenti";
 import { emailCliente } from "@/lib/gestionale/email-documento";
 import {
   aggiornaBozzaDaScheda, creaPreventivoDaScheda, preventiviDellaScheda, preventivoDaProgettazione,
@@ -21,6 +17,8 @@ import {
 } from "@/lib/gestionale/da-progettazione";
 import { pdfAnteprimaCliente } from "@/lib/quote-pdf";
 import { AnteprimaPdfDialog } from "./AnteprimaPdf";
+import { SceltaCliente } from "./SceltaCliente";
+import { leggiClienteScheda, scriviClienteScheda } from "@/lib/scheda-cliente";
 
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MEZZO_LABEL = { email: "Email", whatsapp: "WhatsApp", entrambi: "Email e WhatsApp", niente: "Non inviare" } as const;
@@ -47,13 +45,10 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
   className?: string;
 }) => {
   const { can } = usePermissions();
-  const { user } = useAuth();
   const navigate = useNavigate();
   const [aperto, setAperto] = useState(false);
   const [dati, setDati] = useState<{ aliquote: AliquotaIva[]; esistenti: PreventivoScheda[]; draftId: string | null; foto: RiepilogoProgetto } | null>(null);
   const [cliente, setCliente] = useState<Anagrafica | null>(null);
-  const [cercaCliente, setCercaCliente] = useState("");
-  const [scegliCliente, setScegliCliente] = useState(false);
   const [produzione, setProduzione] = useState("");
   const [validita, setValidita] = useState("30");
   /** Come mandarlo al cliente appena preso il numero. */
@@ -61,20 +56,18 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
   const [occupato, setOccupato] = useState<"" | "numero" | "bozza" | string>("");
   /** Il documento si guarda prima di dargli il numero: dopo non si cancella più. */
   const [anteprima, setAnteprima] = useState(false);
-  const clienti = useQuery({
-    queryKey: ["gest-clienti-preventivo", user?.id, cercaCliente],
-    queryFn: () => cercaClientiPreventivo(cercaCliente),
-    enabled: !!user && aperto && scegliCliente,
-  });
 
   useEffect(() => {
     if (!aperto) return;
-    setDati(null); setCliente(null); setCercaCliente(""); setScegliCliente(false); setProduzione(""); setOccupato("");
+    setDati(null); setCliente(null); setProduzione(""); setOccupato("");
     const draftId = schedaAttiva();
     const foto = riepilogo();
     Promise.all([elencoAliquote(), preventiviDellaScheda(draftId)])
       .then(([aliquote, esistenti]) => setDati({ aliquote, esistenti, draftId, foto }))
       .catch((e) => { errore(e); setAperto(false); });
+    // il cliente messo sulla scheda arriva già scelto (si può comunque cambiare)
+    const daScheda = draftId ? leggiClienteScheda() : null;
+    if (daScheda) leggiCliente(daScheda.id).then((a) => { if (a) setCliente((gia) => gia ?? a); }).catch(() => undefined);
   }, [aperto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const preventivo = useMemo(() => (dati ? preventivoDaProgettazione(dati.foto, dati.aliquote) : null), [dati]);
@@ -170,34 +163,12 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
               <div className="grid gap-3">
                 <div>
                   <Label>Cliente</Label>
-                  <Popover open={scegliCliente} onOpenChange={setScegliCliente}>
-                    <PopoverTrigger asChild>
-                      <Button variant="outline" role="combobox" aria-label="Cliente" aria-expanded={scegliCliente} className="w-full justify-between font-normal">
-                        <span className="truncate">{cliente ? cliente.ragione_sociale : "Scegli il cliente…"}</span>
-                        <ChevronsUpDown className="w-4 h-4 opacity-50 shrink-0" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="p-0 w-[420px]" align="start">
-                      <Command shouldFilter={false}>
-                        <CommandInput value={cercaCliente} onValueChange={setCercaCliente} placeholder="Cerca nome, codice Mexal, partita IVA o email…" />
-                        <CommandList>
-                          {clienti.isFetching ? <p className="p-3 text-sm text-muted-foreground">Cerco nell'archivio clienti…</p>
-                            : clienti.isError ? <p role="alert" className="p-3 text-sm text-destructive">Non riesco a leggere i clienti. <Button size="sm" variant="outline" onClick={() => void clienti.refetch()}>Riprova</Button></p>
-                            : <CommandEmpty>Nessun cliente trovato: aggiungilo in Gestionale › Clienti e fornitori.</CommandEmpty>}
-                          <CommandGroup>
-                            {!clienti.isFetching && !clienti.isError && (clienti.data?.clienti ?? []).map((a) => (
-                              <CommandItem key={a.id} value={a.id} onSelect={() => { setCliente(a); setScegliCliente(false); }}>
-                                <Check className={`w-4 h-4 mr-1 ${a.id === cliente?.id ? "opacity-100" : "opacity-0"}`} />
-                                <span className="min-w-0 flex-1"><span className="block truncate">{a.ragione_sociale}</span><span className="block truncate text-xs text-muted-foreground">{[a.codice_mexal ? `Mexal ${a.codice_mexal}` : null, emailCliente(a)].filter(Boolean).join(" · ")}</span></span>
-                                <span className="ml-auto pl-2 font-mono text-xs text-muted-foreground">{a.partita_iva ?? a.codice}</span>
-                              </CommandItem>
-                            ))}
-                          </CommandGroup>
-                        </CommandList>
-                        {(clienti.data?.totale ?? 0) > 50 && <p className="p-2 text-xs text-muted-foreground border-t">Primi 50 di {clienti.data!.totale} clienti: scrivi per cercare in tutto l'archivio.</p>}
-                      </Command>
-                    </PopoverContent>
-                  </Popover>
+                  <SceltaCliente sceltoId={cliente?.id ?? null} onScegli={(a) => { setCliente(a); if (dati.draftId) scriviClienteScheda({ id: a.id, nome: a.ragione_sociale }); }}>
+                    <Button variant="outline" role="combobox" aria-label="Cliente" className="w-full justify-between font-normal">
+                      <span className="truncate">{cliente ? cliente.ragione_sociale : "Scegli il cliente…"}</span>
+                      <ChevronsUpDown className="w-4 h-4 opacity-50 shrink-0" />
+                    </Button>
+                  </SceltaCliente>
                   <p className="text-xs text-muted-foreground mt-1">Unico archivio clienti del Gestionale, inclusi quelli importati da Mexal.</p>
                   {cliente && <p className="text-xs mt-1">{emailCliente(cliente) ? `Destinatario email: ${emailCliente(cliente)}` : "Nessuna email salvata: potrai scriverla prima dell'invio."}</p>}
                 </div>

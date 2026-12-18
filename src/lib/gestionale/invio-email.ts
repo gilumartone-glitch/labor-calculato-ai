@@ -94,3 +94,17 @@ export async function storicoEmail(f: { documento_id?: string | null; anagrafica
   const { data, error } = await q;
   return error ? [] : (data as EmailInviata[]);
 }
+
+export type StatoInvio =
+  | { stato: "inviato"; quando: string; destinatari: string[]; volte: number }
+  | { stato: "non_riuscito"; quando: string; errore: string | null }
+  | { stato: "mai" };
+
+/** Che cosa dire di un documento: già inviato per email (ultimo invio riuscito e quante volte), ultimo tentativo fallito, o mai inviato. */
+export function statoInvio(storico: Pick<EmailInviata, "esito" | "creato_il" | "destinatari" | "errore">[]): StatoInvio {
+  const ordinati = [...storico].sort((a, b) => b.creato_il.localeCompare(a.creato_il));
+  const riusciti = ordinati.filter((e) => e.esito === "inviata");
+  if (riusciti.length > 0) return { stato: "inviato", quando: riusciti[0].creato_il, destinatari: riusciti[0].destinatari, volte: riusciti.length };
+  if (ordinati.length > 0) return { stato: "non_riuscito", quando: ordinati[0].creato_il, errore: ordinati[0].errore };
+  return { stato: "mai" };
+}

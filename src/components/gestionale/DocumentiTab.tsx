@@ -3,7 +3,7 @@ import { AutofatturaDialog } from "./AutofatturaDialog";
 import { FatturaMexalDialog, RigaFatturaMexal, SceltaPeriodo } from "./FattureMexal";
 import { fattureDaMexal, nelPeriodo, type FatturaDaMexal, type Periodo } from "@/lib/gestionale/prima-nota-storica";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Workflow, MessageCircle, ArrowLeft, Plus, Loader2, Trash2, Check, Ban, ArrowRight, ChevronDown, ChevronsUpDown, Save, ArrowUp, ArrowDown, UserPlus, FileCode2, Printer, Search, Mail, PencilRuler, Hammer } from "lucide-react";
+import { Workflow, MessageCircle, ArrowLeft, Plus, Loader2, Trash2, Check, Ban, ArrowRight, ChevronDown, ChevronsUpDown, Save, ArrowUp, ArrowDown, UserPlus, FileCode2, Printer, Search, Mail, MailCheck, PencilRuler, Hammer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -37,7 +37,8 @@ import { contenutoScheda, creaPdfSchedaLavorazione, nomeFileSchedaLavorazione } 
 import { schedaProgettazione } from "@/lib/gestionale/da-progettazione";
 import { useNavigate } from "react-router-dom";
 import { conDisegno, leggiSchede } from "@/lib/gestionale/scheda-tecnica";
-import type { ContestoEmail } from "@/lib/gestionale/invio-email";
+import { statoInvio, storicoEmail, type ContestoEmail, type EmailInviata } from "@/lib/gestionale/invio-email";
+import { collegamentiDelDocumento } from "@/lib/gestionale/whatsapp";
 import { emailCliente, oggettoEmail, testoEmail } from "@/lib/gestionale/email-documento";
 import { creaPdfDocumento, nomeFilePdf } from "@/lib/gestionale/stampa-pdf";
 import { leggiAzienda, logoAzienda } from "@/lib/gestionale/azienda";
@@ -207,9 +208,13 @@ type EditorProps = {
   onAnagraficheChanged: () => void;
   /** apre subito l'invio per email (preventivo appena numerato da Progettazione) */
   inviaSubito?: ModoInvio | null;
+  /** l'invio automatico si è aperto: chi ha chiesto l'apertura la considera fatta */
+  onInvioAperto?: () => void;
 };
 
-const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, articoli, varianti, puoScrivere, onBack, onApri, onAnagraficheChanged, inviaSubito }: EditorProps) => {
+const quandoInvio = (iso: string) => new Date(iso).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, articoli, varianti, puoScrivere, onBack, onApri, onAnagraficheChanged, inviaSubito, onInvioAperto }: EditorProps) => {
   const [loading, setLoading] = useState(true);
   const [documento, setDocumento] = useState<Documento | null>(null);
   const [testata, setTestata] = useState<Testata | null>(null);
@@ -227,6 +232,14 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   const [autofattura, setAutofattura] = useState(false);
   const [email, setEmail] = useState<EmailDaInviare | null>(null);
   const [whatsapp, setWhatsapp] = useState<DaInviareWhatsApp | null>(null);
+  /** Che cosa è già partito per questo documento: email dal registro degli invii, collegamenti WhatsApp preparati. */
+  const [inviate, setInviate] = useState<EmailInviata[]>([]);
+  const [suWhatsApp, setSuWhatsApp] = useState<string[]>([]);
+  const caricaInvii = useCallback(() => {
+    void storicoEmail({ documento_id: documentoId }).then(setInviate);
+    void collegamentiDelDocumento(documentoId).then(setSuWhatsApp);
+  }, [documentoId]);
+  useEffect(() => { caricaInvii(); }, [caricaInvii]);
   /** Riga su cui portare il cursore dopo un'aggiunta o una cancellazione da tastiera. */
   const rigaDaFocalizzare = useRef<number | null>(null);
   const azioneTastiera = useRef<(a: AzioneTastiera) => void>(() => {});
@@ -302,14 +315,24 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   // preventivo appena numerato da Progettazione: si apre da solo l'invio per email, una volta
   const invioAperto = useRef(false);
   const whatsappFatto = useRef(false);
+  // la richiesta si legge una volta, all'apertura: poi chi l'ha fatta la ritira (anche dall'indirizzo della pagina)
+  const modoInvio = useRef<ModoInvio | null>(inviaSubito ?? null);
+  // l'anteprima è appena stata guardata in Progettazione, prima di dare il numero: qui non si ripete
+  const anteprimaGiaVista = useRef(false);
   useEffect(() => {
-    if (!inviaSubito || invioAperto.current || loading || !documento || documento.stato !== "confermato") return;
+    const modo = modoInvio.current;
+    if (!modo || invioAperto.current || loading || !documento || documento.stato !== "confermato") return;
     invioAperto.current = true;
     // con «entrambi» parte l'email; WhatsApp si apre quando si chiude il riquadro dell'email
-    const quale = inviaSubito === "whatsapp" ? "[data-whatsapp]" : "[data-email]";
-    const t = setTimeout(() => document.querySelector<HTMLButtonElement>(`[data-gestionale] ${quale}, ${quale}`)?.click(), 150);
+    const quale = modo === "whatsapp" ? "[data-whatsapp]" : "[data-email]";
+    const t = setTimeout(() => {
+      anteprimaGiaVista.current = true;
+      document.querySelector<HTMLButtonElement>(`[data-gestionale] ${quale}, ${quale}`)?.click();
+      onInvioAperto?.();
+    }, 150);
     return () => clearTimeout(t);
-  }, [inviaSubito, loading, documento]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, documento]);
 
   if (loading || !documento || !testata) {
     return <div className="grid place-items-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>;
@@ -335,12 +358,14 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
     condizione: condizioni.find((c) => c.id === testata.condizione_pagamento_id) ?? null,
   });
   const preparaEmail = async () => {
+    const giaVisto = anteprimaGiaVista.current;
+    anteprimaGiaVista.current = false;
     setOccupato(true);
     try {
       const azienda = await leggiAzienda();
       const dati = datiStampa();
       setEmail({ a: emailCliente(anagrafica), oggetto: oggettoEmail(dati, azienda), testo: testoEmail(dati, azienda), nomeFile: nomeFilePdf(dati),
-        contesto: documento.tipo as ContestoEmail, documentoId: documento.id, anagraficaId: testata.anagrafica_id });
+        contesto: documento.tipo as ContestoEmail, documentoId: documento.id, anagraficaId: testata.anagrafica_id, giaVisto });
     } catch (e) { errore(e); } finally { setOccupato(false); }
   };
   const pdfPerEmail = async (): Promise<Uint8Array> => {
@@ -349,6 +374,8 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   };
   /** Manda il documento su WhatsApp: il PDF si carica e nel messaggio ci va il link. */
   const preparaWhatsApp = (giaVisto = false) => {
+    giaVisto = giaVisto || anteprimaGiaVista.current;
+    anteprimaGiaVista.current = false;
     const dati = datiStampa();
     setWhatsapp({
       documento: { tipo: documento.tipo, numero: documento.numero, anno: documento.anno, serie: documento.serie,
@@ -628,6 +655,48 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
           )}
         </div>
       </div>
+
+      {(() => {
+        // Si capisce subito se il documento è già partito, e da qui si torna alla scheda di Progettazione
+        if (passivo || documento.stato !== "confermato") return null;
+        const invio = statoInvio(inviate);
+        const daProgettazione = Boolean(documento.design_draft_id) && (documento.tipo === "preventivo" || documento.tipo === "ordine");
+        if (invio.stato === "mai" && suWhatsApp.length === 0 && documento.tipo !== "preventivo" && !daProgettazione) return null;
+        const partito = invio.stato === "inviato";
+        return (
+          <div role="status" data-testid="stato-invio"
+            className={`flex flex-wrap items-center gap-x-4 gap-y-2 text-sm border-2 rounded-sm px-3 py-2 ${partito ? "border-primary/50 bg-primary/5" : "border-ink/20 bg-paper"}`}>
+            <div className="min-w-0 flex-1 space-y-0.5">
+              {invio.stato === "inviato" && (
+                <p className="flex items-center gap-1.5 font-semibold">
+                  <MailCheck className="w-4 h-4 shrink-0 text-primary" />
+                  <span>Inviato per email il {quandoInvio(invio.quando)} a {invio.destinatari.join(", ")}{invio.volte > 1 ? ` (inviato ${invio.volte} volte)` : ""}</span>
+                </p>
+              )}
+              {invio.stato === "non_riuscito" && (
+                <p className="flex items-center gap-1.5 font-semibold text-destructive">
+                  <Mail className="w-4 h-4 shrink-0" />
+                  <span>Email non partita: l'ultimo tentativo del {quandoInvio(invio.quando)} non è riuscito{invio.errore ? ` (${invio.errore})` : ""}</span>
+                </p>
+              )}
+              {suWhatsApp.length > 0 && (
+                <p className="flex items-center gap-1.5">
+                  <MessageCircle className="w-4 h-4 shrink-0" />
+                  <span>Messaggio WhatsApp preparato il {quandoInvio(suWhatsApp[0])}: l'invio si conferma in WhatsApp</span>
+                </p>
+              )}
+              {invio.stato === "mai" && suWhatsApp.length === 0 && (
+                <p className="text-muted-foreground">Non ancora inviato al cliente.</p>
+              )}
+            </div>
+            {daProgettazione && (
+              <Button size="sm" variant={partito ? "default" : "outline"} disabled={occupato} onClick={apriProgettazione}>
+                <PencilRuler className="w-4 h-4 mr-1" /> Torna a Progettazione
+              </Button>
+            )}
+          </div>
+        );
+      })()}
 
       {documento.stato === "annullato" && (
         <p className="text-sm border-2 border-destructive/40 bg-destructive/5 rounded-sm px-3 py-2">
@@ -979,8 +1048,8 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
         onOpenChange={setNuovaAnagrafica}
         onSaved={(a) => { onAnagraficheChanged(); setTestata((p) => (p ? { ...p, anagrafica_id: a.id, pagamento: p.pagamento ?? a.pagamento } : p)); setModificato(true); }}
       />
-      <InviaEmailDialog email={email} onClose={() => { setEmail(null); if (inviaSubito === "entrambi" && !whatsappFatto.current) { whatsappFatto.current = true; preparaWhatsApp(true); } }} creaPdf={pdfPerEmail} />
-      <InviaWhatsAppDialog invio={whatsapp} onClose={() => setWhatsapp(null)} />
+      <InviaEmailDialog email={email} onClose={() => { setEmail(null); caricaInvii(); if (modoInvio.current === "entrambi" && !whatsappFatto.current) { whatsappFatto.current = true; preparaWhatsApp(true); } }} creaPdf={pdfPerEmail} />
+      <InviaWhatsAppDialog invio={whatsapp} onClose={() => { setWhatsapp(null); caricaInvii(); }} />
       <AutofatturaDialog
         onClose={() => setAutofattura(false)}
         fattura={autofattura ? {
@@ -1012,7 +1081,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
 /* ------------------------------------------------------------------ */
 /* Elenco documenti                                                    */
 /* ------------------------------------------------------------------ */
-const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, puoScrivere, onAnagraficheChanged, documentoIniziale, inviaSubito }: {
+const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, puoScrivere, onAnagraficheChanged, documentoIniziale, inviaSubito, onInvioAperto }: {
   anagrafiche: Anagrafica[];
   aliquote: AliquotaIva[];
   condizioni: CondizionePagamento[];
@@ -1023,6 +1092,7 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
   /** Documento da aprire subito (es. arrivando da Progettazione). */
   documentoIniziale?: string | null;
   inviaSubito?: ModoInvio | null;
+  onInvioAperto?: () => void;
 }) => {
   const [tipo, setTipo] = useState<TipoDocumento>("preventivo");
   const [documenti, setDocumenti] = useState<Documento[]>([]);
@@ -1098,6 +1168,7 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
         onBack={() => setAperto(null)}
         onApri={(id, t) => { setTipo(t); setAperto(id); }}
         inviaSubito={aperto === documentoIniziale ? inviaSubito : null}
+        onInvioAperto={onInvioAperto}
         onAnagraficheChanged={onAnagraficheChanged}
       />
     );

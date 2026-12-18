@@ -327,6 +327,14 @@ export async function cercaClientiPreventivo(cerca: string): Promise<{ clienti: 
   return { clienti: clienti.map((a) => ({ ...a, fido: a.fido == null ? null : Number(a.fido) })), totale: res.count ?? clienti.length };
 }
 
+/** Un cliente dell'archivio, dal suo id (es. quello messo sulla scheda di Progettazione). Null se non c'è più. */
+export async function leggiCliente(id: string): Promise<Anagrafica | null> {
+  const a = esito<Anagrafica | null>(
+    await db.from("gest_anagrafiche").select("*").eq("id", id).eq("is_cliente", true).is("archiviato_il", null).maybeSingle(),
+  );
+  return a ? { ...a, fido: a.fido == null ? null : Number(a.fido) } : null;
+}
+
 /** Tutte le anagrafiche attive. Legge a pagine: il database restituisce al massimo 1000 righe per richiesta. */
 export async function elencoAnagrafiche(): Promise<Anagrafica[]> {
   const tutte: Anagrafica[] = [];

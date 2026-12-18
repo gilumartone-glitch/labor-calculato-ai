@@ -32,6 +32,8 @@ import { DraftTabsBar } from "@/components/design/DraftTabsBar";
 import { NotificationsBell } from "@/components/produzione/NotificationsBell";
 import { usePermissions } from "@/hooks/usePermissions";
 import { ReadOnlyBoundary } from "@/components/ReadOnlyBoundary";
+import { removeQuoteItem } from "@/lib/quote-removal";
+import { getProductWorks } from "@/components/calculator/types";
 import { withoutSalesLine } from "@/lib/sales-cart";
 
 type TabKey = DepartmentKey | "magazzino" | "stampa3d" | "montaggi" | "riepilogo";
@@ -717,7 +719,7 @@ const Index = () => {
   })).filter((d) => {
     // Escludi reparti senza lavorazioni/materiali e con totale 0.
     const s = d.state;
-    const hasContent = (s?.pieces?.length ?? 0) > 0 || (s?.materials?.length ?? 0) > 0;
+    const hasContent = [s.pieces, s.materials, s.operations, s.perimeters, s.transports].some(rows => rows?.length > 0);
     return hasContent && (d.totals?.total ?? 0) > 0;
   }).concat(workshopSummaryData as any).concat(salesSummary ? [salesSummary as any] : []);
 
@@ -948,6 +950,9 @@ const Index = () => {
                 setSconti={setSconti}
                 departments={summaryData}
                 subProjects={subProjects}
+                canRemoveDepartment={key => canDepartment("progettazione", key, "write")}
+                onRemoveItem={(key, collection, id, pieceId) => setDept(key as DepartmentKey)(removeQuoteItem(departments[key as DepartmentKey], collection, id, pieceId))}
+                onRemoveProductWork={can("preventivi", "write") ? (subId, id) => setSubProjects(prev => prev.map(sp => sp.id === subId ? { ...sp, productWorks: getProductWorks(sp).filter(w => w.id !== id), assemblyLab: undefined } : sp)) : undefined}
                 onRemoveSale={canDepartment("progettazione", "magazzino", "write") ? (categoria, indice) => {
                   const snap = JSON.parse(localStorage.getItem(STATE_KEY) || "{}");
                   localStorage.setItem(STATE_KEY, JSON.stringify(withoutSalesLine(snap, categoria, indice)));

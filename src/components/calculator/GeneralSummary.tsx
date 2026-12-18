@@ -1,3 +1,6 @@
+import { WorkshopSummaryItems } from "./WorkshopSummaryItems";
+import type { QuoteCollection } from "@/lib/quote-removal";
+import { pieceTitle } from "@/lib/confection";
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Wrench, FileText, Printer } from "lucide-react";
@@ -27,6 +30,9 @@ interface GeneralSummaryProps {
   /** Sconti del preventivo: uno per reparto e uno sul totale */
   sconti?: Sconti;
   setSconti?: (s: Sconti) => void;
+  canRemoveDepartment?: (key: string) => boolean;
+  onRemoveItem?: (department: string, collection: QuoteCollection, id: string, pieceId?: string) => void;
+  onRemoveProductWork?: (subId: string, id: string) => void;
   onRemoveSale?: (categoria: string, indice: number) => void;
   departments: {
     key: string;
@@ -56,7 +62,7 @@ interface GeneralSummaryProps {
 export const GeneralSummary = ({
   jobName, setJobName, quantity, setQuantity,
   vat, setVat, applyVat, setApplyVat, sconti, setSconti,
-  departments, subProjects = [], onRemoveSale,
+  departments, subProjects = [], onRemoveSale, onRemoveItem, canRemoveDepartment, onRemoveProductWork,
 }: GeneralSummaryProps) => {
   /** A sinistra: i conti dei reparti oppure il documento come lo riceve il cliente. */
   const [vista, setVista] = useState<"riepilogo" | "anteprima">("riepilogo");
@@ -76,6 +82,7 @@ export const GeneralSummary = ({
       .filter((w) => (Number(w.hours) || 0) > 0)
       .map((w) => ({
         id: `${s.id}:${w.id}`,
+        subId: s.id, workId: w.id,
         subName: s.name,
         name: w.name || "Lavorazione",
         dept: w.dept,
@@ -167,19 +174,23 @@ export const GeneralSummary = ({
               </div>
               {d.falegnameria && <FalegnameriaDetail d={d.falegnameria} />}
               <div className={`grid grid-cols-3 gap-2 text-xs font-mono text-muted-foreground ${d.falegnameria ? "hidden" : ""}`}>
-                <div className="flex justify-between">
-                  <span>Materiali</span>
-                  <span className="tabular-nums">{eur(d.totals.materials)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Lavorazioni</span>
-                  <span className="tabular-nums">{eur(d.totals.operations + (d.totals.perimeters ?? 0) + (d.totals.pieces ?? 0))}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Trasporti</span>
-                  <span className="tabular-nums">{eur(d.totals.transports ?? 0)}</span>
-                </div>
+                {[
+                  { label: "Materiali", value: d.totals.materials },
+                  { label: "Lavorazioni", value: d.totals.operations + (d.totals.perimeters ?? 0) },
+                  { label: "Pezzi (materiale e lavorazioni)", value: d.totals.pieces ?? 0 },
+                  { label: "Trasporti", value: d.totals.transports ?? 0 },
+                ].filter(r => Math.abs(r.value) >= 0.005).map(r => <div key={r.label} className="flex justify-between gap-2"><span>{r.label}</span><span className="tabular-nums">{eur(r.value)}</span></div>)}
               </div>
+              {d.state && <ul className="mt-3 space-y-2 text-sm">
+                {(["pieces", "materials", "operations", "perimeters", "transports"] as QuoteCollection[]).flatMap(collection => (d.state![collection] ?? []).map(row => {
+                  const item = row as any;
+                  const name = collection === "pieces" ? pieceTitle(item) : item.name || item.description || (collection === "materials" ? d.catalog?.materials.find(m => m.id === item.catalogId)?.name || "Materiale" : "Lavorazione");
+                  return <li key={`${collection}:${item.id}`} className="border-t border-dashed border-ink/20 pt-2">
+                    <div className="flex justify-between gap-3"><span>{name}</span>{onRemoveItem && canRemoveDepartment?.(d.key) && !item.ghostFromPieceId && <button type="button" aria-label={`Togli ${name} dal preventivo`} onClick={() => onRemoveItem(d.key, collection, item.id)} className="text-destructive underline">Togli</button>}</div>
+                    {collection === "pieces" && item.perimeters?.map((r: any) => <div key={r.id} className="ml-4 flex justify-between gap-3 text-xs"><span>{r.name || "Lavorazione del pezzo"}</span>{onRemoveItem && canRemoveDepartment?.(d.key) && <button type="button" aria-label={`Togli ${r.name || "lavorazione"} da ${name}`} onClick={() => onRemoveItem(d.key, "perimeters", r.id, item.id)} className="text-destructive underline">Togli</button>}</div>)}
+                  </li>;
+                }))}
+              </ul>}
               {d.vendite && d.vendite.length > 0 && (
                 <ul className="mt-3 space-y-2 text-sm">
                   {d.vendite.map((v, i) => (
@@ -203,6 +214,9 @@ export const GeneralSummary = ({
             </div>
           ))}
 
+          <WorkshopSummaryItems department="falegnameria" writable={!!canRemoveDepartment?.("falegnameria")} />
+          <WorkshopSummaryItems department="montaggi" writable={!!canRemoveDepartment?.("montaggi")} />
+
           {productWorkRows.length > 0 && (
             <div className="py-3 border-b border-dashed border-ink/20 last:border-0 bg-amber-50/40 -mx-6 px-6">
               <div className="flex items-center justify-between mb-2">
@@ -217,6 +231,7 @@ export const GeneralSummary = ({
                   <div key={r.id} className="flex items-center justify-between">
                     <span>· {r.subName} — {r.name} <span className="opacity-60">({DEPT_LABEL[r.dept as keyof typeof DEPT_LABEL] ?? r.dept})</span> · {num(r.hours, 1)}h × {eur(r.rate)}/h</span>
                     <span className="tabular-nums">{eur(r.cost)}</span>
+                    {onRemoveProductWork && <button type="button" aria-label={`Togli ${r.name} da ${r.subName}`} className="text-destructive underline" onClick={() => onRemoveProductWork(r.subId, r.workId)}>Togli</button>}
                   </div>
                 ))}
                 <div className="text-[10px] italic mt-1">
@@ -242,7 +257,7 @@ export const GeneralSummary = ({
               </div>
             </div>
             <div>
-              <label className="label-cap block mb-2">Lavorazioni totali</label>
+              <label className="label-cap block mb-2">Pezzi e lavorazioni totali</label>
               <div className="font-mono text-xl font-semibold tabular-nums">{eur(allWorks)}</div>
               <div className="text-xs text-muted-foreground mt-1 font-mono">
                 {cost > 0 ? `${num((allWorks / cost) * 100, 1)}%` : "-"} sul costo

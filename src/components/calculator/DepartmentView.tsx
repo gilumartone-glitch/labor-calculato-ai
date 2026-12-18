@@ -1447,7 +1447,7 @@ export const DepartmentView = ({
                         materials: state.materials.filter((x) => x.id !== m.id),
                       })
                     }
-                    canRemove={state.materials.length > 1}
+                    canRemove={!m.ghostFromPieceId}
                   />
                 ))}
               </AnimatePresence>

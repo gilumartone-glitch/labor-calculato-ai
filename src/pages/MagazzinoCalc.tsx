@@ -824,7 +824,11 @@ function ManualMagazzinoOrderForm({
   };
   const addAndPick = () => { const id = addLine(); setPickerLineId(id); };
   const updLine = (id: string, patch: Partial<ManualLine>) => setLines((ls) => ls.map((l) => l.id === id ? { ...l, ...patch } : l));
-  const rmLine = (id: string) => setLines((ls) => ls.filter((l) => l.id !== id));
+  const rmLine = (id: string) => {
+    if (readOnly) return;
+    writeDraftSalesCart(categoryKey, readDraftSalesCart(categoryKey).filter(l => l.id !== id));
+    setLines(ls => ls.filter(l => l.id !== id));
+  };
 
   const validCount = lines.filter((l) => l.descrizione.trim() && Number(l.qty) > 0).length;
 
@@ -2955,6 +2959,8 @@ function SaleProductSection({
                 </Button>
               </div>
 
+            </>
+          )}
               {cart.length > 0 && (
                 <div className="border-2 border-ink/15 rounded-sm">
                   <div className="px-3 py-2 bg-muted/40 border-b font-mono text-[10px] uppercase tracking-widest">Carrello ordine ({cart.length}) — prezzo modificabile per riga</div>
@@ -2988,7 +2994,7 @@ function SaleProductSection({
                             <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-muted-foreground pointer-events-none">€/{unit}</span>
                           </div>
                           <div className="text-right font-mono font-bold">{eur(t.sell)}</div>
-                          <button aria-label={`Togli ${l.name || "prodotto"} dall'ordine`} onClick={() => setCart(cart.filter((x) => x.id !== l.id))} className="text-ink/40 hover:text-destructive p-1"><Trash2 className="w-3.5 h-3.5" /></button>
+                          <button aria-label={`Togli ${l.name || "prodotto"} dall'ordine`} onClick={() => { if (readOnly) return; const next = cart.filter(x => x.id !== l.id); writeDraftSalesCart(categoryKey, next); setCart(next); }} className="text-ink/40 hover:text-destructive p-1"><Trash2 className="w-3.5 h-3.5" /></button>
                         </div>
                       );
                     })}
@@ -3002,8 +3008,7 @@ function SaleProductSection({
                   </div>
                 </div>
               )}
-            </>
-          )}
+
         </div>
       </div>
 

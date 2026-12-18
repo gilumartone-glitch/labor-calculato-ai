@@ -1,5 +1,7 @@
 # Tasks
 
+- [x] Distinguish piece totals (materials + work) from extra work and hide zero department categories. Source-linked removal for department items, product work and workshop rows; last sales/material line and reload checked in the browser with a temporary account and intercepted writes. 17 focused tests passed; no company orders changed.
+
 - [x] Fix sales-order removal in project quotes, including the last cart line, and add direct removal in the summary. Browser verified both removal paths with intercepted writes; no real orders changed.
 - [x] Add explicit confection choice in both Tappezzeria and Stampa, prefix the product in quotes (Fondale Velluto), and require selection before quote creation/preview. 33 focused tests and browser selection/reopening checks passed.
 

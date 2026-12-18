@@ -5,6 +5,7 @@ import { ShareDraftDialog } from "./ShareDraftDialog";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { isExplicitQuoteEdit } from "@/lib/quote-removal";
 import { isSalesOnlyChange } from "@/lib/sales-cart";
 import {
   Dialog,
@@ -423,7 +424,7 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
           .eq("id", activeId)
           .maybeSingle();
         const remote = (data?.snapshot ?? {}) as Record<string, unknown>;
-        if (snapshotHasContent(remote) && !isSalesOnlyChange(snap, remote)) return;
+        if (snapshotHasContent(remote) && !isSalesOnlyChange(snap, remote) && !isExplicitQuoteEdit(snap, remote)) return;
       }
       await supabase
         .from("design_drafts")
@@ -432,9 +433,8 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
     };
 
     const onUpdate = () => {
-      if (Date.now() - hydratedAt < 1500) return;
       if (timer) window.clearTimeout(timer);
-      timer = window.setTimeout(persist, 800);
+      timer = window.setTimeout(persist, Math.max(800, 1500 - (Date.now() - hydratedAt)));
     };
     // Salva su cambi localStorage interni alla pagina e su cambio tab
     window.addEventListener("storage", onUpdate);

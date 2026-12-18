@@ -30,6 +30,8 @@ export function bankCausale(movement: Movement): string {
   const original = movement.description ?? "";
   const amount = movement.amount ?? 0;
 
+  if (clean(original) === "MOVIMENTO PAYPAL") return "PAYPAL";
+
   // Worldline merchant settlements are POS receipts, never outgoing charges.
   if (amount > 0 && (
     /\bWORLDLINE\s+MERCHANT\s+SERVICES\b/i.test(movement.counterparty_name ?? "") ||

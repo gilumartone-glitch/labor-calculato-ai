@@ -2,6 +2,17 @@ import { describe, expect, it } from "vitest";
 import { bankCausale } from "./bank-causale";
 
 describe("bank payer and recipient causali", () => {
+  it("labels MOVIMENTO PAYPAL as PAYPAL without changing amounts, details or manual edits", () => {
+    for (const amount of [-61.8, 32.33]) {
+      const movement = { amount, description: "MOVIMENTO PAYPAL" };
+      expect(bankCausale(movement)).toBe("PAYPAL");
+      expect(movement).toEqual({ amount, description: "MOVIMENTO PAYPAL" });
+      expect(automaticCashCausale(movement)).toBeNull();
+      expect(bankCausale({ ...movement, manual_updated_at: "2026-12-18" })).toBe("MOVIMENTO PAYPAL");
+    }
+    expect(bankCausale({ amount: 1, description: "  movimento   paypal  " })).toBe("PAYPAL");
+    expect(bankCausale({ amount: -23.99, description: "PAGAMENTO CARTA DI DEBITO INTERNAZIONALE BONOMO PAYPAL *CAPCUT" })).toBe("CARTA DI DEBITO");
+  });
   it("shortens Adobe Systems Software to ADOBE while preserving manual causali and bank details", () => {
     const movement = { amount: -30, description: "ADOBE SYSTEMS SOFTWARE" };
     expect(bankCausale(movement)).toBe("ADOBE");

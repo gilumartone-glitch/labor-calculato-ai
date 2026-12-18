@@ -421,6 +421,9 @@ export type DepartmentTotals = {
   operations: number;
   perimeters: number;
   pieces: number;
+  /** Ripartizione interna dei pezzi; non modifica il prezzo unico del preventivo cliente. */
+  pieceMaterials?: number;
+  pieceWorks?: number;
   transports: number;
   total: number;
 };

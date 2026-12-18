@@ -27,3 +27,14 @@ it('eliminare una voce dal riepilogo modifica la fonte e non soltanto la sua vis
   screen.getByRole('button', { name: 'Togli Materiale prova dal preventivo' }).click();
   expect(onRemoveItem).toHaveBeenCalledWith('tappezzeria', 'materials', 'm');
 });
+
+it("separa materiale e lavorazioni dei pezzi solo nel riepilogo interno senza sommare i pezzi due volte", () => {
+  const props = { jobName: "Prova", setJobName: vi.fn(), quantity: 1, setQuantity: vi.fn(), margin: 0, setMargin: vi.fn(), vat: 22, setVat: vi.fn(), applyVat: true, setApplyVat: vi.fn() };
+  render(<GeneralSummary {...props} departments={[{ key: "tappezzeria", label: "Tappezzeria", totals: { total: 100, materials: 0, operations: 0, pieces: 100, pieceMaterials: 60, pieceWorks: 40, perimeters: 0, transports: 0 } }]} />);
+  expect(screen.queryByText("Pezzi (materiale e lavorazioni)")).toBeNull();
+  const materiali = screen.getByText("Materiali").parentElement;
+  const lavorazioni = screen.getByText("Lavorazioni").parentElement;
+  expect(materiali?.textContent).toContain("60,00");
+  expect(lavorazioni?.textContent).toContain("40,00");
+  expect(screen.getByText("Totale costi diretti").parentElement?.textContent).toContain("100,00");
+});

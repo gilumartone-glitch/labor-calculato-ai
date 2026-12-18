@@ -12,7 +12,7 @@ import { Catalog, DepartmentKey, DepartmentState, PieceLine, SubProject } from "
 import { loadCatalog, saveCatalog, emptyCatalog } from "@/lib/catalog";
 import { useCloudCatalogs } from "@/hooks/useCloudCatalogs";
 import { buildPerimeterOpsForDept, perimeterCost } from "@/lib/perimeter";
-import { pieceTotal, aggregateScrapDeduction } from "@/lib/piece";
+import { pieceTotal, pieceWorkBreakdown, aggregateScrapDeduction } from "@/lib/piece";
 import { computeNesting } from "@/lib/nesting";
 import { upholsteryPiecesTotal } from "@/lib/upholstery-totals";
 import { laboratoryMinimumByPiece } from "@/lib/laboratory-minimum";
@@ -502,6 +502,16 @@ const Index = () => {
     // Nel reparto Laboratorio (stampa) il "Totale lavorazioni" è già il prezzo
     // cliente: nel riepilogo non devo riportare anche materiali/trasporti, altrimenti
     // il totale finale li somma due volte.
+    const settings = s.nestingState?.settings;
+    const worksCatalog = (p: PieceLine): Catalog => key === "tappezzeria" ? {
+      ...matCat(p), __kerfMm: settings?.kerfMm ?? 0,
+      __perimeterMarginMm: settings?.perimeterMm ?? 10,
+      __skipPerimeterMargin: !!settings?.skipPerimeter,
+      __forceSinglePiece: !!settings?.forceSinglePiece,
+    } : matCat(p);
+    const pieceWorks = Math.min(Math.max(0, piecesT), Math.max(0, piecesArr.reduce((sum, p) =>
+      sum + pieceWorkBreakdown(p, worksCatalog(p), customerForDept(key)).total, 0)));
+    const pieceMaterials = piecesT - pieceWorks;
     if (key === "stampa") {
       return {
         materials: 0,
@@ -509,6 +519,8 @@ const Index = () => {
         perimeters: 0,
         transports: 0,
         pieces: piecesT,
+        pieceMaterials,
+        pieceWorks,
         total: piecesT,
       };
     }
@@ -517,6 +529,8 @@ const Index = () => {
     return {
       ...base,
       pieces: piecesT,
+      pieceMaterials,
+      pieceWorks,
       total,
     };
   };

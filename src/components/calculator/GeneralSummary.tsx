@@ -176,9 +176,9 @@ export const GeneralSummary = ({
               {d.falegnameria && <FalegnameriaDetail d={d.falegnameria} />}
               <div className={`grid grid-cols-3 gap-2 text-xs font-mono text-muted-foreground ${d.falegnameria ? "hidden" : ""}`}>
                 {[
-                  { label: "Materiali", value: d.totals.materials },
-                  { label: "Lavorazioni", value: d.totals.operations + (d.totals.perimeters ?? 0) },
-                  { label: "Pezzi (materiale e lavorazioni)", value: d.totals.pieces ?? 0 },
+                  { label: "Materiali", value: d.totals.materials + (d.totals.pieceMaterials ?? 0) },
+                  { label: "Lavorazioni", value: d.totals.operations + (d.totals.perimeters ?? 0) + (d.totals.pieceWorks ?? 0) },
+                  ...(d.totals.pieceMaterials !== undefined && d.totals.pieceWorks !== undefined ? [] : [{ label: "Pezzi (materiale e lavorazioni)", value: d.totals.pieces ?? 0 }]),
                   { label: "Trasporti", value: d.totals.transports ?? 0 },
                 ].filter(r => Math.abs(r.value) >= 0.005).map(r => <div key={r.label} className="flex justify-between gap-2"><span>{r.label}</span><span className="tabular-nums">{eur(r.value)}</span></div>)}
               </div>

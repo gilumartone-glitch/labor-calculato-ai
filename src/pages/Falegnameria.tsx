@@ -414,6 +414,9 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
     }
   }, [project, projectReady, cloud.ready, readOnly]);
 
+  // Flush the same workspace when leaving the department before its debounce ends.
+  useEffect(() => () => cloud.flush(), [cloud.flush]);
+
   const saveProject = () => {
     if (readOnly) return;
     localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(project));

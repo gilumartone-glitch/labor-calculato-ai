@@ -409,12 +409,12 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
   useEffect(() => {
     if (!activeId || !user) return;
     let timer: number | null = null;
+    let pendingSnap: Record<string, unknown> | null = null;
     // Finestra di "idratazione": subito dopo il cambio scheda lo stato locale
     // potrebbe non essere ancora allineato allo snapshot remoto: in quella
     // finestra non salviamo, per non cancellare i dati (es. progetti condivisi).
     const hydratedAt = Date.now();
-    const persist = async () => {
-      const snap = readLocalState();
+    const persist = async (snap: Record<string, unknown>) => {
       if (!snapshotHasContent(snap)) {
         // Non sovrascrivere MAI un progetto che ha contenuto con uno stato
         // vuoto o "scheletro" (es. scheda condivisa non ancora idratata).
@@ -434,7 +434,13 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
 
     const onUpdate = () => {
       if (timer) window.clearTimeout(timer);
-      timer = window.setTimeout(persist, Math.max(800, 1500 - (Date.now() - hydratedAt)));
+      pendingSnap = readLocalState();
+      timer = window.setTimeout(() => {
+        const snap = pendingSnap;
+        pendingSnap = null;
+        timer = null;
+        if (snap) void persist(snap);
+      }, Math.max(800, 1500 - (Date.now() - hydratedAt)));
     };
     // Salva su cambi localStorage interni alla pagina e su cambio tab
     window.addEventListener("storage", onUpdate);
@@ -443,6 +449,8 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
       window.removeEventListener("storage", onUpdate);
       window.removeEventListener("officina:draft-state-changed", onUpdate);
       if (timer) window.clearTimeout(timer);
+      // Use the captured snapshot: a tab switch may already have loaded another draft.
+      if (pendingSnap) void persist(pendingSnap);
     };
   }, [activeId, user]);
 

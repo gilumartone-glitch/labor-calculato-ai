@@ -274,8 +274,12 @@ export function Stampa3dView() {
 
   const upd = (id: string, patch: Partial<Riga>) =>
     !readOnly && setRighe((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
-  const rm = (id: string) =>
-    !readOnly && setRighe((rs) => (rs.length > 1 ? rs.filter((r) => r.id !== id) : [rigaVuota(primaStampante)]));
+  const rm = (id: string) => {
+    if (readOnly) return;
+    const next = righe.length > 1 ? righe.filter(r => r.id !== id) : [rigaVuota(primaStampante)];
+    scriviCarrello(next, parametri);
+    setRighe(next);
+  };
 
   const [inConfronto, setInConfronto] = useState<Record<string, boolean>>({});
   const [erroreConfronto, setErroreConfronto] = useState<Record<string, string>>({});

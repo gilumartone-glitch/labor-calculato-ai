@@ -34,3 +34,17 @@ describe("rimozione vendite dal preventivo", () => {
     expect(withSalesCart(updated, "tessuti", []).salesCarts.tessuti).toEqual([]);
   });
 });
+it('togliere la progettazione 3D dal riepilogo non la rigenera riaprendo il lavoro', () => {
+  const snapshot = { salesCarts: { stampa3d: [{ id: 'job', name: 'Stampa 3D', lavoro3d: { id: 'job', oreProgettazione: '2', oreStampa: '3' } }, { id: 'job-prog', name: 'Progettazione 3D' }] } };
+  const next = withoutSalesLine(snapshot, 'stampa3d', 1);
+  expect(next.salesCarts.stampa3d).toHaveLength(1);
+  expect(next.salesCarts.stampa3d[0].lavoro3d.oreProgettazione).toBe('0');
+  expect(next.salesCarts.stampa3d[0].lavoro3d.oreStampa).toBe('3');
+});
+it('togliere la stampa 3D conserva la sola progettazione senza rigenerare la stampa', () => {
+  const snapshot = { salesCarts: { stampa3d: [{ id: 'job', name: 'Stampa 3D', lavoro3d: { id: 'job', oreProgettazione: '2', oreStampa: '3', pesoGrammi: '100', costoProgramma: '10' } }, { id: 'job-prog', name: 'Progettazione 3D' }] } };
+  const next = withoutSalesLine(snapshot, 'stampa3d', 0);
+  expect(next.salesCarts.stampa3d[0].id).toBe('job-prog');
+  expect(next.salesCarts.stampa3d[0].lavoro3d).toMatchObject({ oreProgettazione: '2', oreStampa: '0', pesoGrammi: '0', costoProgramma: '0' });
+  expect(withoutSalesLine(next, 'stampa3d', 0).salesCarts.stampa3d).toEqual([]);
+});

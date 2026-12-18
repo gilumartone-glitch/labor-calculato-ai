@@ -1,5 +1,8 @@
 # Tasks
 
+- [x] Fix sales-order removal in project quotes, including the last cart line, and add direct removal in the summary. Browser verified both removal paths with intercepted writes; no real orders changed.
+- [x] Add explicit confection choice in both Tappezzeria and Stampa, prefix the product in quotes (Fondale Velluto), and require selection before quote creation/preview. 33 focused tests and browser selection/reopening checks passed.
+
 - [x] Register Worldline incoming merchant settlements directly in cash as POS through shared rules and service-only server allowlist, retaining bank dates and duplicate protection. Existing 12 Worldline receipts are already fully allocated and left unchanged; no provider refresh requested.
 
 - [x] Falegnameria materials used: one block per sector (legno, plastica, accessori), visible remove button, add from Falegnameria archive, from Gestionale listino (owner chose both) or by hand.

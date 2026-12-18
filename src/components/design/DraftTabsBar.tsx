@@ -5,6 +5,7 @@ import { ShareDraftDialog } from "./ShareDraftDialog";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { isSalesOnlyChange } from "@/lib/sales-cart";
 import {
   Dialog,
   DialogContent,
@@ -422,7 +423,7 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
           .eq("id", activeId)
           .maybeSingle();
         const remote = (data?.snapshot ?? {}) as Record<string, unknown>;
-        if (snapshotHasContent(remote)) return;
+        if (snapshotHasContent(remote) && !isSalesOnlyChange(snap, remote)) return;
       }
       await supabase
         .from("design_drafts")

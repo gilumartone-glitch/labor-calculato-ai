@@ -8,6 +8,7 @@
 import type { Catalog, PerimeterSide, PieceLine, PieceShape } from "@/components/calculator/types";
 import type { TipoDocumento } from "./documenti";
 import { fileTaglioValidi } from "@/lib/taglio-sim";
+import { pieceTitle } from "@/lib/confection";
 
 export type LavorazioneScheda = {
   nome: string;
@@ -70,7 +71,7 @@ export function schedaDaPezzo(pezzo: PieceLine, reparto: string, listino?: Catal
   const forma: PieceShape = pezzo.shape ?? "rect";
   const tagli: TaglioScheda[] = fileTaglioValidi(pezzo.cutFiles).map((f) => ({ nome: f.nome, pezzi: f.pezzi, larghezzaMm: f.larghezzaMm, altezzaMm: f.altezzaMm, linee: f.linee }));
   return {
-    titolo: testo(pezzo.productName) ?? "Pezzo", reparto,
+    titolo: pieceTitle(pezzo), reparto,
     forma, larghezza: Number(pezzo.width) || 0, altezza: Number(pezzo.height) || 0, unita: pezzo.dimUnit ?? "cm",
     baseMinore: forma === "trapezoid" && pezzo.widthBottom ? Number(pezzo.widthBottom) : null,
     quantita: Number(pezzo.quantity) > 0 ? Number(pezzo.quantity) : 1,

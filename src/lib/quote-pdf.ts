@@ -9,6 +9,7 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { eur, num } from "@/lib/format";
+import { pieceTitle } from "@/lib/confection";
 import { getProductWorks } from "@/components/calculator/types";
 import { DEPT_LABEL } from "@/lib/produzione/types";
 import { elencoAliquote, type AliquotaIva, type Intestatario } from "@/lib/gestionale/documenti";
@@ -93,7 +94,7 @@ function righeInterne(d: DeptForQuote): string[][] {
   for (const p of st.pieces ?? []) {
     const copie = Number(p.quantity) || 1;
     const dim = `${num(p.width, 1)}×${num(p.height, 1)} ${p.dimUnit}`;
-    righe.push([`${p.productName || "Pezzo"} — ${dim}${p.color ? ` · ${p.color}` : ""}`, `${copie} pz`, "", "", ""]);
+    righe.push([`${pieceTitle(p)} — ${dim}${p.color ? ` · ${p.color}` : ""}`, `${copie} pz`, "", "", ""]);
   }
   for (const op of st.operations ?? []) {
     const costo = op.quantity * op.rate;

@@ -29,6 +29,7 @@ import { resolveHeightOrientation } from "@/lib/piece-catalog";
 import { SimulatoreTaglio } from "./SimulatoreTaglio";
 import { FileTaglioCard } from "./FileTaglioCard";
 import { dalSimulatore, lavorazioneTaglio, sincronizzaTaglio } from "@/lib/taglio-prezzo";
+import { CONFECTION_TYPES, pieceTitle } from "@/lib/confection";
 
 interface Props {
   index: number;
@@ -606,7 +607,7 @@ export const PieceCard = ({ index, line, catalog, dept, customerType, labCatalog
             P{String(index + 1).padStart(2, "0")}
           </span>
           <h4 className="font-display text-base font-semibold leading-none" style={{ color: pieceAccent }}>
-            {line.productName || "Nuovo pezzo"}
+            {line.productName || line.confectionType ? pieceTitle(line) : "Nuovo pezzo"}
           </h4>
           <div className="inline-flex items-baseline gap-1 ml-2 px-2 py-0.5 border border-ink/30 rounded-sm">
             <span className="label-cap">Qt</span>
@@ -676,6 +677,22 @@ export const PieceCard = ({ index, line, catalog, dept, customerType, labCatalog
 
       {!collapsed && (
       <>
+      {(isTappezzeria || isStampa) && (
+        <div className="mb-4">
+          <label htmlFor={`confection-${line.id}`} className="label-cap block mb-1">Tipo di confezione</label>
+          <select
+            id={`confection-${line.id}`}
+            aria-required="true"
+            value={line.confectionType || ""}
+            onChange={(e) => onChange({ ...line, confectionType: (e.target.value || undefined) as PieceLine["confectionType"] })}
+            className="input-bare w-full text-sm bg-paper"
+          >
+            <option value="">— scegli il tipo di confezione —</option>
+            {CONFECTION_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+          </select>
+          {!line.confectionType && <p className="text-xs text-muted-foreground mt-1">Scegli il tipo di confezione: nel preventivo precederà il prodotto.</p>}
+        </div>
+      )}
       {/* 1) Tipo prodotto · Colore · Ignifugo · Altezza auto */}
       <div className="grid grid-cols-12 gap-3 items-end">
         <div className="col-span-12 md:col-span-4">

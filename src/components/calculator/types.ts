@@ -198,6 +198,8 @@ export type PerimeterLine = {
 /* Pezzo = unità di lavoro con materiale + dimensioni + lavorazioni perimetrali */
 export type PieceLine = {
   id: string;
+  /** Tipo di confezione scelto esplicitamente; precede il materiale nei documenti. */
+  confectionType?: "Fondale" | "Quinta" | "Cielo" | "Soffitto" | "Sipario" | "Arlecchino" | "Tenda" | "Mantovana";
   /** Tipo prodotto (== name del materiale del listino) */
   productName: string;
   color: string;

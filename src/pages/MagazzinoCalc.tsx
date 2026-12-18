@@ -1,4 +1,5 @@
 import { useReadOnly } from "@/components/ReadOnlyBoundary";
+import { withSalesCart } from "@/lib/sales-cart";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Search, Trash2, Calculator as CalcIcon, Layers, Grid3x3, Droplets, ChevronDown, ChevronRight, RotateCw, Printer, Scissors, PackageCheck, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -891,7 +892,7 @@ function ManualMagazzinoOrderForm({
                     <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-muted-foreground pointer-events-none">€/{l.um}</span>
                   </div>
                   <Input value={l.note} onChange={(e) => updLine(l.id, { note: e.target.value })} placeholder="Note (opz.)" className="h-8 text-[12px]" />
-                  <button onClick={() => rmLine(l.id)} className="text-ink/40 hover:text-destructive p-1 mt-1"><Trash2 className="w-3.5 h-3.5" /></button>
+                  <button aria-label={`Togli ${l.descrizione || "voce"} dall'ordine`} onClick={() => rmLine(l.id)} className="text-ink/40 hover:text-destructive p-1 mt-1"><Trash2 className="w-3.5 h-3.5" /></button>
                 </div>
               );
             })}
@@ -2602,12 +2603,7 @@ const writeDraftSalesCart = (categoryKey: SaleCategory, next: CartLine[]) => {
   try {
     const raw = window.localStorage.getItem(DRAFT_STATE_KEY);
     const parsed = raw ? JSON.parse(raw) : {};
-    const salesCarts = { ...(parsed?.salesCarts || {}) };
-    if (next.length === 0) delete salesCarts[categoryKey];
-    else salesCarts[categoryKey] = next;
-    const updated: any = { ...parsed };
-    if (Object.keys(salesCarts).length === 0) delete updated.salesCarts;
-    else updated.salesCarts = salesCarts;
+    const updated = withSalesCart(parsed, categoryKey, next);
     window.localStorage.setItem(DRAFT_STATE_KEY, JSON.stringify(updated));
     window.dispatchEvent(new CustomEvent("officina:draft-state-changed"));
   } catch { /* noop */ }
@@ -2992,7 +2988,7 @@ function SaleProductSection({
                             <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-muted-foreground pointer-events-none">€/{unit}</span>
                           </div>
                           <div className="text-right font-mono font-bold">{eur(t.sell)}</div>
-                          <button onClick={() => setCart(cart.filter((x) => x.id !== l.id))} className="text-ink/40 hover:text-destructive p-1"><Trash2 className="w-3.5 h-3.5" /></button>
+                          <button aria-label={`Togli ${l.name || "prodotto"} dall'ordine`} onClick={() => setCart(cart.filter((x) => x.id !== l.id))} className="text-ink/40 hover:text-destructive p-1"><Trash2 className="w-3.5 h-3.5" /></button>
                         </div>
                       );
                     })}

@@ -1,4 +1,5 @@
 import { useReadOnly } from "@/components/ReadOnlyBoundary";
+import { withSalesCart } from "@/lib/sales-cart";
 import { useEffect, useMemo, useState } from "react";
 import { Box, ChevronDown, ChevronUp, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -189,12 +190,7 @@ const scriviCarrello = (righe: Riga[], p: Parametri3d) => {
         });
         return righeCarrello;
       });
-    const salesCarts = { ...(parsed?.salesCarts || {}) };
-    if (cart.length === 0) delete salesCarts[CART_KEY_3D];
-    else salesCarts[CART_KEY_3D] = cart;
-    const updated: any = { ...parsed };
-    if (Object.keys(salesCarts).length === 0) delete updated.salesCarts;
-    else updated.salesCarts = salesCarts;
+    const updated = withSalesCart(parsed, CART_KEY_3D, cart);
     const serialized = JSON.stringify(updated);
     if (serialized === raw) return;
     window.localStorage.setItem(DRAFT_STATE_KEY, serialized);

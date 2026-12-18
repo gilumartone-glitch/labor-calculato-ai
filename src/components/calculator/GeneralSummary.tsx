@@ -27,6 +27,7 @@ interface GeneralSummaryProps {
   /** Sconti del preventivo: uno per reparto e uno sul totale */
   sconti?: Sconti;
   setSconti?: (s: Sconti) => void;
+  onRemoveSale?: (categoria: string, indice: number) => void;
   departments: {
     key: string;
     label: string;
@@ -35,7 +36,7 @@ interface GeneralSummaryProps {
     catalog?: Catalog;
     customerType?: CustomerType;
     /** Reparto Vendite: i prodotti del carrello, uno per riga */
-    vendite?: { nome: string; variante: string | null; um: string | null; quantita: number; prezzo: number }[];
+    vendite?: { nome: string; variante: string | null; um: string | null; quantita: number; prezzo: number; categoria?: string; indice?: number }[];
     /** Falegnameria: materiali per settore, costo costruzione e trasporto a parte */
     falegnameria?: DettaglioFalegnameria;
     /** Reparti che preparano da sé le righe del preventivo */
@@ -55,10 +56,14 @@ interface GeneralSummaryProps {
 export const GeneralSummary = ({
   jobName, setJobName, quantity, setQuantity,
   vat, setVat, applyVat, setApplyVat, sconti, setSconti,
-  departments, subProjects = [],
+  departments, subProjects = [], onRemoveSale,
 }: GeneralSummaryProps) => {
   /** A sinistra: i conti dei reparti oppure il documento come lo riceve il cliente. */
   const [vista, setVista] = useState<"riepilogo" | "anteprima">("riepilogo");
+  const confezioniMancanti = departments.flatMap((d) =>
+    ["tappezzeria", "stampa"].includes(d.key)
+      ? (d.state?.pieces ?? []).filter((p) => !p.confectionType).map((p) => `${d.label}: ${p.productName || "Nuovo pezzo"}`)
+      : []);
   const allMaterials = departments.reduce((s, d) => s + d.totals.materials, 0);
   const allWorks = departments.reduce(
     (s, d) => s + d.totals.operations + (d.totals.perimeters ?? 0) + (d.totals.pieces ?? 0),
@@ -138,7 +143,9 @@ export const GeneralSummary = ({
         </div>
 
         {vista === "anteprima" && (
-          total === 0
+          confezioniMancanti.length > 0
+            ? <p role="alert" className="text-sm text-destructive">Scegli il tipo di confezione sui pezzi prima di vedere il preventivo: {confezioniMancanti.join(", ")}.</p>
+            : total === 0
             ? <p className="text-sm text-muted-foreground">La scheda non ha ancora costi: non c'è nulla da mostrare.</p>
             : <AnteprimaPagine versione={JSON.stringify(riepilogoProgetto())} creaPdf={async () => (await pdfAnteprimaCliente(riepilogoProgetto(), await elencoAliquote().catch(() => []))).byte} />
         )}
@@ -173,7 +180,19 @@ export const GeneralSummary = ({
                   <span className="tabular-nums">{eur(d.totals.transports ?? 0)}</span>
                 </div>
               </div>
-              {d.details && (
+              {d.vendite && d.vendite.length > 0 && (
+                <ul className="mt-3 space-y-2 text-sm">
+                  {d.vendite.map((v, i) => (
+                    <li key={`${v.categoria}:${v.indice ?? i}`} className="flex items-center justify-between gap-3 border-t border-dashed border-ink/20 pt-2">
+                      <span>{v.nome}{v.variante ? ` · ${v.variante}` : ""} · {num(v.quantita, 2)} {v.um} · {eur(v.quantita * v.prezzo)}</span>
+                      {onRemoveSale && v.categoria !== undefined && v.indice !== undefined && (
+                        <button type="button" aria-label={`Togli ${v.nome} dal preventivo`} onClick={() => onRemoveSale(v.categoria!, v.indice!)} className="text-destructive underline shrink-0">Togli</button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {d.details && !d.vendite?.length && (
                 <div className="mt-3 grid gap-2 text-xs text-muted-foreground md:grid-cols-2">
                   <DetailList title="Materiali" items={d.details.materials} />
                   <DetailList title="Accessori" items={d.details.accessories} />
@@ -364,10 +383,11 @@ export const GeneralSummary = ({
         <div className="mt-6 pt-6 border-t border-paper/20 space-y-2">
           <div className="text-paper/60 text-[10px] uppercase tracking-[0.2em] mb-2">Preventivo</div>
           <p className="text-paper/50 text-[11px] leading-snug mb-2">Il preventivo da mandare al cliente si fa dal Gestionale: prende il numero in ordine con gli altri e da lì si trasforma in conferma d'ordine. L'anteprima serve solo a vedere il documento prima di scegliere il cliente.</p>
+          {confezioniMancanti.length > 0 && <p role="alert" className="text-sm text-paper">Scegli il tipo di confezione sui pezzi prima di creare il preventivo: {confezioniMancanti.join(", ")}.</p>}
           <button
             type="button"
             onClick={() => { void generateQuotePdf(riepilogoProgetto(), "cliente"); }}
-            disabled={total === 0}
+            disabled={total === 0 || confezioniMancanti.length > 0}
             className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 border border-paper/40 rounded-sm text-xs font-bold uppercase tracking-wider hover:bg-paper/10 disabled:opacity-40"
           >
             <Printer className="w-3.5 h-3.5" /> Anteprima cliente (senza numero)
@@ -375,13 +395,13 @@ export const GeneralSummary = ({
           <button
             type="button"
             onClick={() => { void generateQuotePdf(riepilogoProgetto(), "interno"); }}
-            disabled={total === 0}
+            disabled={total === 0 || confezioniMancanti.length > 0}
             className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 border border-paper/40 rounded-sm text-xs font-bold uppercase tracking-wider hover:bg-paper/10 disabled:opacity-40"
           >
             <FileText className="w-3.5 h-3.5" /> Stampa interna (con costi)
           </button>
           <CreaPreventivoGestionaleButton
-            disabled={total === 0}
+            disabled={total === 0 || confezioniMancanti.length > 0}
             className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 border border-paper/40 rounded-sm text-xs font-bold uppercase tracking-wider hover:bg-paper/10 disabled:opacity-40"
             riepilogo={riepilogoProgetto}
           />

@@ -32,6 +32,7 @@ import { DraftTabsBar } from "@/components/design/DraftTabsBar";
 import { NotificationsBell } from "@/components/produzione/NotificationsBell";
 import { usePermissions } from "@/hooks/usePermissions";
 import { ReadOnlyBoundary } from "@/components/ReadOnlyBoundary";
+import { withoutSalesLine } from "@/lib/sales-cart";
 
 type TabKey = DepartmentKey | "magazzino" | "stampa3d" | "montaggi" | "riepilogo";
 
@@ -681,18 +682,18 @@ const Index = () => {
       if (!carts || typeof carts !== "object") return null;
       const labels: string[] = [];
       // le stesse righe, una per prodotto, per il preventivo del Gestionale (prodotto, caratteristiche, prezzo all'unità di misura)
-      const vendite: { nome: string; variante: string | null; um: string | null; quantita: number; prezzo: number }[] = [];
+      const vendite: { nome: string; variante: string | null; um: string | null; quantita: number; prezzo: number; categoria: string; indice: number }[] = [];
       let total = 0;
       for (const k of Object.keys(carts)) {
         const list = Array.isArray(carts[k]) ? carts[k] : [];
-        for (const l of list) {
+        for (const [indice, l] of list.entries()) {
           const qty = Number(l?.qty) || 0;
           if (qty <= 0) continue;
           const sell = (Number(l?.priceSell) || 0) * qty;
           total += sell;
           const desc = [l?.name, l?.variant && `(${l.variant})`].filter(Boolean).join(" ") || "Vendita";
           labels.push(`${desc} · ${qty} ${l?.unit || ""}${sell > 0 ? ` · €${sell.toFixed(2)}` : ""}`);
-          vendite.push({ nome: String(l?.name ?? "").trim() || "Vendita", variante: String(l?.variant ?? "").trim() || null, um: String(l?.unit ?? "").trim() || null, quantita: qty, prezzo: Number(l?.priceSell) || 0 });
+          vendite.push({ nome: String(l?.name ?? "").trim() || "Vendita", variante: String(l?.variant ?? "").trim() || null, um: String(l?.unit ?? "").trim() || null, quantita: qty, prezzo: Number(l?.priceSell) || 0, categoria: k, indice });
         }
       }
       if (labels.length === 0) return null;
@@ -947,6 +948,11 @@ const Index = () => {
                 setSconti={setSconti}
                 departments={summaryData}
                 subProjects={subProjects}
+                onRemoveSale={canDepartment("progettazione", "magazzino", "write") ? (categoria, indice) => {
+                  const snap = JSON.parse(localStorage.getItem(STATE_KEY) || "{}");
+                  localStorage.setItem(STATE_KEY, JSON.stringify(withoutSalesLine(snap, categoria, indice)));
+                  window.dispatchEvent(new Event("officina:draft-state-changed"));
+                } : undefined}
               />
 
             ) : activeTab === "falegnameria" ? (

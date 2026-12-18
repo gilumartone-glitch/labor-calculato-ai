@@ -16,6 +16,24 @@ const initial: PieceLine = {
 };
 afterEach(cleanup);
 
+it.each(["tappezzeria", "stampa"])("richiede una scelta esplicita di confezione nel reparto %s e la conserva", (dept) => {
+  let saved: PieceLine = { ...initial, perimeters: [] };
+  const Editor = () => {
+    const [line, setLine] = useState<PieceLine>(saved);
+    return <PieceCard index={0} line={line} catalog={catalog} dept={dept} onRemove={() => {}} onChange={next => { saved = next; setLine(next); }} />;
+  };
+  let editor = render(<Editor />);
+  expect(screen.getByLabelText("Tipo di confezione")).toHaveValue("");
+  for (const type of ["Fondale", "Quinta", "Cielo", "Soffitto", "Sipario", "Arlecchino", "Tenda", "Mantovana"]) {
+    fireEvent.change(screen.getByLabelText("Tipo di confezione"), { target: { value: type } });
+    expect(saved.confectionType).toBe(type);
+    expect(screen.getByRole("heading", { name: `${type} Prova` })).toHaveTextContent(`${type} Prova`);
+  }
+  editor.unmount();
+  editor = render(<Editor />);
+  expect(screen.getByLabelText("Tipo di confezione")).toHaveValue("Mantovana");
+});
+
 it("switches between batch and per-piece time, keeping the entered minutes on reopening", () => {
   let saved = initial;
   const Editor = () => {

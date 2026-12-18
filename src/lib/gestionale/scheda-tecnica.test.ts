@@ -13,6 +13,13 @@ const pezzo = {
 } as unknown as PieceLine;
 
 describe("scheda tecnica dal pezzo di Progettazione", () => {
+  it("il tipo di confezione precede il prodotto e distingue i pezzi", () => {
+    const fondale = schedaDaPezzo({ ...pezzo, confectionType: "Fondale" }, "Tappezzeria", listino);
+    const quinta = schedaDaPezzo({ ...pezzo, confectionType: "Quinta" }, "Stampa", listino);
+    expect(fondale.titolo).toBe("Fondale Velluto");
+    expect(quinta.titolo).toBe("Quinta Velluto");
+    expect(chiavePezzo(fondale)).not.toBe(chiavePezzo(quinta));
+  });
   const s = schedaDaPezzo(pezzo, "Tappezzeria", listino);
   it("fotografa misure, caratteristiche e tutte le lavorazioni, senza prezzi", () => {
     expect(s).toMatchObject({ titolo: "Velluto", reparto: "Tappezzeria", forma: "rect", larghezza: 600, altezza: 400, unita: "cm", quantita: 2, colore: "nero", ignifugo: "classe 1", ricchezza: 50, nota: "Consegna piegato" });

@@ -13,6 +13,7 @@ import { anteprimaScadenze, type CondizionePagamento } from "./scadenzario";
 import { testoLatino, type DatiAzienda, type EsigibilitaIva } from "./fattura-pa";
 import { conDisegno, leggiSchede } from "./scheda-tecnica";
 import { sezioneSchede } from "./scheda-pdf";
+import { loghi } from "./loghi";
 
 export type DatiStampa = {
   tipo: TipoDocumento;
@@ -111,6 +112,32 @@ export function riferimentiStampa(d: DatiStampa): [string, string][] {
 const senzaPrezzi = (tipo: TipoDocumento) => tipo === "ddt" || tipo === "bolla_carico";
 const conTrasporto = (d: Pick<DatiStampa, "tipo" | "accompagnatoria">) => d.tipo === "ddt" || (d.tipo === "fattura" && d.accompagnatoria);
 
+/** Il simbolo di un canale (WhatsApp, Facebook, Instagram), disegnato a mano in un quadrato di lato `l` da (x, y). */
+function simboloCanale(doc: jsPDF, quale: "whatsapp" | "facebook" | "instagram", x: number, y: number, l: number): void {
+  const cx = x + l / 2, cy = y + l / 2, r = l / 2;
+  if (quale === "facebook") {
+    doc.setFillColor(24, 119, 242); doc.circle(cx, cy, r, "F");
+    doc.setFont("helvetica", "bold"); doc.setFontSize(l * 2.5); doc.setTextColor(255, 255, 255);
+    doc.text("f", cx + l * 0.04, cy + l * 0.36, { align: "center" });
+  } else if (quale === "instagram") {
+    doc.setFillColor(225, 48, 108); doc.roundedRect(x, y, l, l, l * 0.28, l * 0.28, "F");
+    doc.setDrawColor(255, 255, 255); doc.setLineWidth(l * 0.085);
+    doc.roundedRect(x + l * 0.2, y + l * 0.2, l * 0.6, l * 0.6, l * 0.17, l * 0.17, "S");
+    doc.circle(cx, cy, l * 0.155, "S");
+    doc.setFillColor(255, 255, 255); doc.circle(x + l * 0.685, y + l * 0.315, l * 0.045, "F");
+  } else {
+    doc.setFillColor(37, 211, 102); doc.circle(cx, cy, r, "F");
+    // la codina del fumetto, in basso a sinistra
+    doc.triangle(x + l * 0.02, y + l * 0.98, x + l * 0.12, y + l * 0.62, x + l * 0.4, y + l * 0.9, "F");
+    // la cornetta: due capi tondi uniti da un tratto curvo
+    doc.setDrawColor(255, 255, 255); doc.setLineWidth(l * 0.13); doc.setLineCap("round");
+    doc.line(cx - l * 0.17, cy - l * 0.2, cx - l * 0.14, cy - l * 0.02);
+    doc.line(cx - l * 0.14, cy - l * 0.02, cx + l * 0.02, cy + l * 0.14);
+    doc.line(cx + l * 0.02, cy + l * 0.14, cx + l * 0.2, cy + l * 0.17);
+    doc.setLineCap("butt");
+  }
+}
+
 /** Logo e dati dell'azienda in testa alla pagina. Restituisce la quota da cui proseguire. */
 export function intestazioneAzienda(doc: jsPDF, azienda: DatiAzienda, logo?: string | null): number {
   let y = MARGINE;
@@ -119,11 +146,21 @@ export function intestazioneAzienda(doc: jsPDF, azienda: DatiAzienda, logo?: str
   };
   let xAzienda = MARGINE;
   if (logo) {
-    try { doc.addImage(logo, "PNG", MARGINE, y, 24, 24); xAzienda = MARGINE + 29; } catch { /* senza logo */ }
+    try { doc.addImage(logo, "PNG", MARGINE, y, 24, 24); xAzienda = MARGINE + 28; } catch { /* senza logo */ }
   }
-  stile("bold", 14);
-  doc.text(t(azienda.denominazione, 80) || "Dati azienda da compilare", xAzienda, y + 6);
-  stile("normal", 8.5, GRIGIO);
+  // accanto al marchio, la scritta «TECNOFRA»: centrata sull'altezza del marchio
+  if (loghi.scritta) {
+    try {
+      const p = doc.getImageProperties(loghi.scritta);
+      const larga = 46, alta = (larga * p.height) / p.width;
+      doc.addImage(loghi.scritta, "PNG", xAzienda, y + (24 - alta) / 2, larga, alta);
+      xAzienda += larga + 6;
+    } catch { /* senza scritta */ }
+  }
+  const largTesto = MARGINE + LARGHEZZA - xAzienda;
+  stile("bold", 13);
+  doc.text(doc.splitTextToSize(t(azienda.denominazione, 80) || "Dati azienda da compilare", largTesto)[0], xAzienda, y + 4.6);
+  stile("normal", 7.8, GRIGIO);
   const sede = [t(azienda.indirizzo), [azienda.cap.trim(), t(azienda.comune), azienda.provincia.trim() ? `(${azienda.provincia.trim().toUpperCase()})` : ""].filter(Boolean).join(" ")].filter(Boolean).join(" - ");
   const fiscale = [
     azienda.partita_iva.trim() ? `P.IVA ${azienda.partita_iva.trim()}` : "",
@@ -131,9 +168,31 @@ export function intestazioneAzienda(doc: jsPDF, azienda: DatiAzienda, logo?: str
     azienda.rea_numero.trim() ? `REA ${azienda.rea_ufficio.trim().toUpperCase()}-${azienda.rea_numero.trim()}` : "",
     azienda.capitale_sociale.trim() ? `Cap. soc. ${azienda.capitale_sociale.trim()} €` : "",
   ].filter(Boolean).join(" · ");
+  const operativa = t(azienda.sede_operativa ?? "", 140);
   const contatti = [azienda.telefono.trim() ? `Tel. ${azienda.telefono.trim()}` : "", azienda.email.trim()].filter(Boolean).join(" · ");
-  [sede, fiscale, contatti].filter(Boolean).forEach((riga, i) => doc.text(riga, xAzienda, y + 11.5 + i * 4.2));
-  y += 28;
+  const rete = [(azienda.sito ?? "").trim(), (azienda.pec ?? "").trim() ? `PEC ${(azienda.pec ?? "").trim()}` : ""].filter(Boolean).join(" · ");
+  // con la sede operativa le due sedi si dichiarano; senza, resta l'indirizzo e basta
+  const righe = [
+    sede ? (operativa ? `Sede legale: ${sede}` : sede) : "",
+    operativa ? `Sede operativa: ${operativa}` : "",
+    fiscale, contatti, rete,
+  ].filter(Boolean).flatMap((riga) => doc.splitTextToSize(riga, largTesto) as string[]);
+  righe.forEach((riga, i) => doc.text(riga, xAzienda, y + 9.2 + i * 3.7));
+  // i canali, ognuno col suo simbolo, in fila sotto le righe di testo
+  const canali = ([["whatsapp", azienda.whatsapp], ["facebook", azienda.facebook], ["instagram", azienda.instagram]] as const)
+    .map(([quale, v]) => [quale, t(v ?? "", 40)] as const).filter(([, v]) => v);
+  if (canali.length) {
+    const yc = y + 9.2 + righe.length * 3.7 + 0.6;
+    let x = xAzienda;
+    for (const [quale, v] of canali) {
+      simboloCanale(doc, quale, x, yc - 2.5, 3.2);
+      stile("normal", 7.8, GRIGIO);
+      doc.text(v, x + 4.2, yc);
+      x += 4.2 + doc.getTextWidth(v) + 5;
+    }
+  }
+  // l'intestazione è alta almeno quanto il marchio; di più se le righe sono tante
+  y += Math.max(28, 9.2 + (righe.length + (canali.length ? 1.2 : 0)) * 3.7 + 2.5);
 
   return y;
 }

@@ -93,10 +93,21 @@ export const DatiAziendaDialog = ({ open, onOpenChange, onSaved }: { open: boole
                 </select>
               </div>
             </div>
+            {campo("sede_operativa", "Sede operativa (se diversa dalla legale)", { placeholder: "via, numero - CAP Comune (PR)" })}
             <div className="grid grid-cols-2 gap-3">
               {campo("telefono", "Telefono")}
               {campo("email", "Email")}
             </div>
+            <div className="grid grid-cols-2 gap-3">
+              {campo("sito", "Sito internet", { placeholder: "www.tecnofra.it" })}
+              {campo("pec", "PEC")}
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              {campo("whatsapp", "WhatsApp")}
+              {campo("facebook", "Facebook")}
+              {campo("instagram", "Instagram")}
+            </div>
+            <p className="text-xs text-muted-foreground -mt-1">Sede operativa, sito, PEC e canali compaiono nell'intestazione dei documenti stampati. Un campo vuoto non viene stampato.</p>
             <div className="grid grid-cols-3 gap-3">
               {campo("iban", "IBAN per i bonifici dei clienti", { className: "col-span-2" })}
               {campo("banca", "Banca")}

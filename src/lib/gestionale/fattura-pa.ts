@@ -32,11 +32,21 @@ export type DatiAzienda = {
   email: string;
   iban: string;
   banca: string;
+  /** Solo per l'intestazione dei documenti stampati (non entrano nella fattura elettronica): sede operativa
+   *  su una riga, se diversa dalla legale; sito internet; PEC; WhatsApp, Facebook e Instagram (ognuno col suo simbolo). */
+  sede_operativa: string;
+  sito: string;
+  pec: string;
+  whatsapp: string;
+  facebook: string;
+  instagram: string;
 };
 
 export const AZIENDA_VUOTA: DatiAzienda = {
   denominazione: "", partita_iva: "", codice_fiscale: "", regime_fiscale: "RF01", indirizzo: "", cap: "", comune: "",
   provincia: "", rea_ufficio: "", rea_numero: "", capitale_sociale: "", socio_unico: "", telefono: "", email: "", iban: "", banca: "",
+  sede_operativa: "", sito: "www.tecnofra.it", pec: "tecnofrasrls@pec.it",
+  whatsapp: "+39 081 759 4411", facebook: "tecnofra.it", instagram: "tecnofra",
 };
 
 export const REGIMI_FISCALI: { codice: string; etichetta: string }[] = [

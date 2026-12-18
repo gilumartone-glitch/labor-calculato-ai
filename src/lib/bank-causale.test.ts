@@ -2,6 +2,16 @@ import { describe, expect, it } from "vitest";
 import { bankCausale } from "./bank-causale";
 
 describe("bank payer and recipient causali", () => {
+  it("labels the supplied Worldline SDD as POS without treating outgoing charges as receipts", () => {
+    const description = "SDD:202612160036937-IT-IT-WL MERCH ANT SERVICES IT";
+    const movement = { amount: -30.48, description };
+    expect(bankCausale(movement)).toBe("POS");
+    expect(movement).toEqual({ amount: -30.48, description });
+    expect(automaticCashCausale(movement)).toBeNull();
+    expect(bankCausale({ amount: -31.84, description: "SDD:202611160039545-IT-IT-WL Merch ant Services IT" })).toBe("POS");
+    expect(bankCausale({ ...movement, manual_updated_at: "2026-12-18" })).toBe(description);
+    expect(bankCausale({ ...movement, description: "SDD:202612160036937-IT-IT-ALTRO FORNITORE" })).not.toBe("POS");
+  });
   it("labels MOVIMENTO PAYPAL as PAYPAL without changing amounts, details or manual edits", () => {
     for (const amount of [-61.8, 32.33]) {
       const movement = { amount, description: "MOVIMENTO PAYPAL" };

@@ -31,6 +31,8 @@ export function bankCausale(movement: Movement): string {
   const amount = movement.amount ?? 0;
 
   if (clean(original) === "MOVIMENTO PAYPAL") return "PAYPAL";
+  // Worldline SDD charges use the requested POS label, but remain outgoing payments.
+  if (/^SDD:\s*\d+-IT-IT-WL\s+MERCH\s*ANT\s+SERVICES\s+IT$/i.test(clean(original))) return "POS";
 
   // Worldline merchant settlements are POS receipts, never outgoing charges.
   if (amount > 0 && (

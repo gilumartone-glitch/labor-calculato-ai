@@ -102,7 +102,7 @@ describe("preventivo del Gestionale da una scheda di Progettazione", () => {
       ["Confezione", 3, "h", 30],
       ["Consegna a Roma", 1, null, 50],       // sui trasporti niente margine
     ]);
-    expect(p.righe[0].dettagli).toBe("Colore nero");
+    expect(p.righe[0].dettagli).toBe("Misure: 450 × 320 cm\nColore nero");
     expect(p.netto).toBe(750.8);             // Totale del reparto già comprensivo del margine
     expect(calcolaTotali(p.righe, aliquote).imponibile).toBe(750.8);
     expect(p.righe.some((r) => /altre voci|conguaglio|Arrotondamento/.test(r.descrizione))).toBe(false);
@@ -132,9 +132,9 @@ describe("preventivo del Gestionale da una scheda di Progettazione", () => {
     const [, nero, rosso, fodera, fal] = p.righe;
     expect(nero.schede_tecniche).toHaveLength(1);
     expect(nero.schede_tecniche?.[0]).toMatchObject({ titolo: "VELLUTO", quantita: 3, colore: "nero", lavorazioni: [{ nome: "Orlo", lati: ["top", "bottom"], colore: "#c00" }], lavorazioniLibere: ["Sacca per catena"] });
-    expect(nero.dettagli).toBe("Colore nero\nSopra: Orlo\nSotto: Orlo\nSinistra: —\nDestra: —");
+    expect(nero.dettagli).toBe("Misure: 450 × 320 cm\nColore nero\nSopra: Orlo\nSotto: Orlo\nSinistra: —\nDestra: —");
     expect(rosso.schede_tecniche?.[0]).toMatchObject({ colore: "rosso", quantita: 1 });
-    expect(fodera.dettagli).toBeNull();
+    expect(fodera.dettagli).toBe("Misure: 450 × 320 cm");
     expect(JSON.stringify(p.righe.map((r) => r.schede_tecniche))).not.toMatch(/price|40/);
     expect("schede_tecniche" in fal).toBe(false);
     expect(p.netto).toBe(700);

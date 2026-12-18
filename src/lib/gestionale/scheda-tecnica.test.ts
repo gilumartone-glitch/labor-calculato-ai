@@ -38,7 +38,7 @@ describe("scheda tecnica dal pezzo di Progettazione", () => {
       "Sopra: Orlo, Occhielli × 20", "Sotto: Orlo", "Sinistra: —", "Destra: —",
       "Altre lavorazioni: Stampa UV fronte/retro, Lavorazione",
     ]);
-    expect(dettagliScheda(s)).toEqual(["Colore nero · Ignifugo classe 1 · Ricchezza 50%", ...righeSchematiche(s), "Consegna piegato"]);
+    expect(dettagliScheda(s)).toEqual(["Misure: 600 × 400 cm", "Colore nero · Ignifugo classe 1 · Ricchezza 50%", ...righeSchematiche(s), "Consegna piegato"]);
     const p = lavorazioniPerLato(s);
     expect(p.haLati).toBe(true);
     expect(p.lati.map((l) => [l.nome, l.voci.length])).toEqual([["Sopra", 2], ["Sotto", 1], ["Sinistra", 0], ["Destra", 0]]);

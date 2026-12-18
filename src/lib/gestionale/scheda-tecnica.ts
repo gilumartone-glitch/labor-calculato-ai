@@ -148,7 +148,7 @@ export function caratteristicheScheda(s: SchedaTecnica): string[] {
 
 /** Il dettaglio della riga del pezzo: caratteristiche, poi le lavorazioni lato per lato, poi la nota. È ciò che compare anche in fattura. */
 export function dettagliScheda(s: SchedaTecnica): string[] {
-  return [...(caratteristicheScheda(s).length > 0 ? [caratteristicheScheda(s).join(" · ")] : []), ...righeSchematiche(s), ...(s.nota ? [s.nota] : [])];
+  return [`Misure: ${misureScheda(s)}`, ...(caratteristicheScheda(s).length > 0 ? [caratteristicheScheda(s).join(" · ")] : []), ...righeSchematiche(s), ...(s.nota ? [s.nota] : [])];
 }
 
 /** Due pezzi sono «lo stesso pezzo» se coincidono in tutto tranne che nel numero di copie. */

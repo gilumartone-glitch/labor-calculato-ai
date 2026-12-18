@@ -17,7 +17,8 @@ export function counterpartyName(value: string): string {
   const full = clean(value);
   const words = full.split(ADDRESS)[0].split(LEGAL)[0].replace(/[,;.\s-]+$/, "").split(" ");
   while (words.length > 1 && TAIL.test(words[words.length - 1])) words.pop();
-  return words.join(" ") || full;
+  const name = words.join(" ") || full;
+  return name === "ADOBE SYSTEMS SOFTWARE" ? "ADOBE" : name;
 }
 
 /**

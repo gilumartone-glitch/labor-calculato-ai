@@ -2,6 +2,15 @@ import { describe, expect, it } from "vitest";
 import { bankCausale } from "./bank-causale";
 
 describe("bank payer and recipient causali", () => {
+  it("shortens Adobe Systems Software to ADOBE while preserving manual causali and bank details", () => {
+    const movement = { amount: -30, description: "ADOBE SYSTEMS SOFTWARE" };
+    expect(bankCausale(movement)).toBe("ADOBE");
+    expect(movement.description).toBe("ADOBE SYSTEMS SOFTWARE");
+    expect(bankCausale({ amount: -30, description: "PAGAMENTO", counterparty_name: "Adobe Systems Software Ireland Limited" })).toBe("ADOBE");
+    expect(bankCausale({ amount: -30, description: "SEPA DD CORE PDDDC DA ADOBE SYSTEMS SOFTWARE MANDATO 123;causale interna: PD" })).toBe("ADOBE");
+    expect(bankCausale({ ...movement, manual_updated_at: "2026-12-18" })).toBe("ADOBE SYSTEMS SOFTWARE");
+    expect(bankCausale({ amount: -30, description: "ADOBE SYSTEMS SOFTWARE SOLUTIONS" })).toBe("ADOBE SYSTEMS SOFTWARE SOLUTIONS");
+  });
   it("labels Worldline POS receipts without changing the original bank details", () => {
     const description = "O/CWORLDLINE MERCHANT SERVICES IT /BENEF/ B.ORD:01005/03200/ B.DES:01005/39840/ ORD:WORLDLINE MERCHANT SERVICES ITALIA DES/BEN:TECNOFRA SOCI";
     const movement = { amount: 100, description, counterparty_name: "WORLDLINE MERCHANT SERVICES ITALIA" };

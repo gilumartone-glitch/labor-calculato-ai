@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronsUpDown, FilePlus2, FileText, Loader2, Mail, MessageCircle, RefreshCw, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,9 +10,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { usePermissions } from "@/hooks/usePermissions";
+import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
 import { eur } from "@/lib/format";
-import { elencoAliquote, elencoAnagrafiche, numeroDocumento, type AliquotaIva, type Anagrafica } from "@/lib/gestionale/documenti";
+import { cercaClientiPreventivo, elencoAliquote, numeroDocumento, type AliquotaIva, type Anagrafica } from "@/lib/gestionale/documenti";
+import { emailCliente } from "@/lib/gestionale/email-documento";
 import {
   aggiornaBozzaDaScheda, creaPreventivoDaScheda, preventiviDellaScheda, preventivoDaProgettazione,
   type PreventivoScheda, type RiepilogoProgetto,
@@ -44,10 +47,12 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
   className?: string;
 }) => {
   const { can } = usePermissions();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [aperto, setAperto] = useState(false);
-  const [dati, setDati] = useState<{ clienti: Anagrafica[]; aliquote: AliquotaIva[]; esistenti: PreventivoScheda[]; draftId: string | null; foto: RiepilogoProgetto } | null>(null);
-  const [clienteId, setClienteId] = useState<string | null>(null);
+  const [dati, setDati] = useState<{ aliquote: AliquotaIva[]; esistenti: PreventivoScheda[]; draftId: string | null; foto: RiepilogoProgetto } | null>(null);
+  const [cliente, setCliente] = useState<Anagrafica | null>(null);
+  const [cercaCliente, setCercaCliente] = useState("");
   const [scegliCliente, setScegliCliente] = useState(false);
   const [produzione, setProduzione] = useState("");
   const [validita, setValidita] = useState("30");
@@ -56,21 +61,25 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
   const [occupato, setOccupato] = useState<"" | "numero" | "bozza" | string>("");
   /** Il documento si guarda prima di dargli il numero: dopo non si cancella più. */
   const [anteprima, setAnteprima] = useState(false);
+  const clienti = useQuery({
+    queryKey: ["gest-clienti-preventivo", user?.id, cercaCliente],
+    queryFn: () => cercaClientiPreventivo(cercaCliente),
+    enabled: !!user && aperto && scegliCliente,
+  });
 
   useEffect(() => {
     if (!aperto) return;
-    setDati(null); setClienteId(null); setProduzione(""); setOccupato("");
+    setDati(null); setCliente(null); setCercaCliente(""); setScegliCliente(false); setProduzione(""); setOccupato("");
     const draftId = schedaAttiva();
     const foto = riepilogo();
-    Promise.all([elencoAnagrafiche(), elencoAliquote(), preventiviDellaScheda(draftId)])
-      .then(([a, aliquote, esistenti]) => setDati({ clienti: a.filter((x) => x.is_cliente), aliquote, esistenti, draftId, foto }))
+    Promise.all([elencoAliquote(), preventiviDellaScheda(draftId)])
+      .then(([aliquote, esistenti]) => setDati({ aliquote, esistenti, draftId, foto }))
       .catch((e) => { errore(e); setAperto(false); });
   }, [aperto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const preventivo = useMemo(() => (dati ? preventivoDaProgettazione(dati.foto, dati.aliquote) : null), [dati]);
   if (!can("gestionale", "write")) return null;
 
-  const cliente = dati?.clienti.find((c) => c.id === clienteId) ?? null;
   const richiesta = () => ({
     preventivo: preventivo!, draftId: dati!.draftId, cliente,
     produzione, validitaGiorni: /^\d{1,3}$/.test(validita.trim()) ? Number(validita) : null,
@@ -163,29 +172,34 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
                   <Label>Cliente</Label>
                   <Popover open={scegliCliente} onOpenChange={setScegliCliente}>
                     <PopoverTrigger asChild>
-                      <Button variant="outline" role="combobox" className="w-full justify-between font-normal">
+                      <Button variant="outline" role="combobox" aria-label="Cliente" aria-expanded={scegliCliente} className="w-full justify-between font-normal">
                         <span className="truncate">{cliente ? cliente.ragione_sociale : "Scegli il cliente…"}</span>
                         <ChevronsUpDown className="w-4 h-4 opacity-50 shrink-0" />
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent className="p-0 w-[420px]" align="start">
-                      <Command>
-                        <CommandInput placeholder="Cerca per nome o partita IVA…" />
+                      <Command shouldFilter={false}>
+                        <CommandInput value={cercaCliente} onValueChange={setCercaCliente} placeholder="Cerca nome, codice Mexal, partita IVA o email…" />
                         <CommandList>
-                          <CommandEmpty>Nessun cliente trovato: aggiungilo in Gestionale › Clienti e fornitori.</CommandEmpty>
+                          {clienti.isFetching ? <p className="p-3 text-sm text-muted-foreground">Cerco nell'archivio clienti…</p>
+                            : clienti.isError ? <p role="alert" className="p-3 text-sm text-destructive">Non riesco a leggere i clienti. <Button size="sm" variant="outline" onClick={() => void clienti.refetch()}>Riprova</Button></p>
+                            : <CommandEmpty>Nessun cliente trovato: aggiungilo in Gestionale › Clienti e fornitori.</CommandEmpty>}
                           <CommandGroup>
-                            {dati.clienti.map((a) => (
-                              <CommandItem key={a.id} value={`${a.ragione_sociale} ${a.partita_iva ?? ""} ${a.codice}`} onSelect={() => { setClienteId(a.id); setScegliCliente(false); }}>
-                                <Check className={`w-4 h-4 mr-1 ${a.id === clienteId ? "opacity-100" : "opacity-0"}`} />
-                                <span className="truncate">{a.ragione_sociale}</span>
+                            {!clienti.isFetching && !clienti.isError && (clienti.data?.clienti ?? []).map((a) => (
+                              <CommandItem key={a.id} value={a.id} onSelect={() => { setCliente(a); setScegliCliente(false); }}>
+                                <Check className={`w-4 h-4 mr-1 ${a.id === cliente?.id ? "opacity-100" : "opacity-0"}`} />
+                                <span className="min-w-0 flex-1"><span className="block truncate">{a.ragione_sociale}</span><span className="block truncate text-xs text-muted-foreground">{[a.codice_mexal ? `Mexal ${a.codice_mexal}` : null, emailCliente(a)].filter(Boolean).join(" · ")}</span></span>
                                 <span className="ml-auto pl-2 font-mono text-xs text-muted-foreground">{a.partita_iva ?? a.codice}</span>
                               </CommandItem>
                             ))}
                           </CommandGroup>
                         </CommandList>
+                        {(clienti.data?.totale ?? 0) > 50 && <p className="p-2 text-xs text-muted-foreground border-t">Primi 50 di {clienti.data!.totale} clienti: scrivi per cercare in tutto l'archivio.</p>}
                       </Command>
                     </PopoverContent>
                   </Popover>
+                  <p className="text-xs text-muted-foreground mt-1">Unico archivio clienti del Gestionale, inclusi quelli importati da Mexal.</p>
+                  {cliente && <p className="text-xs mt-1">{emailCliente(cliente) ? `Destinatario email: ${emailCliente(cliente)}` : "Nessuna email salvata: potrai scriverla prima dell'invio."}</p>}
                 </div>
                 <div className="grid grid-cols-[1fr_9rem] gap-3">
                   <div><Label>Produzione (nome dello spettacolo)</Label><Input value={produzione} onChange={(e) => setProduzione(e.target.value)} placeholder="facoltativo" /></div>

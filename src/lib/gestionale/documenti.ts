@@ -311,6 +311,22 @@ export const rigaVuota = (aliquotaId: string | null): RigaBozza => ({
 /* ------------------------------------------------------------------ */
 const PAGINA = 1000;
 
+/** Ricerca nell'unico archivio clienti, inclusi gli importati da Mexal; non carica tutto l'archivio nel menu. */
+export async function cercaClientiPreventivo(cerca: string): Promise<{ clienti: Anagrafica[]; totale: number }> {
+  let q = db.from("gest_anagrafiche").select("*", { count: "exact" })
+    .eq("is_cliente", true).is("archiviato_il", null);
+  const parola = cerca.trim().slice(0, 120);
+  if (parola) {
+    // Valore PostgREST quotato: virgole e parentesi nel nome non diventano altri filtri.
+    const pattern = `%${parola.replace(/[\\%_]/g, "\\$&")}%`;
+    const valore = `"${pattern.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+    q = q.or(["ragione_sociale", "partita_iva", "codice", "codice_mexal", "email"].map((campo) => `${campo}.ilike.${valore}`).join(","));
+  }
+  const res = await q.order("ragione_sociale").order("id").range(0, 49);
+  const clienti = esito<Anagrafica[]>(res) ?? [];
+  return { clienti: clienti.map((a) => ({ ...a, fido: a.fido == null ? null : Number(a.fido) })), totale: res.count ?? clienti.length };
+}
+
 /** Tutte le anagrafiche attive. Legge a pagine: il database restituisce al massimo 1000 righe per richiesta. */
 export async function elencoAnagrafiche(): Promise<Anagrafica[]> {
   const tutte: Anagrafica[] = [];

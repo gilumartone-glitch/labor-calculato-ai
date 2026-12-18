@@ -10,7 +10,7 @@ import { toast } from "@/hooks/use-toast";
 import { eur } from "@/lib/format";
 import { leggiAzienda, logoAzienda } from "@/lib/gestionale/azienda";
 import type { Anagrafica } from "@/lib/gestionale/documenti";
-import { emailEstrattoConto } from "@/lib/gestionale/email-documento";
+import { emailCliente, emailEstrattoConto } from "@/lib/gestionale/email-documento";
 import { InviaEmailDialog, type EmailDaInviare } from "./InviaEmailDialog";
 import { elencoScadenze, type Scadenza, type Verso } from "@/lib/gestionale/scadenzario";
 import {
@@ -63,7 +63,7 @@ const EstrattoContoTab = ({ anagrafiche, onApriDocumento }: { anagrafiche: Anagr
       const giorno = oggi();
       setEmail({
         ...emailEstrattoConto({ alGiorno: giorno, residuo: estratto.totali.residuo, scaduto: estratto.totali.scaduto }, azienda),
-        a: scheda?.email ?? scheda?.pec ?? "", nomeFile: nomeFileEstratto(corrente.ragione_sociale, giorno),
+        a: emailCliente(scheda), nomeFile: nomeFileEstratto(corrente.ragione_sociale, giorno),
         contesto: "estratto_conto", anagraficaId: corrente.anagrafica_id,
       });
     } catch (e) { errore(e); } finally { setStampando(false); }

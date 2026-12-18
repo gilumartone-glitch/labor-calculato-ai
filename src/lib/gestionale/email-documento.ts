@@ -8,6 +8,10 @@ import type { DatiAzienda } from "./fattura-pa";
 
 const dataIt = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
 
+/** L'email dell'anagrafica ha precedenza; una stringa vuota non impedisce la riserva PEC già prevista. */
+export const emailCliente = (cliente: { email?: string | null; pec?: string | null } | null | undefined): string =>
+  cliente?.email?.trim() || cliente?.pec?.trim() || "";
+
 /** «il preventivo n. 45/2026 del 12/11/2026», con l'articolo giusto. */
 const NOME: Record<TipoDocumento, { articolo: string; nome: string }> = {
   preventivo: { articolo: "il", nome: "preventivo" },

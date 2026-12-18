@@ -1,5 +1,7 @@
 # Tasks
 
+- [x] Quote customer picker searches the single active Gestionale/Mexal customer archive by name, VAT ID, Mexal code or email (50 results per search); shows the saved email and uses the same email-first rule in document delivery and account statements. 23 focused tests and a temporary-user browser check with intercepted reads verified selection with/without email. No customer data changed, document created or message sent.
+
 - [x] Summary shows one removal per whole product (Sipario/Fondale), without nested work rows. Browser with temporary account confirmed whole Sipario removal at the source and Fondale preservation; 10 focused tests passed.
 
 - [x] Distinguish piece totals (materials + work) from extra work and hide zero department categories. Source-linked removal for department items, product work and workshop rows; last sales/material line and reload checked in the browser with a temporary account and intercepted writes. 32 focused tests passed; checked sales categories, Stampa 3D reopening, workshop saves, quote/preview/PDF generation and Flow snapshot readers. No company orders changed.

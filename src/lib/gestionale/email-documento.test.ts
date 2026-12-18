@@ -2,12 +2,20 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
-import { collegamentoPosta, indirizzi, oggettoEmail, testoEmail, type DocumentoDaInviare } from "./email-documento";
+import { collegamentoPosta, emailCliente, indirizzi, oggettoEmail, testoEmail, type DocumentoDaInviare } from "./email-documento";
 
 const azienda = { denominazione: "Prova Scene S.r.l.s.", telefono: "081 1234567", email: "info@example.it" };
 const d: DocumentoDaInviare = { tipo: "preventivo", numero: 45, anno: 2026, serie: "", data: "2026-11-23", oggetto: "Sipario in velluto", produzione: "Il Barbiere di Siviglia", ordine_cliente_tipo: "OP", riferimento_esterno: "4500123", validita_giorni: 30 };
 
 describe("email dei documenti", () => {
+  it("usa l'email del cliente Mexal quando presente, prima della PEC", () => {
+    expect(emailCliente({ email: " amministrazione@example.it ", pec: "pec@example.it" })).toBe("amministrazione@example.it");
+  });
+  it("se manca l'email conserva la PEC di riserva, altrimenti lascia il destinatario da compilare", () => {
+    expect(emailCliente({ email: "  ", pec: " pec@example.it " })).toBe("pec@example.it");
+    expect(emailCliente({ email: null, pec: null })).toBe("");
+    expect(emailCliente(null)).toBe("");
+  });
   it("oggetto con numero, produzione e nome dell'azienda", () => {
     expect(oggettoEmail(d, azienda)).toBe("Preventivo n. 45/2026 del 23/11/2026 - Il Barbiere di Siviglia - Prova Scene S.r.l.s.");
     expect(oggettoEmail({ ...d, tipo: "ordine", numero: null, produzione: null }, azienda)).toBe("Conferma d'ordine in bozza - Prova Scene S.r.l.s.");

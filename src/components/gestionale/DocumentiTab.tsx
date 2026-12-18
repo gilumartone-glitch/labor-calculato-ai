@@ -38,7 +38,7 @@ import { schedaProgettazione } from "@/lib/gestionale/da-progettazione";
 import { useNavigate } from "react-router-dom";
 import { conDisegno, leggiSchede } from "@/lib/gestionale/scheda-tecnica";
 import type { ContestoEmail } from "@/lib/gestionale/invio-email";
-import { oggettoEmail, testoEmail } from "@/lib/gestionale/email-documento";
+import { emailCliente, oggettoEmail, testoEmail } from "@/lib/gestionale/email-documento";
 import { creaPdfDocumento, nomeFilePdf } from "@/lib/gestionale/stampa-pdf";
 import { leggiAzienda, logoAzienda } from "@/lib/gestionale/azienda";
 import { EVENTO_TASTIERA, campoDopo, type AzioneTastiera } from "@/lib/gestionale/tastiera";
@@ -339,7 +339,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
     try {
       const azienda = await leggiAzienda();
       const dati = datiStampa();
-      setEmail({ a: anagrafica?.email ?? anagrafica?.pec ?? "", oggetto: oggettoEmail(dati, azienda), testo: testoEmail(dati, azienda), nomeFile: nomeFilePdf(dati),
+      setEmail({ a: emailCliente(anagrafica), oggetto: oggettoEmail(dati, azienda), testo: testoEmail(dati, azienda), nomeFile: nomeFilePdf(dati),
         contesto: documento.tipo as ContestoEmail, documentoId: documento.id, anagraficaId: testata.anagrafica_id });
     } catch (e) { errore(e); } finally { setOccupato(false); }
   };

@@ -498,6 +498,20 @@
       "when": 1797582849866,
       "tag": "0070_allow_worldline_pos_automatic_cash",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797613560210,
+      "tag": "0071_gestionale_whatsapp_invii",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797613633233,
+      "tag": "0072_gestionale_whatsapp_invii_policy_veloci",
+      "breakpoints": true
     }
   ]
 }

@@ -2767,6 +2767,52 @@ export type Database = {
           },
         ]
       }
+      gest_whatsapp_invii: {
+        Row: {
+          canale: string
+          creato_da: string
+          creato_il: string
+          documento_id: string
+          id: number
+          link_codice: string | null
+          numero: string
+        }
+        ComputedFields: never
+        Insert: {
+          canale: string
+          creato_da?: string
+          creato_il?: string
+          documento_id: string
+          id?: never
+          link_codice?: string | null
+          numero: string
+        }
+        Update: {
+          canale?: string
+          creato_da?: string
+          creato_il?: string
+          documento_id?: string
+          id?: never
+          link_codice?: string | null
+          numero?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gest_whatsapp_invii_documento_id_fkey"
+            columns: ["documento_id"]
+            isOneToOne: false
+            referencedRelation: "gest_documenti"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gest_whatsapp_invii_link_codice_fkey"
+            columns: ["link_codice"]
+            isOneToOne: false
+            referencedRelation: "gest_link_documenti"
+            referencedColumns: ["codice"]
+          },
+        ]
+      }
       inventory_items: {
         Row: {
           code: string

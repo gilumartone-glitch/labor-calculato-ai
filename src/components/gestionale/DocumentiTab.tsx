@@ -38,7 +38,7 @@ import { schedaProgettazione } from "@/lib/gestionale/da-progettazione";
 import { useNavigate } from "react-router-dom";
 import { conDisegno, leggiSchede } from "@/lib/gestionale/scheda-tecnica";
 import { statoInvio, storicoEmail, type ContestoEmail, type EmailInviata } from "@/lib/gestionale/invio-email";
-import { collegamentiDelDocumento } from "@/lib/gestionale/whatsapp";
+import { invDelDocumentoWhatsApp, numeroLeggibile, type InvioWhatsApp } from "@/lib/gestionale/whatsapp";
 import { emailCliente, oggettoEmail, testoEmail } from "@/lib/gestionale/email-documento";
 import { creaPdfDocumento, nomeFilePdf } from "@/lib/gestionale/stampa-pdf";
 import { leggiAzienda, logoAzienda } from "@/lib/gestionale/azienda";
@@ -234,10 +234,10 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   const [whatsapp, setWhatsapp] = useState<DaInviareWhatsApp | null>(null);
   /** Che cosa è già partito per questo documento: email dal registro degli invii, collegamenti WhatsApp preparati. */
   const [inviate, setInviate] = useState<EmailInviata[]>([]);
-  const [suWhatsApp, setSuWhatsApp] = useState<string[]>([]);
+  const [suWhatsApp, setSuWhatsApp] = useState<InvioWhatsApp[]>([]);
   const caricaInvii = useCallback(() => {
     void storicoEmail({ documento_id: documentoId }).then(setInviate);
-    void collegamentiDelDocumento(documentoId).then(setSuWhatsApp);
+    void invDelDocumentoWhatsApp(documentoId).then(setSuWhatsApp);
   }, [documentoId]);
   useEffect(() => { caricaInvii(); }, [caricaInvii]);
   /** Riga su cui portare il cursore dopo un'aggiunta o una cancellazione da tastiera. */
@@ -682,7 +682,9 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
               {suWhatsApp.length > 0 && (
                 <p className="flex items-center gap-1.5">
                   <MessageCircle className="w-4 h-4 shrink-0" />
-                  <span>Messaggio WhatsApp preparato il {quandoInvio(suWhatsApp[0])}: l'invio si conferma in WhatsApp</span>
+                  <span>{suWhatsApp[0].stato === "aperto"
+                    ? `WhatsApp aperto il ${quandoInvio(suWhatsApp[0].quando)} per ${numeroLeggibile(suWhatsApp[0].numero!)}: l'invio si conferma in WhatsApp`
+                    : `Messaggio WhatsApp preparato il ${quandoInvio(suWhatsApp[0].quando)}, chat non aperta`}</span>
                 </p>
               )}
               {invio.stato === "mai" && suWhatsApp.length === 0 && (
@@ -693,6 +695,48 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
               <Button size="sm" variant={partito ? "default" : "outline"} disabled={occupato} onClick={apriProgettazione}>
                 <PencilRuler className="w-4 h-4 mr-1" /> Torna a Progettazione
               </Button>
+            )}
+            {(inviate.length > 0 || suWhatsApp.length > 0) && (
+              <div data-testid="cronologia-invii" className="basis-full grid gap-4 md:grid-cols-2 border-t border-ink/15 pt-2">
+                <section aria-label="Cronologia email">
+                  <h3 className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-muted-foreground mb-1"><Mail className="w-3.5 h-3.5" /> Email ({inviate.length})</h3>
+                  {inviate.length === 0 ? <p className="text-xs text-muted-foreground">Nessun invio per email.</p> : (
+                    <table className="w-full text-xs">
+                      <thead className="sr-only"><tr><th>Data</th><th>Destinatario</th><th>Stato</th></tr></thead>
+                      <tbody>
+                        {inviate.map((e) => (
+                          <tr key={e.id} className="border-t border-ink/10 align-top">
+                            <td className="py-1 pr-2 whitespace-nowrap tabular-nums">{quandoInvio(e.creato_il)}</td>
+                            <td className="py-1 pr-2 break-all">{[...e.destinatari, ...(e.copia ?? []).map((c) => `cc ${c}`)].join(", ")}</td>
+                            <td className={`py-1 whitespace-nowrap font-semibold ${e.esito === "errore" ? "text-destructive" : "text-primary"}`} title={e.errore ?? undefined}>
+                              {e.esito === "errore" ? "Non partita" : "Inviata"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </section>
+                <section aria-label="Cronologia WhatsApp">
+                  <h3 className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-muted-foreground mb-1"><MessageCircle className="w-3.5 h-3.5" /> WhatsApp ({suWhatsApp.length})</h3>
+                  {suWhatsApp.length === 0 ? <p className="text-xs text-muted-foreground">Nessun invio su WhatsApp.</p> : (
+                    <table className="w-full text-xs">
+                      <thead className="sr-only"><tr><th>Data</th><th>Destinatario</th><th>Stato</th></tr></thead>
+                      <tbody>
+                        {suWhatsApp.map((w, i) => (
+                          <tr key={i} className="border-t border-ink/10 align-top">
+                            <td className="py-1 pr-2 whitespace-nowrap tabular-nums">{quandoInvio(w.quando)}</td>
+                            <td className="py-1 pr-2">{w.numero ? numeroLeggibile(w.numero) : "—"}</td>
+                            <td className={`py-1 whitespace-nowrap font-semibold ${w.stato === "aperto" ? "text-primary" : "text-muted-foreground"}`}>
+                              {w.stato === "aperto" ? (w.canale === "web" ? "Aperto in WhatsApp Web" : "Aperto in WhatsApp") : "Solo preparato"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </section>
+              </div>
             )}
           </div>
         );

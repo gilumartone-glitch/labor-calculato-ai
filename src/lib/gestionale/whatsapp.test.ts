@@ -86,3 +86,27 @@ describe("percorsoPdf", () => {
     expect(p).not.toContain(" ");
   });
 });
+
+describe("cronologia degli invii su WhatsApp", () => {
+  it("un collegamento usato per aprire la chat non compare due volte, uno mai usato resta «preparato»", async () => {
+    const { cronologiaWhatsApp } = await import("./whatsapp");
+    expect(cronologiaWhatsApp(
+      [
+        { creato_il: "2026-12-18T10:05:00Z", numero: "393331234567", canale: "app", link_codice: "abc" },
+        { creato_il: "2026-12-18T10:07:00Z", numero: "393331234567", canale: "web", link_codice: "abc" },
+      ],
+      [{ creato_il: "2026-12-18T10:04:00Z", codice: "abc" }, { creato_il: "2026-12-17T09:00:00Z", codice: "vecchio" }],
+    )).toEqual([
+      { quando: "2026-12-18T10:07:00Z", numero: "393331234567", stato: "aperto", canale: "web" },
+      { quando: "2026-12-18T10:05:00Z", numero: "393331234567", stato: "aperto", canale: "app" },
+      { quando: "2026-12-17T09:00:00Z", numero: null, stato: "preparato", canale: null },
+    ]);
+  });
+
+  it("legge il codice dal collegamento del sito", async () => {
+    const { codiceDelCollegamento } = await import("./whatsapp");
+    expect(codiceDelCollegamento("https://flow.tecnofra.it/d/Ab3_x-9")).toBe("Ab3_x-9");
+    expect(codiceDelCollegamento(null)).toBeNull();
+    expect(codiceDelCollegamento("https://flow.tecnofra.it/gestionale")).toBeNull();
+  });
+});

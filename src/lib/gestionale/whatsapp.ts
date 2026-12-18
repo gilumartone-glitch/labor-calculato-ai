@@ -158,9 +158,50 @@ export async function caricaPdf(nomeFile: string, pdf: Uint8Array, documentoId?:
   return `${SITO}/d/${codice}`;
 }
 
-/** Quando è stato preparato un collegamento WhatsApp per un documento (dal più recente). Elenco vuoto se non si può leggere. */
-export async function collegamentiDelDocumento(documentoId: string): Promise<string[]> {
-  const { data, error } = await db.from("gest_link_documenti").select("creato_il").eq("documento_id", documentoId)
-    .order("creato_il", { ascending: false }).limit(20);
-  return error ? [] : (data as { creato_il: string }[]).map((r) => r.creato_il);
+/** Una riga della cronologia WhatsApp di un documento. */
+export type InvioWhatsApp = {
+  quando: string;
+  /** Numero del destinatario, solo cifre col prefisso; null se la chat non è mai stata aperta. */
+  numero: string | null;
+  /** `aperto`: WhatsApp è stato aperto col messaggio pronto (l'invio lo conferma la persona). `preparato`: c'è solo il collegamento al PDF. */
+  stato: "aperto" | "preparato";
+  canale: "app" | "web" | null;
+};
+
+/**
+ * Mette insieme le aperture di WhatsApp e i collegamenti preparati: un collegamento che è servito
+ * ad aprire una chat non si ripete, uno rimasto senza apertura compare come «preparato». Dal più recente.
+ */
+export function cronologiaWhatsApp(
+  aperture: { creato_il: string; numero: string; canale: "app" | "web"; link_codice: string | null }[],
+  collegamenti: { creato_il: string; codice: string }[],
+): InvioWhatsApp[] {
+  const usati = new Set(aperture.map((a) => a.link_codice).filter(Boolean));
+  return [
+    ...aperture.map((a): InvioWhatsApp => ({ quando: a.creato_il, numero: a.numero, stato: "aperto", canale: a.canale })),
+    ...collegamenti.filter((c) => !usati.has(c.codice)).map((c): InvioWhatsApp => ({ quando: c.creato_il, numero: null, stato: "preparato", canale: null })),
+  ].sort((a, b) => b.quando.localeCompare(a.quando));
+}
+
+/** Il codice del collegamento dentro l'indirizzo mandato al cliente (`…/d/<codice>`). */
+export const codiceDelCollegamento = (url: string | null): string | null => url?.match(/\/d\/([A-Za-z0-9_-]+)$/)?.[1] ?? null;
+
+/** La cronologia WhatsApp di un documento. Elenco vuoto se non si può leggere. */
+export async function invDelDocumentoWhatsApp(documentoId: string): Promise<InvioWhatsApp[]> {
+  const [aperture, collegamenti] = await Promise.all([
+    db.from("gest_whatsapp_invii").select("creato_il, numero, canale, link_codice").eq("documento_id", documentoId).order("creato_il", { ascending: false }).limit(50),
+    db.from("gest_link_documenti").select("creato_il, codice").eq("documento_id", documentoId).order("creato_il", { ascending: false }).limit(50),
+  ]);
+  return cronologiaWhatsApp(aperture.error ? [] : aperture.data, collegamenti.error ? [] : collegamenti.data);
+}
+
+/**
+ * Segna che WhatsApp è stato aperto col messaggio pronto per questo numero. Registro di sola aggiunta.
+ * Non ferma l'apertura della chat: se non si riesce a scrivere, l'invio prosegue e la riga manca.
+ */
+export async function registraInvioWhatsApp(v: { documentoId: string; numero: string; canale: "app" | "web"; link: string | null }): Promise<boolean> {
+  const { error } = await db.from("gest_whatsapp_invii").insert({
+    documento_id: v.documentoId, numero: v.numero, canale: v.canale, link_codice: codiceDelCollegamento(v.link),
+  });
+  return !error;
 }

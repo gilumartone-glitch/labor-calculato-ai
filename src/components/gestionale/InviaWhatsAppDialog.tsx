@@ -9,8 +9,8 @@ import { toast } from "@/hooks/use-toast";
 import { AnteprimaPdfDialog } from "./AnteprimaPdf";
 import { leggiAzienda } from "@/lib/gestionale/azienda";
 import {
-  GIORNI_LINK, NUMERO_AZIENDA, caricaPdf, linkWhatsApp, numeroInternazionale, numeroLeggibile, testoWhatsApp,
-  type DocumentoWhatsApp,
+  GIORNI_LINK, NUMERO_AZIENDA, caricaPdf, invDelDocumentoWhatsApp, linkWhatsApp, numeroInternazionale, numeroLeggibile, registraInvioWhatsApp, testoWhatsApp,
+  type DocumentoWhatsApp, type InvioWhatsApp,
 } from "@/lib/gestionale/whatsapp";
 
 export type DaInviareWhatsApp = {
@@ -34,6 +34,15 @@ export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsA
   const [link, setLink] = useState<string | null>(null);
   const [occupato, setOccupato] = useState(false);
   const [visto, setVisto] = useState(false);
+  /** Che cosa è già partito su WhatsApp per questo documento: si vede prima di aprire la chat, per non mandarlo due volte. */
+  const [gia, setGia] = useState<InvioWhatsApp[]>([]);
+  useEffect(() => {
+    setGia([]);
+    if (!invio) return;
+    let vivo = true;
+    void invDelDocumentoWhatsApp(invio.documentoId).then((c) => { if (vivo) setGia(c.filter((x) => x.stato === "aperto")); });
+    return () => { vivo = false; };
+  }, [invio]);
 
   useEffect(() => {
     if (!invio) { setNumero(""); setTesto(""); setLink(null); return; }
@@ -48,6 +57,14 @@ export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsA
   if (!visto && !invio.giaVisto) return <AnteprimaPdfDialog nomeFile={invio.nomeFile} creaPdf={invio.creaPdf} prosegui={() => setVisto(true)} onClose={onClose} />;
 
   const cifre = numeroInternazionale(numero);
+  /** L'apertura di WhatsApp si segna nel registro; la chat si apre comunque. */
+  const segna = (canale: "app" | "web") => {
+    if (!cifre) return;
+    const adesso = new Date().toISOString();
+    setGia((g) => [{ quando: adesso, numero: cifre, stato: "aperto", canale }, ...g]);
+    void registraInvioWhatsApp({ documentoId: invio.documentoId, numero: cifre, canale, link });
+  };
+  const quando = (iso: string) => new Date(iso).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
   /** Carica il PDF una volta sola e scrive il messaggio col link. */
   const preparaLink = async () => {
@@ -112,6 +129,18 @@ export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsA
               </p>
             </div>
           )}
+          {gia.length > 0 && (
+            <div role="status" data-testid="whatsapp-gia" className="text-xs border-t border-ink/20 pt-2">
+              <p className="font-semibold mb-1">Già aperto su WhatsApp per questo documento</p>
+              <ul className="space-y-0.5">
+                {gia.slice(0, 5).map((g, i) => (
+                  <li key={i} className={cifre && g.numero === cifre ? "font-semibold" : ""}>
+                    {quando(g.quando)} — a {g.numero ? numeroLeggibile(g.numero) : "numero non registrato"}{cifre && g.numero === cifre ? " (stesso numero)" : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
 
         <DialogFooter className="gap-2 sm:gap-2">
@@ -122,11 +151,11 @@ export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsA
           {link && cifre ? (
             <>
               <Button asChild variant="outline">
-                <a href={linkWhatsApp(cifre, testo, "web")} target="_blank" rel="noopener noreferrer">
+                <a href={linkWhatsApp(cifre, testo, "web")} target="_blank" rel="noopener noreferrer" onClick={() => segna("web")}>
                   <Globe className="w-4 h-4 mr-1" /> WhatsApp Web
                 </a>
               </Button>
-              <Button asChild onClick={onClose}>
+              <Button asChild onClick={() => { segna("app"); onClose(); }}>
                 <a href={linkWhatsApp(cifre, testo)}>
                   <MessageCircle className="w-4 h-4 mr-1" /> Apri WhatsApp
                 </a>

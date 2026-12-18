@@ -23,3 +23,11 @@ it('non accetta uno scheletro non caricato o la perdita dei metadati del progett
   expect(isExplicitQuoteEdit({ departments: { tappezzeria: empty } }, remote)).toBe(false);
   expect(isExplicitQuoteEdit({ jobName: 'Prova', departments: { tappezzeria: {} } }, remote)).toBe(false);
 });
+it('togliere il Sipario elimina il prodotto intero con tutte le sue lavorazioni e conserva il Fondale', () => {
+  const sipario = { id: 'sipario', confectionType: 'Sipario', productName: 'Velluto', perimeters: [{ id: 'taglio' }, { id: 'cucitura' }] };
+  const fondale = { id: 'fondale', confectionType: 'Fondale', productName: 'Velluto', perimeters: [{ id: 'taglio-fondale' }] };
+  const state = { ...empty, pieces: [sipario, fondale] } as DepartmentState;
+  const next = removeQuoteItem(state, 'pieces', 'sipario');
+  expect(next.pieces).toEqual([fondale]);
+  expect(state.pieces).toEqual([sipario, fondale]);
+});

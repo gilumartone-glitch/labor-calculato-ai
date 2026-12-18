@@ -187,7 +187,6 @@ export const GeneralSummary = ({
                   const name = collection === "pieces" ? pieceTitle(item) : item.name || item.description || (collection === "materials" ? d.catalog?.materials.find(m => m.id === item.catalogId)?.name || "Materiale" : "Lavorazione");
                   return <li key={`${collection}:${item.id}`} className="border-t border-dashed border-ink/20 pt-2">
                     <div className="flex justify-between gap-3"><span>{name}</span>{onRemoveItem && canRemoveDepartment?.(d.key) && !item.ghostFromPieceId && <button type="button" aria-label={`Togli ${name} dal preventivo`} onClick={() => onRemoveItem(d.key, collection, item.id)} className="text-destructive underline">Togli</button>}</div>
-                    {collection === "pieces" && item.perimeters?.map((r: any) => <div key={r.id} className="ml-4 flex justify-between gap-3 text-xs"><span>{r.name || "Lavorazione del pezzo"}</span>{onRemoveItem && canRemoveDepartment?.(d.key) && <button type="button" aria-label={`Togli ${r.name || "lavorazione"} da ${name}`} onClick={() => onRemoveItem(d.key, "perimeters", r.id, item.id)} className="text-destructive underline">Togli</button>}</div>)}
                   </li>;
                 }))}
               </ul>}

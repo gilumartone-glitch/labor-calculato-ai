@@ -23,7 +23,7 @@ describe("scheda tecnica dal pezzo di Progettazione", () => {
   const s = schedaDaPezzo(pezzo, "Tappezzeria", listino);
   it("fotografa misure, caratteristiche e tutte le lavorazioni, senza prezzi", () => {
     expect(s).toMatchObject({ titolo: "Velluto", reparto: "Tappezzeria", forma: "rect", larghezza: 600, altezza: 400, unita: "cm", quantita: 2, colore: "nero", ignifugo: "classe 1", ricchezza: 50, nota: "Consegna piegato" });
-    expect(lavorazioniScheda(s)).toEqual(["Stampa UV fronte/retro", "Orlo: alto, basso", "Occhielli: alto × 20", "Lavorazione", "Sacca per catena"]);
+    expect(lavorazioniScheda(s)).toEqual(["Stampa UV fronte/retro", "Orlo: alto, basso", "Occhielli: alto × 20", "Lavorazione"]);
     expect(JSON.stringify(s)).not.toMatch(/price|30|pricePerMeter/);
     expect(caratteristicheScheda(s)).toEqual(["Colore nero", "Ignifugo classe 1", "Ricchezza 50%"]);
   });
@@ -36,7 +36,7 @@ describe("scheda tecnica dal pezzo di Progettazione", () => {
   it("le lavorazioni in forma schematica: sopra, sotto, sinistra, destra, poi le altre", () => {
     expect(righeSchematiche(s)).toEqual([
       "Sopra: Orlo, Occhielli × 20", "Sotto: Orlo", "Sinistra: —", "Destra: —",
-      "Altre lavorazioni: Stampa UV fronte/retro, Lavorazione, Sacca per catena",
+      "Altre lavorazioni: Stampa UV fronte/retro, Lavorazione",
     ]);
     expect(dettagliScheda(s)).toEqual(["Colore nero · Ignifugo classe 1 · Ricchezza 50%", ...righeSchematiche(s), "Consegna piegato"]);
     const p = lavorazioniPerLato(s);
@@ -46,7 +46,7 @@ describe("scheda tecnica dal pezzo di Progettazione", () => {
   });
   it("pezzo senza lavorazioni sui lati: niente schema a quattro righe", () => {
     const senza = schedaDaPezzo({ ...pezzo, perimeters: [], note: undefined } as unknown as PieceLine, "Stampa", listino);
-    expect(righeSchematiche(senza)).toEqual(["Lavorazioni: Stampa UV fronte/retro, Sacca per catena"]);
+    expect(righeSchematiche(senza)).toEqual(["Lavorazioni: Stampa UV fronte/retro"]);
     expect(righeSchematiche(schedaDaPezzo({ id: "n", productName: "X", width: 1, height: 1, dimUnit: "m", perimeters: [] } as unknown as PieceLine, "A"))).toEqual([]);
   });
   it("lo stesso pezzo si riconosce anche con un numero di copie diverso; basta una differenza per distinguerlo", () => {
@@ -69,6 +69,28 @@ describe("scheda tecnica dal pezzo di Progettazione", () => {
 });
 
 describe("regole e letture", () => {
+  it("non menziona Squadratura, neppure sui lati o nelle lavorazioni libere, senza alterare la scheda", () => {
+    const s = schedaDaPezzo(pezzo, "Tappezzeria", listino);
+    s.lavorazioni.push({ nome: "SQUADRATURA", lati: ["left"], quantita: 1, colore: "#000000" }, { nome: "Squadratura del pezzo", lati: [], quantita: null, colore: null });
+    s.lavorazioniLibere.push("Squadratura a mano", "Consegna piegato");
+    const prima = JSON.stringify(s);
+    expect(dettagliScheda(s).join(" ")).not.toMatch(/squadratura/i);
+    expect(lavorazioniScheda(s).join(" ")).not.toMatch(/squadratura/i);
+    expect(latiDisegno(s).map((l) => l.label).join(" ")).not.toMatch(/squadratura/i);
+    expect(lavorazioniPerLato(s).lati.find((l) => l.lato === "left")?.voci).toEqual([]);
+    expect(lavorazioniScheda(s)).toContain("Consegna piegato");
+    expect(JSON.stringify(s)).toBe(prima);
+  });
+  it("menziona Sacca solo sul lato assegnato, mai come lavorazione senza lati", () => {
+    const s = schedaDaPezzo(pezzo, "Tappezzeria", listino);
+    s.lavorazioni.push({ nome: "Sacca", lati: [], quantita: null, colore: null });
+    expect(dettagliScheda(s).join(" ")).not.toMatch(/sacca/i);
+    s.lavorazioni.push({ nome: "Sacca per catena", lati: ["bottom"], quantita: null, colore: "#000000" });
+    expect(righeSchematiche(s)).toContain("Sotto: Orlo, Sacca per catena");
+    expect(lavorazioniPerLato(s).altre.join(" ")).not.toMatch(/sacca/i);
+    expect(lavorazioniScheda(s)).toContain("Sacca per catena: basso");
+    expect(latiDisegno(s).filter((l) => /sacca/i.test(l.label))).toEqual([{ side: "bottom", label: "Sacca per catena", color: "#000000" }]);
+  });
   it("il disegno va in tutti i documenti tranne fattura e nota di credito", () => {
     expect((["preventivo", "ordine", "ddt", "bolla_carico"] as const).every(conDisegno)).toBe(true);
     expect((["fattura", "nota_credito", "fattura_fornitore"] as const).some(conDisegno)).toBe(false);

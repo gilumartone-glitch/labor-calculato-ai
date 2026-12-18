@@ -6,7 +6,7 @@
 import type jsPDF from "jspdf";
 import type { PerimeterSide } from "@/components/calculator/types";
 import { testoLatino } from "./fattura-pa";
-import { areaPerimetro, caratteristicheScheda, coloreRgb, lavorazioniPerLato, misureScheda, type SchedaTecnica } from "./scheda-tecnica";
+import { areaPerimetro, caratteristicheScheda, coloreRgb, lavorazioniPerLato, lavorazioniVisibili, misureScheda, type SchedaTecnica } from "./scheda-tecnica";
 
 type Rgb = [number, number, number];
 const INCHIOSTRO: Rgb = [18, 46, 54];
@@ -61,7 +61,7 @@ export function disegnaPezzo(doc: jsPDF, s: SchedaTecnica, x: number, y: number,
 
   // lati lavorati: un tratto colorato per lavorazione, affiancati verso l'esterno
   const perLato: Record<PerimeterSide, { nome: string; colore: Rgb }[]> = { top: [], bottom: [], left: [], right: [] };
-  for (const l of s.lavorazioni) for (const lato of l.lati) perLato[lato].push({ nome: l.nome, colore: coloreRgb(l.colore) });
+  for (const l of lavorazioniVisibili(s)) for (const lato of l.lati) perLato[lato].push({ nome: l.nome, colore: coloreRgb(l.colore) });
   const SPESSORE = 0.9; const PASSO = 1.3;
   doc.setLineCap("butt");
   (Object.keys(perLato) as PerimeterSide[]).forEach((lato) => {

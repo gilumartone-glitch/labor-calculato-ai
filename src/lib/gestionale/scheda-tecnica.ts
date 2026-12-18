@@ -98,6 +98,13 @@ export function testoLavorazione(l: LavorazioneScheda): string {
 }
 const nomeConQuantita = (l: LavorazioneScheda) => `${l.nome}${l.quantita ? ` × ${numero(l.quantita)}` : ""}`;
 
+// Solo presentazione: non eliminare lavorazioni né costi dalla fotografia del pezzo.
+const eSquadratura = (nome: string) => /\bsquadratura\b/i.test(nome);
+const eSacca = (nome: string) => /\bsacca\b/i.test(nome);
+export const lavorazioniVisibili = (s: SchedaTecnica): LavorazioneScheda[] =>
+  s.lavorazioni.filter((l) => !eSquadratura(l.nome) && (!eSacca(l.nome) || l.lati.length > 0));
+const libereVisibili = (s: SchedaTecnica) => s.lavorazioniLibere.filter((nome) => !eSquadratura(nome) && !eSacca(nome));
+
 /** I quattro lati nell'ordine in cui si scrivono sui documenti. */
 export const LATI_SCHEMA: { lato: PerimeterSide; nome: string }[] = [
   { lato: "top", nome: "Sopra" }, { lato: "bottom", nome: "Sotto" }, { lato: "left", nome: "Sinistra" }, { lato: "right", nome: "Destra" },
@@ -109,10 +116,11 @@ export type VoceLato = { nome: string; colore: string | null };
  * più quelle che non stanno su un lato (stampa, lavorazioni sull'intero pezzo, lavorazioni libere).
  */
 export function lavorazioniPerLato(s: SchedaTecnica): { lati: { lato: PerimeterSide; nome: string; voci: VoceLato[] }[]; altre: string[]; haLati: boolean } {
+  const lavorazioni = lavorazioniVisibili(s);
   const lati = LATI_SCHEMA.map(({ lato, nome }) => ({
-    lato, nome, voci: s.lavorazioni.filter((l) => l.lati.includes(lato)).map((l) => ({ nome: nomeConQuantita(l), colore: l.colore })),
+    lato, nome, voci: lavorazioni.filter((l) => l.lati.includes(lato)).map((l) => ({ nome: nomeConQuantita(l), colore: l.colore })),
   }));
-  const altre = [...(s.stampa ? [s.stampa] : []), ...s.lavorazioni.filter((l) => l.lati.length === 0).map(nomeConQuantita), ...s.lavorazioniLibere];
+  const altre = [...(s.stampa ? [s.stampa] : []), ...lavorazioni.filter((l) => l.lati.length === 0).map(nomeConQuantita), ...libereVisibili(s)];
   return { lati, altre, haLati: lati.some((l) => l.voci.length > 0) };
 }
 
@@ -127,7 +135,7 @@ export function righeSchematiche(s: SchedaTecnica): string[] {
 
 /** Tutte le lavorazioni del pezzo, una per voce: stampa, perimetrali con i lati, libere. */
 export function lavorazioniScheda(s: SchedaTecnica): string[] {
-  return [...(s.stampa ? [s.stampa] : []), ...s.lavorazioni.map(testoLavorazione), ...s.lavorazioniLibere];
+  return [...(s.stampa ? [s.stampa] : []), ...lavorazioniVisibili(s).map(testoLavorazione), ...libereVisibili(s)];
 }
 
 /** Caratteristiche del pezzo, in ordine: «Colore nero», «Ignifugo classe 1»… */
@@ -157,7 +165,7 @@ export function areaPerimetro(s: Pick<SchedaTecnica, "forma" | "larghezza" | "al
 
 /** I lati evidenziati nel disegno: un tratto per ogni lavorazione su quel lato. */
 export function latiDisegno(s: SchedaTecnica): { side: PerimeterSide; label: string; color: string }[] {
-  return s.lavorazioni.flatMap((l) => l.lati.map((side) => ({ side, label: l.nome, color: l.colore ?? "hsl(220 14% 35%)" })));
+  return lavorazioniVisibili(s).flatMap((l) => l.lati.map((side) => ({ side, label: l.nome, color: l.colore ?? "hsl(220 14% 35%)" })));
 }
 
 /** Legge quello che è salvato sulla riga, scartando ciò che non è una scheda. */

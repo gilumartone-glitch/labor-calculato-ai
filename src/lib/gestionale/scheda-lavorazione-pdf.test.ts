@@ -7,6 +7,7 @@ import { contenutoScheda, creaPdfSchedaLavorazione, nomeFileSchedaLavorazione } 
 import { AZIENDA_VUOTA } from "./fattura-pa";
 import { preventivoDaProgettazione } from "./da-progettazione";
 import type { DatiStampa } from "./stampa-pdf";
+import { creaPdfDocumento } from "./stampa-pdf";
 
 const aliquote = [{ id: "a22", codice: "22", descrizione: "IVA 22%", percentuale: 22, natura: null }] as never;
 const catalog = { perimeterOps: [{ id: "orlo", name: "Orlo piombato", color: "#c0392b" }, { id: "occ", name: "Occhielli ogni 20 cm", color: "hsl(210 80% 40%)" }, { id: "fett", name: "Fettuccia arricciatenda", color: "#27ae60" }], printOps: [{ id: "uv", type: "uv", mode: "fronte_retro" }] } as never;
@@ -50,5 +51,23 @@ describe("scheda di lavorazione", () => {
     const semplice = { ...dati, righe: [{ tipo_riga: "libera", variante_id: null, codice: null, descrizione: "Tappeto danza", dettagli: "nero", um: "m", quantita: 10, prezzo_unitario: 14.9, sconto_pct: 0, aliquota_id: "a22" }] } as DatiStampa;
     const testo = Buffer.from(creaPdfSchedaLavorazione(AZIENDA_VUOTA, semplice).output("arraybuffer")).toString("latin1");
     expect(testo).toContain("Nessun pezzo con disegno"); expect(testo).not.toContain("PEZZI DA REALIZZARE"); expect(testo).not.toContain("14,90");
+  });
+  it("il preventivo e la scheda stampano solo Sacca assegnata, mai Squadratura, con prezzi invariati", () => {
+    const copia = structuredClone(dati);
+    const scheda = copia.righe.find((r) => r.schede_tecniche?.length)?.schede_tecniche?.[0];
+    expect(scheda).toBeDefined();
+    scheda!.lavorazioni.push({ nome: "Squadratura", lati: ["left"], quantita: null, colore: "#000000" }, { nome: "Sacca", lati: [], quantita: null, colore: null });
+    const prezzi = copia.righe.map((r) => [r.prezzo_unitario, r.quantita, r.sconto_pct]);
+    for (const genera of [creaPdfDocumento, creaPdfSchedaLavorazione]) {
+      const senza = Buffer.from(genera(AZIENDA_VUOTA, copia).output("arraybuffer")).toString("latin1");
+      expect(senza).not.toMatch(/squadratura|sacca/i);
+    }
+    scheda!.lavorazioni.push({ nome: "Sacca", lati: ["bottom"], quantita: null, colore: "#000000" });
+    for (const genera of [creaPdfDocumento, creaPdfSchedaLavorazione]) {
+      const con = Buffer.from(genera(AZIENDA_VUOTA, copia).output("arraybuffer")).toString("latin1");
+      expect(con).toContain("Sacca");
+      expect(con).not.toMatch(/squadratura/i);
+    }
+    expect(copia.righe.map((r) => [r.prezzo_unitario, r.quantita, r.sconto_pct])).toEqual(prezzi);
   });
 });

@@ -132,7 +132,7 @@ describe("preventivo del Gestionale da una scheda di Progettazione", () => {
     const [, nero, rosso, fodera, fal] = p.righe;
     expect(nero.schede_tecniche).toHaveLength(1);
     expect(nero.schede_tecniche?.[0]).toMatchObject({ titolo: "Velluto", quantita: 3, colore: "nero", lavorazioni: [{ nome: "Orlo", lati: ["top", "bottom"], colore: "#c00" }], lavorazioniLibere: ["Sacca per catena"] });
-    expect(nero.dettagli).toBe("Colore nero\nSopra: Orlo\nSotto: Orlo\nSinistra: —\nDestra: —\nAltre lavorazioni: Sacca per catena");
+    expect(nero.dettagli).toBe("Colore nero\nSopra: Orlo\nSotto: Orlo\nSinistra: —\nDestra: —");
     expect(rosso.schede_tecniche?.[0]).toMatchObject({ colore: "rosso", quantita: 1 });
     expect(fodera.dettagli).toBeNull();
     expect(JSON.stringify(p.righe.map((r) => r.schede_tecniche))).not.toMatch(/price|40/);

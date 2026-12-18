@@ -13,6 +13,11 @@ export default {
       },
     },
     extend: {
+      fontFamily: {
+        sans: ["Arial Black", "Arial", "sans-serif"],
+        display: ["Arial Black", "Arial", "sans-serif"],
+        mono: ["Arial Black", "Arial", "sans-serif"],
+      },
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",

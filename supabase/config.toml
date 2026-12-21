@@ -27,6 +27,9 @@ verify_jwt = true
 [functions.stampa3d-concorrenza]
 verify_jwt = true
 
+[functions.stampa3d-lettore]
+verify_jwt = true
+
 [functions.lavori-foto]
 verify_jwt = false
 

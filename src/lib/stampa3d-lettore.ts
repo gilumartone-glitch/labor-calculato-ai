@@ -1,0 +1,195 @@
+/**
+ * Lettore della Stampa 3D: dall'immagine di un pezzo (foto, render o schermata dello slicer) più
+ * misure, stampante, materiale e colori, a peso e tempo di stampa.
+ *
+ * Il lettore è solo un INPUT: riempie «Peso a pezzo» e «Tempo di stampa» della riga. Costi, margini
+ * e prezzo restano quelli di `stampa3d.ts`, che non sa nemmeno che il lettore esiste.
+ *
+ * La stima la fa Claude nella funzione `stampa3d-lettore`, coi profili di stampa delle due macchine
+ * (gli stessi del progetto «Preventivi stampa 3D»). Qui sta quello che decide il codice e non il
+ * modello: quale profilo vale per quale stampante, se il pezzo entra nel volume, se i numeri
+ * tornati stanno in piedi. Niente letture né scritture in questo file.
+ */
+
+export type IdProfilo = "h3c" | "labz";
+
+export type ProfiloLettore = {
+  id: IdProfilo;
+  nome: string;
+  /** volume utile in mm */
+  volumeMm: [number, number, number];
+  /** riempimento del profilo standard, % */
+  riempimentoPct: number;
+  layerMm: number;
+  /** può stampare più colori nello stesso pezzo */
+  multicolore: boolean;
+  /** grammi all'ora che la macchina deposita davvero: fuori da qui la stima è sospetta */
+  grammiOra: [number, number];
+};
+
+/** I due profili del laboratorio. Il dettaglio (perimetri, velocità, portata) sta nella funzione, che scrive le istruzioni per Claude. */
+export const PROFILI_LETTORE: Record<IdProfilo, ProfiloLettore> = {
+  h3c: { id: "h3c", nome: "Bambu Lab H3C", volumeMm: [330, 320, 325], riempimentoPct: 15, layerMm: 0.2, multicolore: true, grammiOra: [3, 60] },
+  labz: { id: "labz", nome: "3DPRN LAB-Z", volumeMm: [850, 950, 990], riempimentoPct: 0, layerMm: 0.75, multicolore: false, grammiOra: [15, 90] },
+};
+
+/** Il profilo di stampa di una stampante del listino; null se non è una delle due macchine conosciute. */
+export function profiloPer(stampante: { id: string; nome: string } | null | undefined): ProfiloLettore | null {
+  if (!stampante) return null;
+  const t = `${stampante.id} ${stampante.nome}`.toLowerCase();
+  if (/h3c|bambu/.test(t)) return PROFILI_LETTORE.h3c;
+  if (/lab-?z|3dprn|grande/.test(t)) return PROFILI_LETTORE.labz;
+  return null;
+}
+
+/** Vero se il pezzo entra nel volume, comunque lo si giri. Le misure a zero (non date) non contano. */
+export function entraNelVolume(misureMm: number[], volumeMm: [number, number, number]): boolean {
+  const p = misureMm.filter((x) => x > 0).sort((a, b) => b - a);
+  const v = [...volumeMm].sort((a, b) => b - a);
+  return p.every((x, i) => x <= v[i] + 1e-6);
+}
+
+/** Densità in g/cm³ dal nome del materiale; serve solo come tetto di controllo. */
+export function densitaMateriale(nome: string): number {
+  const n = nome.toLowerCase();
+  if (/abs|asa/.test(n)) return 1.07;
+  if (/petg|pet-g/.test(n)) return 1.27;
+  if (/tpu|flessibil/.test(n)) return 1.21;
+  if (/\bpc\b|policarbonato/.test(n)) return 1.2;
+  if (/nylon|\bpa\b/.test(n)) return 1.14;
+  return 1.24; // PLA e simili
+}
+
+/** Quanti colori dice il testo: «bianco», «nero e rosso», «blu, rosso, bianco», oppure un numero. */
+export function contaColori(testo: string): number {
+  const t = testo.trim();
+  if (!t) return 1;
+  const n = /^\d+$/.test(t) ? Number(t) : t.split(/\s*(?:,|;|\/|\+|\be\b|\bed\b)\s*/i).filter((x) => x.trim()).length;
+  return Math.min(16, Math.max(1, n));
+}
+
+export type VociPeso = { pareti: number; baseChiusura: number; riempimento: number; supporti: number; spurgo: number };
+
+export type Lettura = {
+  /** che cosa ha visto nell'immagine */
+  tipoImmagine: "foto" | "render" | "slicer" | "altro";
+  /** vero se peso e tempo sono stati LETTI da una schermata dello slicer invece che stimati */
+  daSlicer: boolean;
+  /** misure del pezzo in mm come le ha ricavate */
+  dimensioniMm: [number, number, number];
+  /** quali misure ha dovuto stimare perché non date e non visibili */
+  misureStimate: string[];
+  voci: VociPeso;
+  /** grammi a pezzo: sempre la somma delle voci */
+  pesoGrammi: number;
+  /** ore come le darebbe lo slicer, PRIMA del correttore tempo della stampante */
+  oreSlicer: number;
+  layer: number;
+  cambiColore: number;
+  /** ± % dichiarato sulla stima */
+  incertezzaPct: number;
+  ipotesi: string[];
+  note: string[];
+  quando: string;
+};
+
+const num = (v: unknown): number => {
+  const x = typeof v === "string" ? Number(v.replace(",", ".")) : Number(v);
+  return Number.isFinite(x) && x > 0 ? x : 0;
+};
+const testi = (v: unknown, max = 8): string[] =>
+  Array.isArray(v) ? v.map((x) => String(x ?? "").replace(/\s+/g, " ").trim().slice(0, 300)).filter(Boolean).slice(0, max) : [];
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * Rimette in forma quello che torna dalla funzione. Il peso totale NON si prende da quello che dice
+ * il modello: è la somma delle voci, così la tabella e il totale non possono contraddirsi.
+ * Torna null se non c'è abbastanza per riempire la riga (niente peso o niente tempo).
+ */
+export function normalizzaLettura(raw: unknown): Lettura | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const p = (r.peso && typeof r.peso === "object" ? r.peso : {}) as Record<string, unknown>;
+  const voci: VociPeso = {
+    pareti: r1(num(p.pareti_g)), baseChiusura: r1(num(p.base_chiusura_g)), riempimento: r1(num(p.riempimento_g)),
+    supporti: r1(num(p.supporti_g)), spurgo: r1(num(p.spurgo_g)),
+  };
+  let pesoGrammi = r1(voci.pareti + voci.baseChiusura + voci.riempimento + voci.supporti + voci.spurgo);
+  const daSlicer = r.da_slicer === true;
+  // da una schermata dello slicer può arrivare solo il totale, senza le voci
+  if (pesoGrammi <= 0 && num(p.totale_g) > 0) { pesoGrammi = r1(num(p.totale_g)); voci.pareti = pesoGrammi; }
+  const oreSlicer = Math.round(num(r.ore_slicer) * 100) / 100;
+  if (pesoGrammi <= 0 || oreSlicer <= 0) return null;
+  const d = (r.dimensioni_mm && typeof r.dimensioni_mm === "object" ? r.dimensioni_mm : {}) as Record<string, unknown>;
+  const tipo = String(r.tipo_immagine);
+  return {
+    tipoImmagine: tipo === "foto" || tipo === "render" || tipo === "slicer" ? tipo : "altro",
+    daSlicer,
+    dimensioniMm: [Math.round(num(d.x)), Math.round(num(d.y)), Math.round(num(d.z))],
+    misureStimate: testi(r.misure_stimate, 3),
+    voci, pesoGrammi, oreSlicer,
+    layer: Math.round(num(r.layer)),
+    cambiColore: Math.round(num(r.cambi_colore)),
+    incertezzaPct: Math.min(60, Math.max(daSlicer ? 2 : 10, Math.round(num(r.incertezza_pct)) || (daSlicer ? 5 : 25))),
+    ipotesi: testi(r.ipotesi),
+    note: testi(r.note),
+    quando: new Date().toISOString(),
+  };
+}
+
+/**
+ * Controlli sui numeri tornati: avvisi per la persona, in italiano. Non correggono la lettura
+ * (i numeri restano quelli, e la persona li può cambiare a mano): dicono quando non fidarsi.
+ */
+export function controllaLettura(l: Lettura, dati: { misureCm: number[]; materiale: string; colori: number }, profilo: ProfiloLettore): string[] {
+  const avvisi: string[] = [];
+  const mm = l.dimensioniMm;
+  if (mm.some((x) => x > 0) && !entraNelVolume(mm, profilo.volumeMm)) {
+    avvisi.push(`Il pezzo (${mm.join(" × ")} mm) non entra nella ${profilo.nome} (${profilo.volumeMm.join(" × ")} mm): va stampato in sezioni o sull'altra macchina. Peso e tempo qui sotto valgono per il pezzo intero.`);
+  }
+  // più pesante del blocco pieno che lo contiene: impossibile
+  if (mm.every((x) => x > 0)) {
+    const pieno = (mm[0] * mm[1] * mm[2]) / 1000 * densitaMateriale(dati.materiale);
+    if (l.pesoGrammi > pieno * 1.05) avvisi.push(`Il peso letto (${l.pesoGrammi} g) supera quello di un blocco pieno delle stesse misure (${Math.round(pieno)} g): la lettura è sbagliata, non usarla.`);
+  }
+  // le misure lette contro quelle scritte dalla persona
+  const date = dati.misureCm.map((x) => x * 10).filter((x) => x > 0).sort((a, b) => b - a);
+  const lette = mm.filter((x) => x > 0).sort((a, b) => b - a);
+  if (date.length === 3 && lette.length === 3 && date.some((x, i) => Math.abs(x - lette[i]) > x * 0.15 + 2)) {
+    avvisi.push(`Le misure usate per la stima (${mm.join(" × ")} mm) non coincidono con quelle scritte nella riga: controlla quali sono giuste.`);
+  }
+  const gh = l.pesoGrammi / l.oreSlicer;
+  if (!l.daSlicer && (gh < profilo.grammiOra[0] || gh > profilo.grammiOra[1])) {
+    avvisi.push(`Peso e tempo non vanno d'accordo: ${Math.round(gh)} g all'ora, mentre la ${profilo.nome} ne deposita fra ${profilo.grammiOra[0]} e ${profilo.grammiOra[1]}. Controlla col programma di stampa.`);
+  }
+  if (dati.colori > 1 && !profilo.multicolore) {
+    avvisi.push(`La ${profilo.nome} stampa un colore solo: per ${dati.colori} colori serve l'altra macchina, oppure la verniciatura.`);
+  }
+  return avvisi;
+}
+
+/** Vero se la lettura è fisicamente impossibile (più pesante del blocco pieno): non va scritta nella riga. */
+export function letturaImpossibile(l: Lettura, materiale: string): boolean {
+  const mm = l.dimensioniMm;
+  if (!mm.every((x) => x > 0)) return false;
+  return l.pesoGrammi > (mm[0] * mm[1] * mm[2]) / 1000 * densitaMateriale(materiale) * 1.05;
+}
+
+/** L'intervallo realistico attorno alla stima. */
+export function intervallo(l: Lettura): { pesoMin: number; pesoMax: number; oreMin: number; oreMax: number } {
+  const k = l.incertezzaPct / 100;
+  return {
+    pesoMin: Math.round(l.pesoGrammi * (1 - k)), pesoMax: Math.round(l.pesoGrammi * (1 + k)),
+    oreMin: Math.round(l.oreSlicer * (1 - k) * 10) / 10, oreMax: Math.round(l.oreSlicer * (1 + k) * 10) / 10,
+  };
+}
+
+/** Che cosa manca per poter leggere; vuoto = si può. */
+export function mancaPerLeggere(dati: { profilo: ProfiloLettore | null; materiale: string; misureCm: number[]; haImmagine: boolean }): string[] {
+  const manca: string[] = [];
+  if (!dati.profilo) manca.push("una stampante di cui conosco il profilo (Bambu Lab H3C o 3DPRN LAB-Z)");
+  if (!dati.materiale.trim()) manca.push("il materiale");
+  if (!dati.misureCm.some((x) => x > 0)) manca.push("almeno una misura del pezzo");
+  if (!dati.haImmagine) manca.push("l'immagine");
+  return manca;
+}

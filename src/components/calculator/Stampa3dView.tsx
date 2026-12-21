@@ -6,6 +6,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useSharedCloudState } from "@/hooks/useSharedCloudState";
 import { eur, num, uid } from "@/lib/format";
+import { Lettore3d } from "./Lettore3d";
+import { profiloPer, type Lettura } from "@/lib/stampa3d-lettore";
 import {
   PARAMETRI_3D_DEFAULT,
   Lavoro3d,
@@ -65,6 +67,10 @@ type Riga = {
   /** progettazione / modellazione 3D, una volta per lavoro */
   oreProgettazione?: string;
   oreFinitura: string;
+  /** dati del lettore: colori e riempimento dati dall'utente, e l'ultima lettura fatta */
+  colori?: string;
+  riempimento?: string;
+  lettura?: Lettura | null;
 };
 
 const num0 = (v: string) => {
@@ -422,6 +428,23 @@ export function Stampa3dView() {
               <Campo label="Finitura a pezzo" suffix="h" value={r.oreFinitura} onChange={(v) => upd(r.id, { oreFinitura: v })} />
               <Campo label="Progettazione / modellazione 3D (una volta)" suffix="h" value={r.oreProgettazione ?? "0"} onChange={(v) => upd(r.id, { oreProgettazione: v })} />
             </div>
+
+            {/* Il lettore è un input: scrive peso e tempo qui sopra, il calcolo sotto resta quello di sempre. */}
+            <Lettore3d
+              descrizione={r.descrizione}
+              profilo={profiloPer(parametri.stampanti.find((s) => s.id === r.stampanteId))}
+              materiale={nomeMateriale(r, parametri)}
+              misureCm={misure(r).map((x) => num0(x))}
+              colori={r.colori ?? ""}
+              riempimento={r.riempimento ?? ""}
+              lettura={r.lettura ?? null}
+              readOnly={readOnly}
+              onDati={(patch) => upd(r.id, patch)}
+              onLettura={(l, scrivi) => upd(r.id, {
+                lettura: l,
+                ...(scrivi ? { pesoGrammi: String(Math.round(l.pesoGrammi)), oreStampa: String(l.oreSlicer).replace(".", ","), esito: null } : {}),
+              })}
+            />
 
             <div className="grid md:grid-cols-[1fr_260px] gap-4 items-start">
               <table className="w-full text-sm">

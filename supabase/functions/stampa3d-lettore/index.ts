@@ -76,7 +76,7 @@ const PROFILI: Record<string, string> = {
 - Ugello da 1 mm, filamento da 1,75 mm
 - Profilo standard "-BASE- U1": layer 0,75 mm (primo layer 0,8 mm), larghezza di estrusione 1 mm, 3 perimetri (parete da 3 mm), 2 layer di base e 3 di chiusura, riempimento 0% salvo diversa indicazione, niente supporti, brim, skirt o raft salvo necessità
 - Velocità: 90 mm/s perimetri interni e riempimento, 28 mm/s perimetro esterno, 25 mm/s primo layer
-- Portata media: circa 39 mm³/s, cioè circa 45–50 g/h di PLA
+- Portata media: circa 39 mm³/s, cioè circa 170 g/h di PLA
 - Stampa un colore solo
 - Limite di resa: i dettagli sotto i 2–3 mm (colonnine, scritte, ciglia) si perdono: segnalalo nelle note`,
   h3c: `STAMPANTE: Bambu Lab H3C

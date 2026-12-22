@@ -25,12 +25,21 @@ export type ProfiloLettore = {
   multicolore: boolean;
   /** grammi all'ora che la macchina deposita davvero: fuori da qui la stima è sospetta */
   grammiOra: [number, number];
+  /** per il calcolo dal modello 3D: spessore delle pareti e delle chiusure (sopra e sotto), in mm */
+  pareteMm: number;
+  chiusuraMm: number;
+  /** portata media effettiva in mm³ al secondo, tutto compreso (perimetri lenti, accelerazioni) */
+  portataMm3s: number;
+  /** secondi persi a ogni layer (cambio quota, spostamenti) */
+  secLayer: number;
+  /** quanta parte del vuoto sotto gli sbalzi diventa supporto; zero = il profilo non mette supporti */
+  supporti: number;
 };
 
 /** I due profili del laboratorio. Il dettaglio (perimetri, velocità, portata) sta nella funzione, che scrive le istruzioni per Claude. */
 export const PROFILI_LETTORE: Record<IdProfilo, ProfiloLettore> = {
-  h3c: { id: "h3c", nome: "Bambu Lab H3C", volumeMm: [330, 320, 325], riempimentoPct: 15, layerMm: 0.2, multicolore: true, grammiOra: [3, 60] },
-  labz: { id: "labz", nome: "3DPRN LAB-Z", volumeMm: [850, 950, 990], riempimentoPct: 0, layerMm: 0.75, multicolore: false, grammiOra: [15, 90] },
+  h3c: { id: "h3c", nome: "Bambu Lab H3C", volumeMm: [330, 320, 325], riempimentoPct: 15, layerMm: 0.2, multicolore: true, grammiOra: [3, 60], pareteMm: 0.84, chiusuraMm: 0.9, portataMm3s: 11, secLayer: 4, supporti: 0.05 },
+  labz: { id: "labz", nome: "3DPRN LAB-Z", volumeMm: [850, 950, 990], riempimentoPct: 0, layerMm: 0.75, multicolore: false, grammiOra: [40, 220], pareteMm: 3, chiusuraMm: 1.9, portataMm3s: 39, secLayer: 3, supporti: 0 },
 };
 
 /** Il profilo di stampa di una stampante del listino; null se non è una delle due macchine conosciute. */
@@ -72,7 +81,9 @@ export type VociPeso = { pareti: number; baseChiusura: number; riempimento: numb
 
 export type Lettura = {
   /** che cosa ha visto nell'immagine */
-  tipoImmagine: "foto" | "render" | "slicer" | "altro";
+  tipoImmagine: "foto" | "render" | "slicer" | "modello" | "altro";
+  /** vero se peso e tempo sono CALCOLATI dal modello 3D (volume e superficie veri), non stimati da un'immagine */
+  daModello?: boolean;
   /** vero se peso e tempo sono stati LETTI da una schermata dello slicer invece che stimati */
   daSlicer: boolean;
   /** misure del pezzo in mm come le ha ricavate */
@@ -159,7 +170,7 @@ export function controllaLettura(l: Lettura, dati: { misureCm: number[]; materia
     avvisi.push(`Le misure usate per la stima (${mm.join(" × ")} mm) non coincidono con quelle scritte nella riga: controlla quali sono giuste.`);
   }
   const gh = l.pesoGrammi / l.oreSlicer;
-  if (!l.daSlicer && (gh < profilo.grammiOra[0] || gh > profilo.grammiOra[1])) {
+  if (!l.daSlicer && !l.daModello && (gh < profilo.grammiOra[0] || gh > profilo.grammiOra[1])) {
     avvisi.push(`Peso e tempo non vanno d'accordo: ${Math.round(gh)} g all'ora, mentre la ${profilo.nome} ne deposita fra ${profilo.grammiOra[0]} e ${profilo.grammiOra[1]}. Controlla col programma di stampa.`);
   }
   if (dati.colori > 1 && !profilo.multicolore) {
@@ -215,6 +226,64 @@ export function intervallo(l: Lettura): { pesoMin: number; pesoMax: number; oreM
   return {
     pesoMin: Math.round(l.pesoGrammi * (1 - k)), pesoMax: Math.round(l.pesoGrammi * (1 + k)),
     oreMin: Math.round(l.oreSlicer * (1 - k) * 10) / 10, oreMax: Math.round(l.oreSlicer * (1 + k) * 10) / 10,
+  };
+}
+
+/**
+ * Peso e tempo dal modello 3D. Volume e superficie sono misurati; da lì:
+ *   guscio      = superficie × spessore medio di pareti e chiusure (mai più del volume)
+ *   riempimento = (volume − guscio) × percentuale
+ *   supporti    = vuoto sotto gli sbalzi × quota del profilo
+ *   tempo       = materiale depositato ÷ portata media + secondi per layer (+ cambi colore)
+ * È un calcolo, non una lettura dello slicer: il peso torna entro un 10–15%, il tempo dipende dalla
+ * portata media del profilo, che va tarata sulle stampe vere.
+ */
+export function stimaDaModello(
+  m: { volume: number; area: number; ingombro: [number, number, number]; chiuso: boolean; sottoSbalzi: number; areaSbalzi: number },
+  scala: number,
+  profilo: ProfiloLettore,
+  dati: { materiale: string; colori: number; riempimentoPct: number | null },
+): Lettura | null {
+  const volume = m.volume * scala ** 3, area = m.area * scala ** 2; // mm³, mm²
+  if (!(volume > 0) || !(area > 0)) return null;
+  const densita = densitaMateriale(dati.materiale) / 1000; // g/mm³
+  const riempimento = Math.min(100, Math.max(0, dati.riempimentoPct ?? profilo.riempimentoPct));
+  // pareti sui fianchi, chiusure sopra e sotto: in media due terzi abbondanti della superficie sono fianchi.
+  // Il 7% in meno tiene conto degli spigoli, dove pareti e chiusure si sovrappongono.
+  const spessore = profilo.pareteMm * 0.7 + profilo.chiusuraMm * 0.3;
+  const guscio = Math.min(volume, area * spessore * 0.93);
+  const interno = (volume - guscio) * riempimento / 100;
+  const supporti = m.sottoSbalzi * scala ** 3 * profilo.supporti;
+  const pezzo = guscio + interno + supporti;
+  const multicolore = dati.colori > 1 && profilo.multicolore;
+  const spurgo = multicolore ? pezzo * 0.1 : 0;
+  const mm: [number, number, number] = [Math.round(m.ingombro[0] * scala), Math.round(m.ingombro[1] * scala), Math.round(m.ingombro[2] * scala)];
+  const layer = Math.max(1, Math.ceil((m.ingombro[2] * scala) / profilo.layerMm));
+  const cambi = multicolore ? layer * (dati.colori - 1) : 0;
+  const secondi = (pezzo + spurgo) / profilo.portataMm3s + layer * profilo.secLayer + cambi * 9;
+  const sbalzi = m.areaSbalzi > m.area * 0.03;
+  const quotaGuscio = Math.round((guscio / volume) * 100);
+  return {
+    tipoImmagine: "modello", daSlicer: false, daModello: true,
+    dimensioniMm: mm, misureStimate: [],
+    voci: { pareti: r1(guscio * densita), baseChiusura: 0, riempimento: r1(interno * densita), supporti: r1(supporti * densita), spurgo: r1(spurgo * densita) },
+    pesoGrammi: r1((pezzo + spurgo) * densita),
+    oreSlicer: Math.max(0.01, Math.round((secondi / 3600) * 100) / 100),
+    layer, cambiColore: cambi,
+    incertezzaPct: m.chiuso ? 15 : 35,
+    ipotesi: [
+      `volume del modello ${Math.round(volume / 1000)} cm³, superficie ${Math.round(area / 100)} cm²`,
+      `pareti ${String(profilo.pareteMm).replace(".", ",")} mm e chiusure ${String(profilo.chiusuraMm).replace(".", ",")} mm: il guscio è il ${quotaGuscio}% del volume`,
+      `riempimento ${riempimento}%`,
+      `portata media ${profilo.portataMm3s} mm³/s, layer ${String(profilo.layerMm).replace(".", ",")} mm`,
+      ...(multicolore ? [`${dati.colori} colori: 10% di spurgo e un cambio ogni layer per ogni colore in più`] : []),
+    ],
+    note: [
+      ...(m.chiuso ? [] : ["Il modello non è una superficie chiusa: il volume calcolato può essere sbagliato. Va riparato prima di stamparlo."]),
+      ...(sbalzi && profilo.supporti === 0 ? ["Ci sono parti a sbalzo e il profilo di questa stampante non mette supporti: valuta come orientarlo o dividerlo."] : []),
+      ...(sbalzi && profilo.supporti > 0 ? ["Ci sono parti a sbalzo: i supporti sono compresi nel peso, ma dipendono da come si orienta il pezzo."] : []),
+    ],
+    quando: new Date().toISOString(),
   };
 }
 

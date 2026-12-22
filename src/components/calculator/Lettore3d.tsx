@@ -1,11 +1,13 @@
-import { useRef, useState } from "react";
-import { AlertTriangle, ImagePlus, Loader2, ScanSearch } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { AlertTriangle, Box, ImagePlus, Loader2, ScanSearch } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { num } from "@/lib/format";
 import {
-  contaColori, controllaLettura, intervallo, letturaImpossibile, mancaPerLeggere, normalizzaLettura,
+  contaColori, controllaLettura, intervallo, letturaImpossibile, mancaPerLeggere, normalizzaLettura, stimaDaModello,
   type Lettura, type ProfiloLettore,
 } from "@/lib/stampa3d-lettore";
+import { leggiModello, misuraModello, scalaModello, type AsseSu, type Triangoli } from "@/lib/modello3d";
+import { disegnaModello } from "@/lib/modello3d-vista";
 
 const inputCls = "h-9 w-full rounded-sm border-2 border-input bg-background px-2 text-sm";
 const etichetta = "text-[10px] uppercase tracking-wider text-muted-foreground font-semibold";
@@ -42,6 +44,9 @@ async function preparaImmagine(file: File): Promise<{ tipo: string; dati: string
   }
 }
 
+const eModello = (nome: string) => /\.(stl|obj)$/i.test(nome);
+const mm = (n: number) => (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10).toLocaleString("it-IT");
+
 type Props = {
   descrizione: string;
   profilo: ProfiloLettore | null;
@@ -67,22 +72,62 @@ type Props = {
  */
 export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, riempimento, lettura, foto, onFoto, readOnly, onDati, onLettura }: Props) => {
   const [immagine, setImmagine] = useState<{ tipo: string; dati: string; anteprima: string; mini: string } | null>(null);
+  /** in alternativa all'immagine: il modello 3D, da cui peso e tempo si calcolano senza chiamare nessuno */
+  const [modello, setModello] = useState<{ nome: string; tri: Triangoli } | null>(null);
+  const [su, setSu] = useState<AsseSu>("z");
+  const misureModello = useMemo(() => (modello ? misuraModello(modello.tri, su) : null), [modello, su]);
+  const scala = misureModello ? scalaModello(misureModello.ingombro, misureCm.map((x) => x * 10)) : null;
   const [leggo, setLeggo] = useState(false);
   const [errore, setErrore] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const manca = mancaPerLeggere({ profilo, materiale, misureCm, haImmagine: !!immagine });
+  // col modello bastano stampante e materiale: le misure, se non scritte, sono quelle del file
+  const manca = modello
+    ? mancaPerLeggere({ profilo, materiale, misureCm: [1], haImmagine: true })
+    : mancaPerLeggere({ profilo, materiale, misureCm, haImmagine: !!immagine });
   const nColori = contaColori(colori);
 
   const scegli = async (file: File | undefined) => {
     if (!file) return;
     setErrore("");
+    if (eModello(file.name)) {
+      try {
+        const tri = leggiModello(await file.arrayBuffer(), file.name);
+        if (!tri) throw new Error("vuoto");
+        setModello({ nome: file.name, tri });
+        setImmagine(null);
+        const vista = disegnaModello(tri, su);
+        if (vista) onFoto(vista);
+      } catch { setModello(null); setErrore("Non riesco a leggere questo modello: servono un file STL o OBJ."); }
+      return;
+    }
+    if (/\.(glb|gltf|fbx|3mf|step|stp|usdz)$/i.test(file.name)) {
+      setErrore("Questo formato non lo leggo: esporta il modello in STL (o OBJ) e ricaricalo.");
+      return;
+    }
+    setModello(null);
     try { const im = await preparaImmagine(file); setImmagine(im); onFoto(im.mini); }
     catch { setImmagine(null); setErrore("Non riesco ad aprire questa immagine: usa un JPG o un PNG."); }
   };
 
+  const cambiaAsse = (nuovo: AsseSu) => {
+    setSu(nuovo);
+    if (modello) { const vista = disegnaModello(modello.tri, nuovo); if (vista) onFoto(vista); }
+  };
+
   const leggi = async () => {
-    if (readOnly || !profilo || !immagine || manca.length) return;
+    if (readOnly || !profilo || manca.length) return;
+    if (modello && misureModello && scala) {
+      // dal modello: è un calcolo fatto qui, non una richiesta a Claude
+      setErrore("");
+      const l = stimaDaModello(misureModello, scala.scala, profilo, {
+        materiale, colori: nColori, riempimentoPct: riempimento.trim() === "" ? null : Number(riempimento.replace(",", ".")),
+      });
+      if (!l) { setErrore("Il modello non ha un volume: controlla il file."); return; }
+      onLettura(l, !letturaImpossibile(l, materiale));
+      return;
+    }
+    if (!immagine) return;
     setLeggo(true);
     setErrore("");
     try {
@@ -134,21 +179,46 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
             placeholder={profilo ? `standard ${profilo.riempimentoPct}` : "standard"} onChange={(e) => onDati({ riempimento: e.target.value })} />
         </label>
         <div>
-          <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+          <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,.stl,.obj" className="hidden"
             onChange={(e) => { void scegli(e.target.files?.[0]); e.target.value = ""; }} />
           <button type="button" disabled={readOnly} onClick={() => fileRef.current?.click()}
             className="h-9 px-3 border-2 border-ink/30 rounded-sm text-sm font-semibold inline-flex items-center gap-1.5 hover:bg-muted disabled:opacity-50">
-            <ImagePlus className="w-4 h-4" /> {immagine ? "Cambia immagine" : "Carica immagine"}
+            <ImagePlus className="w-4 h-4" /> {immagine || modello ? "Cambia file" : "Carica immagine o modello 3D"}
           </button>
         </div>
         <button type="button" disabled={readOnly || leggo || manca.length > 0} onClick={leggi}
           className="h-9 px-4 rounded-sm bg-ink text-paper text-sm font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">
-          {leggo ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanSearch className="w-4 h-4" />} {leggo ? "Leggo…" : "Leggi"}
+          {leggo ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanSearch className="w-4 h-4" />} {leggo ? "Leggo…" : modello ? "Calcola" : "Leggi"}
         </button>
       </div>
 
+      {modello && misureModello && scala && (
+        <div className="text-xs space-y-1 border rounded-sm p-2 bg-muted/30">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="font-semibold inline-flex items-center gap-1"><Box className="w-3.5 h-3.5" /> {modello.nome}</span>
+            <span>{misureModello.triangoli.toLocaleString("it-IT")} facce</span>
+            <span>{mm(misureModello.ingombro[0] * scala.scala)} × {mm(misureModello.ingombro[1] * scala.scala)} × {mm(misureModello.ingombro[2] * scala.scala)} mm</span>
+            <label className="inline-flex items-center gap-1">
+              In alto nel file:
+              <select value={su} disabled={readOnly} onChange={(e) => cambiaAsse(e.target.value as AsseSu)} className="h-7 rounded-sm border bg-background px-1">
+                <option value="z">asse Z (file per la stampa)</option>
+                <option value="y">asse Y (programmi di grafica)</option>
+              </select>
+            </label>
+          </div>
+          <p className="text-muted-foreground">
+            {scala.daMisura === null
+              ? "Non hai scritto misure: prendo quelle del file, in millimetri. Se il modello viene da un'immagine (Tripo) scrivi almeno l'altezza, altrimenti la scala è a caso."
+              : `Modello portato alla ${["larghezza", "profondità", "altezza"][scala.daMisura]} che hai scritto; le altre misure seguono le sue proporzioni.`}
+            {" "}Peso e tempo si calcolano dal volume e dalla superficie del modello, senza chiamare Claude. Se il pezzo è disegnato sdraiato, cambia l'asse.
+          </p>
+          {scala.discordi && <p className="font-semibold text-amber-700">Le misure che hai scritto non hanno le proporzioni del modello: vale {["la larghezza", "la profondità", "l'altezza"][scala.daMisura ?? 2]}, le altre restano come le hai scritte ma il calcolo segue il modello.</p>}
+          {!misureModello.chiuso && <p className="font-semibold text-amber-700">Il modello non è una superficie chiusa: il volume può essere sbagliato.</p>}
+        </div>
+      )}
+
       {manca.length > 0 && !readOnly && (
-        <p className="text-xs text-muted-foreground">Per leggere {manca.length === 1 ? "manca" : "mancano"}: {manca.join(", ")}. Foto del pezzo, render o schermata del programma di stampa vanno bene tutti.</p>
+        <p className="text-xs text-muted-foreground">Per leggere {manca.length === 1 ? "manca" : "mancano"}: {manca.join(", ")}. Vanno bene la foto del pezzo, un render, la schermata del programma di stampa, oppure il modello 3D (STL o OBJ), che dà il risultato più preciso.</p>
       )}
       {nColori > 1 && profilo && !profilo.multicolore && (
         <p className="text-xs font-semibold text-amber-700">La {profilo.nome} stampa un colore solo.</p>
@@ -162,9 +232,9 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
               <img src={immagine?.anteprima ?? foto ?? ""} alt="Immagine del pezzo" className="w-full max-h-48 object-contain border rounded-sm bg-white" />
               <div className="text-[11px] text-muted-foreground flex items-center justify-between gap-2">
                 <span>{foto ? "Esce sul preventivo" : "Non esce sul preventivo"}</span>
-                {foto && !readOnly && <button type="button" className="underline" onClick={() => { onFoto(null); setImmagine(null); }}>Togli</button>}
+                {foto && !readOnly && <button type="button" className="underline" onClick={() => { onFoto(null); setImmagine(null); }}>Togli dal preventivo</button>}
               </div>
-              {foto && !immagine && !readOnly && <div className="text-[11px] text-muted-foreground">Per leggere di nuovo ricarica l'immagine.</div>}
+              {foto && !immagine && !modello && !readOnly && <div className="text-[11px] text-muted-foreground">Per leggere di nuovo ricarica il file.</div>}
             </div>
           )}
           {lettura && fra && (
@@ -187,7 +257,9 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">
-                {lettura.daSlicer
+                {lettura.daModello
+                  ? `Calcolato dal modello 3D, ±${lettura.incertezzaPct}% sul peso; il tempo dipende dalla portata media del profilo e va confrontato con le stampe vere.`
+                  : lettura.daSlicer
                   ? "Peso e tempo letti dalla schermata del programma di stampa."
                   : `Stima da ${lettura.tipoImmagine === "render" ? "render" : "foto"}, ±${lettura.incertezzaPct}%: prima di confermare un preventivo importante controlla col programma di stampa.`}
                 {" "}Peso e tempo sono stati scritti nella riga e si possono correggere a mano.
@@ -195,7 +267,7 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
               {!lettura.daSlicer && (
                 <table className="text-xs">
                   <tbody className="[&_td]:pr-4 [&_td:last-child]:text-right [&_td:last-child]:font-mono">
-                    {VOCI.filter(([k]) => lettura.voci[k] > 0).map(([k, nome]) => <tr key={k}><td>{nome}</td><td>{num(lettura.voci[k], 0)} g</td></tr>)}
+                    {VOCI.filter(([k]) => lettura.voci[k] > 0).map(([k, nome]) => <tr key={k}><td>{k === "pareti" && lettura.daModello ? "Pareti e chiusure" : nome}</td><td>{num(lettura.voci[k], 0)} g</td></tr>)}
                     {lettura.layer > 0 && <tr><td>Layer</td><td>{lettura.layer}</td></tr>}
                     {lettura.cambiColore > 0 && <tr><td>Cambi colore</td><td>{lettura.cambiColore}</td></tr>}
                   </tbody>

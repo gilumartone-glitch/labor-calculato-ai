@@ -15,14 +15,18 @@ const euro = (n: number) => `${importoIt(n)} €`;
 const errore = (e: unknown) => toast({ title: "Errore", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
 const numero = (t: string): number | null => { const n = Number(t.replace(/\./g, "").replace(",", ".")); return t.trim() && Number.isFinite(n) && n > 0 ? n : null; };
 
-type Props = { documentoId: string; tipo: TipoDocumento; numero: number | null; daPagare: number; readOnly?: boolean };
+type Props = {
+  documentoId: string; tipo: TipoDocumento; numero: number | null; daPagare: number; readOnly?: boolean;
+  /** cambia ogni volta che il documento viene stampato o preparato per l'invio: il collegamento può essere appena nato */
+  aggiorna?: number;
+};
 
 /**
  * Conferma d'ordine: se e per quanto offrire al cliente il collegamento per pagare online, e se ha già pagato.
  * La regola generale (soglia, PayPal) sta in Impostazioni › Servizi; qui si decide solo per questo documento.
  * Il collegamento finisce sul PDF, sull'email e sul messaggio WhatsApp quando si stampa o si invia.
  */
-export const PagamentoOnlineDocumento = ({ documentoId, tipo, numero: numeroDoc, daPagare, readOnly }: Props) => {
+export const PagamentoOnlineDocumento = ({ documentoId, tipo, numero: numeroDoc, daPagare, readOnly, aggiorna = 0 }: Props) => {
   const [imp, setImp] = useState<ImpostazioniPagamento | null>(null);
   const [riga, setRiga] = useState<RigaPagamento | null>(null);
   const [offerta, setOfferta] = useState<Offerta>("auto");
@@ -36,6 +40,13 @@ export const PagamentoOnlineDocumento = ({ documentoId, tipo, numero: numeroDoc,
     setFisso(r?.importo_fisso ? String(r.importo_fisso).replace(".", ",") : "");
   }, [documentoId]);
   useEffect(() => { if (tipo === "ordine" && numeroDoc != null) void carica(); }, [tipo, numeroDoc, carica]);
+  // dopo una stampa o un invio si rilegge solo la riga (collegamento, importo, pagato): la scelta che si sta scrivendo non si tocca
+  useEffect(() => {
+    if (aggiorna === 0 || tipo !== "ordine" || numeroDoc == null) return;
+    let vivo = true;
+    void leggiPagamento(documentoId).then((r) => { if (vivo && r) setRiga(r); });
+    return () => { vivo = false; };
+  }, [aggiorna, documentoId, tipo, numeroDoc]);
 
   // compare solo sulle conferme d'ordine numerate, e solo se il pagamento online è acceso (o c'è già qualcosa da mostrare)
   if (tipo !== "ordine" || numeroDoc == null || !imp || (!imp.attivo && !riga)) return null;

@@ -234,6 +234,8 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   const [autofattura, setAutofattura] = useState(false);
   const [email, setEmail] = useState<EmailDaInviare | null>(null);
   const [whatsapp, setWhatsapp] = useState<DaInviareWhatsApp | null>(null);
+  /** sale a ogni stampa o invio che prepara il collegamento di pagamento: fa rileggere il riquadro «Pagamento online» */
+  const [giroPagamento, setGiroPagamento] = useState(0);
   /** Che cosa è già partito per questo documento: email dal registro degli invii, collegamenti WhatsApp preparati. */
   const [inviate, setInviate] = useState<EmailInviata[]>([]);
   const [suWhatsApp, setSuWhatsApp] = useState<InvioWhatsApp[]>([]);
@@ -363,7 +365,8 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   const pagamentoOnline = () => {
     const dati = datiStampa();
     return preparaPagamento({ id: documento.id, tipo: documento.tipo, numero: documento.numero }, daPagareDi(dati),
-      `Conferma d'ordine n. ${documento.numero ?? ""}${documento.serie ? `/${documento.serie}` : ""} del ${documento.anno ?? ""} - Tecnofra`);
+      `Conferma d'ordine n. ${documento.numero ?? ""}${documento.serie ? `/${documento.serie}` : ""} del ${documento.anno ?? ""} - Tecnofra`)
+      .then((p) => { if (p) setGiroPagamento((g) => g + 1); return p; });   // il riquadro mostra subito il collegamento appena nato
   };
   const preparaEmail = async () => {
     const giaVisto = anteprimaGiaVista.current;
@@ -789,7 +792,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
         </p>
       )}
       <PercorsoDocumenti id={documento.id} nodi={famiglia} onApri={onApri} />
-      {documento.stato === "confermato" && <PagamentoOnlineDocumento documentoId={documento.id} tipo={documento.tipo} numero={documento.numero} daPagare={daPagareDi(datiStampa())} />}
+      {documento.stato === "confermato" && <PagamentoOnlineDocumento documentoId={documento.id} tipo={documento.tipo} numero={documento.numero} daPagare={daPagareDi(datiStampa())} aggiorna={giroPagamento} />}
 
       {/* Testata */}
       <section className="border-2 border-ink/20 bg-paper rounded-sm p-4 grid gap-3">

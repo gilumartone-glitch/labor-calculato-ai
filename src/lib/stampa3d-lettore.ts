@@ -175,6 +175,40 @@ export function letturaImpossibile(l: Lettura, materiale: string): boolean {
   return l.pesoGrammi > (mm[0] * mm[1] * mm[2]) / 1000 * densitaMateriale(materiale) * 1.05;
 }
 
+/**
+ * Completa le misure della riga con quelle ricavate dalla lettura: larghezza, profondità, altezza in cm.
+ * Quelle scritte dalla persona non si toccano mai; si riempiono solo i campi vuoti.
+ * Il modello dovrebbe rispondere nello stesso ordine (x larghezza, y profondità, z altezza), ma può
+ * girare il pezzo: per questo ogni misura scritta si abbina prima all'asse letto che le somiglia
+ * (lo stesso, se torna entro il 15%; altrimenti il più vicino) e agli altri campi vanno gli assi rimasti.
+ * Torna null se non c'è niente da riempire.
+ */
+export function completaMisure(misureCm: number[], letteMm: [number, number, number]): [number, number, number] | null {
+  const date = [0, 1, 2].map((i) => (misureCm[i] > 0 ? misureCm[i] : 0));
+  if (date.every((x) => x > 0)) return null;
+  const lette = letteMm.map((x) => (x > 0 ? x / 10 : 0));
+  const liberi = new Set([0, 1, 2]);
+  for (let i = 0; i < 3; i++) {
+    if (!(date[i] > 0)) continue;
+    const scarto = (j: number) => Math.abs(lette[j] - date[i]) / date[i];
+    let scelto = liberi.has(i) && lette[i] > 0 && scarto(i) <= 0.15 ? i : -1;
+    if (scelto < 0) for (const j of liberi) if (lette[j] > 0 && (scelto < 0 || scarto(j) < scarto(scelto))) scelto = j;
+    if (scelto >= 0) liberi.delete(scelto);
+  }
+  const restanti = [...liberi];
+  const esito = [...date] as [number, number, number];
+  let riempito = false;
+  for (let i = 0; i < 3; i++) {
+    if (date[i] > 0) continue;
+    // di preferenza lo stesso asse; se è già servito a un'altra misura, il primo rimasto
+    const k = restanti.includes(i) ? restanti.indexOf(i) : 0;
+    const asse = restanti.splice(k, 1)[0];
+    const valore = asse === undefined ? 0 : Math.round(lette[asse] * 10) / 10;
+    if (valore > 0) { esito[i] = valore; riempito = true; }
+  }
+  return riempito ? esito : null;
+}
+
 /** L'intervallo realistico attorno alla stima. */
 export function intervallo(l: Lettura): { pesoMin: number; pesoMax: number; oreMin: number; oreMax: number } {
   const k = l.incertezzaPct / 100;

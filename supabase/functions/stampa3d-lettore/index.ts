@@ -91,7 +91,7 @@ const SISTEMA = `Sei il lettore di stampa 3D del laboratorio Tecnofra. Dall'imma
 Come procedere
 1. Guarda che cosa è l'immagine: foto del pezzo, render, oppure schermata dello slicer.
 2. Se è una schermata dello slicer in cui si LEGGONO peso in grammi e tempo di stampa, usa quei numeri così come sono (da_slicer = true) e non stimare.
-3. Altrimenti ricava le misure del pezzo dall'immagine e dalle misure date. Le misure date dall'utente valgono sempre più di quelle che deduci. Se una misura non è data e non si vede (per esempio la profondità in una foto frontale), stimala e scrivila in misure_stimate.
+3. Le tre misure servono sempre, anche quando leggi dallo slicer: finiscono sul preventivo del cliente. Rispetta l'ordine larghezza (x), profondità (y), altezza (z). Ricava le misure del pezzo dall'immagine e dalle misure date. Le misure date dall'utente valgono sempre più di quelle che deduci. Se una misura non è data e non si vede (per esempio la profondità in una foto frontale), stimala e scrivila in misure_stimate.
 4. Scomponi la forma in parti semplici e calcola superfici e volumi.
 5. Peso = pareti (superficie esterna × spessore di parete del profilo) + layer pieni di base e chiusura + riempimento (volume interno × percentuale) + supporti + eventuale spurgo, usando la densità del materiale (PLA circa 1,24 g/cm³).
 6. Tempo = numero di layer e portata del profilo, più primo layer lento, retrazioni, tempo minimo di raffreddamento per i pezzi sottili e cambi colore. Dai il tempo come lo darebbe lo slicer: il programma applica poi il suo correttore.
@@ -115,7 +115,11 @@ const STRUMENTO = {
       motivo: { type: "string", description: "Solo se leggibile è false: che cosa manca." },
       tipo_immagine: { type: "string", enum: ["foto", "render", "slicer", "altro"] },
       da_slicer: { type: "boolean", description: "true solo se peso e tempo sono stati letti da una schermata dello slicer." },
-      dimensioni_mm: { type: "object", properties: { x: { type: "number" }, y: { type: "number" }, z: { type: "number" } }, required: ["x", "y", "z"] },
+      dimensioni_mm: {
+        type: "object",
+        description: "Le tre misure del pezzo in millimetri, nello stesso ordine in cui sono date: x = larghezza, y = profondità, z = altezza. Le misure date dall'utente vanno riportate identiche; quelle non date vanno ricavate dall'immagine in proporzione. Tutte e tre sempre maggiori di zero.",
+        properties: { x: { type: "number" }, y: { type: "number" }, z: { type: "number" } }, required: ["x", "y", "z"],
+      },
       misure_stimate: { type: "array", items: { type: "string" } },
       peso: {
         type: "object",

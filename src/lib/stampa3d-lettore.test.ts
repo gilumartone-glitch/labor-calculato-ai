@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   PROFILI_LETTORE, contaColori, controllaLettura, densitaMateriale, entraNelVolume, intervallo, mancaPerLeggere,
-  letturaImpossibile, normalizzaLettura, profiloPer,
+  completaMisure, letturaImpossibile, normalizzaLettura, profiloPer,
 } from "./stampa3d-lettore";
 
 const grezza = (extra: Record<string, unknown> = {}) => ({
@@ -95,6 +95,29 @@ describe("lettore stampa 3D", () => {
     expect(densitaMateriale("PETG HF")).toBe(1.27);
     expect(densitaMateriale("PLA-PROX")).toBe(1.24);
     expect(densitaMateriale("ABS / ASA")).toBe(1.07);
+  });
+
+  it("riempie le misure lasciate vuote e non tocca quelle scritte", () => {
+    // solo l'altezza scritta: larghezza e profondità arrivano dalla lettura
+    expect(completaMisure([0, 0, 20], [120, 90, 200])).toEqual([12, 9, 20]);
+    // la misura scritta resta quella, anche se la lettura la arrotonda diversa
+    expect(completaMisure([0, 0, 20], [118, 87, 203])).toEqual([11.8, 8.7, 20]);
+    expect(completaMisure([30, 0, 0], [300, 155, 421])).toEqual([30, 15.5, 42.1]);
+    // tutte e tre scritte: niente da fare
+    expect(completaMisure([12, 9, 20], [120, 90, 200])).toBeNull();
+  });
+
+  it("se il modello ha girato il pezzo, abbina la misura scritta all'asse che le somiglia", () => {
+    // altezza 20 scritta, ma la lettura la mette sull'asse x
+    expect(completaMisure([0, 0, 20], [200, 90, 120])).toEqual([9, 12, 20]);
+    // due scritte e una vuota
+    expect(completaMisure([12, 0, 20], [200, 120, 90])).toEqual([12, 9, 20]);
+  });
+
+  it("senza misure lette non inventa niente", () => {
+    expect(completaMisure([0, 0, 20], [0, 0, 0])).toBeNull();
+    expect(completaMisure([0, 0, 20], [0, 0, 200])).toBeNull();
+    expect(completaMisure([0, 0, 20], [120, 0, 200])).toEqual([12, 0, 20]);
   });
 
   it("dice che cosa manca prima di leggere", () => {

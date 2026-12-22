@@ -7,7 +7,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useSharedCloudState } from "@/hooks/useSharedCloudState";
 import { eur, num, uid } from "@/lib/format";
 import { Lettore3d } from "./Lettore3d";
-import { profiloPer, type Lettura } from "@/lib/stampa3d-lettore";
+import { completaMisure, profiloPer, type Lettura } from "@/lib/stampa3d-lettore";
 import {
   PARAMETRI_3D_DEFAULT,
   Lavoro3d,
@@ -447,10 +447,17 @@ export function Stampa3dView() {
               onFoto={(f) => upd(r.id, { immagine: f ?? undefined })}
               readOnly={readOnly}
               onDati={(patch) => upd(r.id, patch)}
-              onLettura={(l, scrivi) => upd(r.id, {
-                lettura: l,
-                ...(scrivi ? { pesoGrammi: String(Math.round(l.pesoGrammi)), oreStampa: String(l.oreSlicer).replace(".", ","), esito: null } : {}),
-              })}
+              onLettura={(l, scrivi) => {
+                // le misure lasciate vuote si completano con quelle ricavate dall'immagine: sul preventivo vanno tutte e tre
+                const complete = scrivi ? completaMisure(misure(r).map((x) => num0(x)), l.dimensioniMm) : null;
+                const [x, y, z] = misure(r);
+                const cm = (n: number, scritta: string) => (num0(scritta) > 0 ? scritta : n > 0 ? String(n).replace(".", ",") : "");
+                upd(r.id, {
+                  lettura: l,
+                  ...(scrivi ? { pesoGrammi: String(Math.round(l.pesoGrammi)), oreStampa: String(l.oreSlicer).replace(".", ","), esito: null } : {}),
+                  ...(complete ? { dimX: cm(complete[0], x), dimY: cm(complete[1], y), dimZ: cm(complete[2], z) } : {}),
+                });
+              }}
             />
 
             <div className="grid md:grid-cols-[1fr_260px] gap-4 items-start">

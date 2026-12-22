@@ -116,7 +116,7 @@ const testoMisure = (r: Riga): string => {
   return m.some((x) => x > 0) ? `${m.map((x) => String(x).replace(".", ",")).join(" × ")} cm` : "";
 };
 /** Volume utile in cm delle stampanti note, per avvisare quando un pezzo non ci entra. */
-const VOLUME_CM: Record<string, number> = { bambu: 30, grande: 100 };
+const VOLUME_CM: Record<string, number> = { bambu: 32, grande: 100 }; // Bambu H2C: 32 cm (piatto 325×320×325 mm)
 
 const nomeMateriale = (r: Riga, p: Parametri3d): string => {
   const id = idMateriale(r, p);

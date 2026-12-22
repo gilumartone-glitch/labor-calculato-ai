@@ -512,6 +512,13 @@
       "when": 1797613633233,
       "tag": "0072_gestionale_whatsapp_invii_policy_veloci",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797956679985,
+      "tag": "0073_gestionale_pagamenti_online",
+      "breakpoints": true
     }
   ]
 }

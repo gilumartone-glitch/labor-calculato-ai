@@ -2203,6 +2203,72 @@ export type Database = {
           },
         ]
       }
+      gest_pagamenti_online: {
+        Row: {
+          aggiornato_il: string
+          codice: string
+          creato_da: string | null
+          creato_il: string
+          descrizione: string | null
+          documento_id: string
+          id: string
+          importo: number | null
+          importo_fisso: number | null
+          importo_pagato: number | null
+          metodo: string | null
+          offerta: string
+          pagato_il: string | null
+          stato: string
+          stripe_pagamento: string | null
+          stripe_sessione: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          aggiornato_il?: string
+          codice: string
+          creato_da?: string | null
+          creato_il?: string
+          descrizione?: string | null
+          documento_id: string
+          id?: string
+          importo?: number | null
+          importo_fisso?: number | null
+          importo_pagato?: number | null
+          metodo?: string | null
+          offerta?: string
+          pagato_il?: string | null
+          stato?: string
+          stripe_pagamento?: string | null
+          stripe_sessione?: string | null
+        }
+        Update: {
+          aggiornato_il?: string
+          codice?: string
+          creato_da?: string | null
+          creato_il?: string
+          descrizione?: string | null
+          documento_id?: string
+          id?: string
+          importo?: number | null
+          importo_fisso?: number | null
+          importo_pagato?: number | null
+          metodo?: string | null
+          offerta?: string
+          pagato_il?: string | null
+          stato?: string
+          stripe_pagamento?: string | null
+          stripe_sessione?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gest_pagamenti_online_documento_id_fkey"
+            columns: ["documento_id"]
+            isOneToOne: true
+            referencedRelation: "gest_documenti"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       gest_pezze: {
         Row: {
           archiviato_il: string | null

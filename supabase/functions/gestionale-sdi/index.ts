@@ -392,7 +392,7 @@ Deno.serve(async (req) => {
         if (!(e instanceof Errore)) throw e;
         esito = { ok: false, nome: null, messaggio: e.message };
       }
-      const riga = { ambiente, documento_id: documentoId, autofattura_id: autofatturaId, nome_file: chiE === "aruba" ? (esito.nome ?? nomeFile) : nomeFile, inviata_da: io,
+      const riga = { ambiente, documento_id: documentoId, autofattura_id: autofatturaId, nome_file: nomeFile, inviata_da: io,
         uuid_esterno: esito.nome, stato: esito.ok ? "inviata" : "errore", messaggio: esito.messaggio };
       const { data: salvata, error: erroreRiga } = await admin.from("gest_sdi_invii").insert(riga).select("*").single();
       if (erroreRiga) { console.error("invio SDI non registrato", erroreRiga.message); return json({ error: esito.ok ? "Fattura inviata ma non registrata nel Gestionale: avvisa chi segue il programma." : esito.messaggio }, 500); }

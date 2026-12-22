@@ -40,6 +40,8 @@ export type DocumentoWhatsApp = {
   serie: string | null;
   data_documento?: string | null;
   oggetto?: string | null;
+  /** la frase col collegamento per pagare online, se il documento lo offre (`fraseCollegamento`) */
+  pagamento?: string | null;
 };
 
 /**
@@ -100,6 +102,7 @@ export function testoWhatsApp(
     `${NOME[d.tipo].articolo} ${NOME[d.tipo].nome}${rif ? ` ${rif}` : ""} si scarica da qui:`,
     link,
     ...(d.oggetto?.trim() ? ["", `Oggetto: ${d.oggetto.trim()}`] : []),
+    ...(d.pagamento?.trim() ? ["", d.pagamento.trim()] : []),
     "",
     `Il collegamento resta valido ${GIORNI_LINK} giorni.`,
     "",

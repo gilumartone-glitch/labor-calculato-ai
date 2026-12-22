@@ -16,6 +16,7 @@ import { FloatingHubButton } from "@/components/HubLink";
 import Index from "./pages/Index";
 import { NotificationDelivery } from "@/components/NotificationDelivery";
 import DocumentoPubblico from "./pages/DocumentoPubblico";
+import PagaOnline from "./pages/PagaOnline";
 
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 const Auth = lazy(() => import("./pages/Auth.tsx"));
@@ -74,6 +75,7 @@ const App = () => (
             <Route path="/vernici-ignifughe" element={<Navigate to="/preventivi?tab=magazzino&sub=ignifugo" replace />} />
             <Route path="/pavimentazioni" element={<Navigate to="/preventivi?tab=magazzino&sub=pavimenti" replace />} />
             <Route path="/d/:codice" element={<DocumentoPubblico />} />
+            <Route path="/paga/:codice" element={<PagaOnline />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/eb-callback" element={<BankCallback />} />

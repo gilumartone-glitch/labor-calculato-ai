@@ -43,7 +43,8 @@ const CHIUSURA: Partial<Record<TipoDocumento, (d: DocumentoDaInviare) => string>
   nota_credito: () => "Il documento allegato è una copia di cortesia: l'originale vi arriva tramite il Sistema di Interscambio.",
 };
 
-export function testoEmail(d: DocumentoDaInviare, azienda: Pick<DatiAzienda, "denominazione" | "telefono" | "email">): string {
+/** `pagamento`: la frase col collegamento per pagare online, se il documento lo offre (`fraseCollegamento`). */
+export function testoEmail(d: DocumentoDaInviare, azienda: Pick<DatiAzienda, "denominazione" | "telefono" | "email">, pagamento?: string | null): string {
   const ordine = [d.ordine_cliente_tipo?.trim(), d.riferimento_esterno?.trim()].filter(Boolean).join(" ");
   const dettagli = [
     d.oggetto?.trim() ? `Oggetto: ${d.oggetto.trim()}` : "",
@@ -56,6 +57,7 @@ export function testoEmail(d: DocumentoDaInviare, azienda: Pick<DatiAzienda, "de
     `in allegato ${NOME[d.tipo].articolo} ${riferimento(d)}.`,
     ...(dettagli.length ? ["", ...dettagli] : []),
     ...(CHIUSURA[d.tipo] ? ["", CHIUSURA[d.tipo]!(d)] : []),
+    ...(pagamento?.trim() ? ["", pagamento.trim()] : []),
     "", "Cordiali saluti", ...firma,
   ].join("\n");
 }

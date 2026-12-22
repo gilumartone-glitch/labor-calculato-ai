@@ -40,7 +40,9 @@ import { conDisegno, leggiSchede } from "@/lib/gestionale/scheda-tecnica";
 import { statoInvio, storicoEmail, type ContestoEmail, type EmailInviata } from "@/lib/gestionale/invio-email";
 import { invDelDocumentoWhatsApp, numeroLeggibile, type InvioWhatsApp } from "@/lib/gestionale/whatsapp";
 import { emailCliente, oggettoEmail, testoEmail } from "@/lib/gestionale/email-documento";
-import { creaPdfDocumento, nomeFilePdf } from "@/lib/gestionale/stampa-pdf";
+import { creaPdfDocumento, daPagareDi, nomeFilePdf } from "@/lib/gestionale/stampa-pdf";
+import { fraseCollegamento, preparaPagamento } from "@/lib/gestionale/pagamento-online";
+import { PagamentoOnlineDocumento } from "./PagamentoOnlineDocumento";
 import { leggiAzienda, logoAzienda } from "@/lib/gestionale/azienda";
 import { EVENTO_TASTIERA, campoDopo, type AzioneTastiera } from "@/lib/gestionale/tastiera";
 import { Switch } from "@/components/ui/switch";
@@ -357,29 +359,36 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
     cliente: intestatario ?? {}, righe, aliquote, percorso,
     condizione: condizioni.find((c) => c.id === testata.condizione_pagamento_id) ?? null,
   });
+  /** Conferma d'ordine: il collegamento per pagare online, con l'importo di adesso (null se non si offre). Non fa mai fallire stampa o invio. */
+  const pagamentoOnline = () => {
+    const dati = datiStampa();
+    return preparaPagamento({ id: documento.id, tipo: documento.tipo, numero: documento.numero }, daPagareDi(dati),
+      `Conferma d'ordine n. ${documento.numero ?? ""}${documento.serie ? `/${documento.serie}` : ""} del ${documento.anno ?? ""} - Tecnofra`);
+  };
   const preparaEmail = async () => {
     const giaVisto = anteprimaGiaVista.current;
     anteprimaGiaVista.current = false;
     setOccupato(true);
     try {
-      const azienda = await leggiAzienda();
+      const [azienda, online] = await Promise.all([leggiAzienda(), pagamentoOnline()]);
       const dati = datiStampa();
-      setEmail({ a: emailCliente(anagrafica), oggetto: oggettoEmail(dati, azienda), testo: testoEmail(dati, azienda), nomeFile: nomeFilePdf(dati),
+      setEmail({ a: emailCliente(anagrafica), oggetto: oggettoEmail(dati, azienda), testo: testoEmail(dati, azienda, fraseCollegamento(online)), nomeFile: nomeFilePdf(dati),
         contesto: documento.tipo as ContestoEmail, documentoId: documento.id, anagraficaId: testata.anagrafica_id, giaVisto });
     } catch (e) { errore(e); } finally { setOccupato(false); }
   };
   const pdfPerEmail = async (): Promise<Uint8Array> => {
-    const [azienda, logo] = await Promise.all([leggiAzienda(), logoAzienda()]);
-    return new Uint8Array((await creaPdfDocumento(azienda, datiStampa(), logo)).output("arraybuffer"));
+    const [azienda, logo, pagaOnline] = await Promise.all([leggiAzienda(), logoAzienda(), pagamentoOnline()]);
+    return new Uint8Array((await creaPdfDocumento(azienda, { ...datiStampa(), pagaOnline }, logo)).output("arraybuffer"));
   };
   /** Manda il documento su WhatsApp: il PDF si carica e nel messaggio ci va il link. */
-  const preparaWhatsApp = (giaVisto = false) => {
+  const preparaWhatsApp = async (giaVisto = false) => {
     giaVisto = giaVisto || anteprimaGiaVista.current;
     anteprimaGiaVista.current = false;
     const dati = datiStampa();
+    const online = await pagamentoOnline();
     setWhatsapp({
       documento: { tipo: documento.tipo, numero: documento.numero, anno: documento.anno, serie: documento.serie,
-        data_documento: testata.data ?? null, oggetto: testata.oggetto ?? null },
+        data_documento: testata.data ?? null, oggetto: testata.oggetto ?? null, pagamento: fraseCollegamento(online) },
       telefono: anagrafica?.telefono ?? null,
       nomeFile: nomeFilePdf(dati),
       documentoId: documento.id,
@@ -439,8 +448,8 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   const stampa = async () => {
     setOccupato(true);
     try {
-      const [azienda, logo] = await Promise.all([leggiAzienda(), logoAzienda()]);
-      const dati = datiStampa();
+      const [azienda, logo, pagaOnline] = await Promise.all([leggiAzienda(), logoAzienda(), pagamentoOnline()]);
+      const dati = { ...datiStampa(), pagaOnline };
       (await creaPdfDocumento(azienda, dati, logo)).save(nomeFilePdf(dati));
       if (!azienda.denominazione.trim()) toast({ title: "Dati azienda mancanti", description: "Il PDF è senza intestazione: compila «Dati azienda» in alto a destra." });
     } catch (e) { errore(e); } finally { setOccupato(false); }
@@ -780,6 +789,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
         </p>
       )}
       <PercorsoDocumenti id={documento.id} nodi={famiglia} onApri={onApri} />
+      {documento.stato === "confermato" && <PagamentoOnlineDocumento documentoId={documento.id} tipo={documento.tipo} numero={documento.numero} daPagare={daPagareDi(datiStampa())} />}
 
       {/* Testata */}
       <section className="border-2 border-ink/20 bg-paper rounded-sm p-4 grid gap-3">

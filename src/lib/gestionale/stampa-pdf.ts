@@ -15,6 +15,8 @@ import { testoLatino, type DatiAzienda, type EsigibilitaIva } from "./fattura-pa
 import { conDisegno, leggiSchede } from "./scheda-tecnica";
 import { sezioneSchede } from "./scheda-pdf";
 import { loghi } from "./loghi";
+import { creaQr } from "./qr";
+import { nomeMetodo, type PagaOnline } from "./pagamento-online";
 
 export type DatiStampa = {
   tipo: TipoDocumento;
@@ -48,6 +50,8 @@ export type DatiStampa = {
   aliquote: AliquotaIva[];
   condizione: Pick<CondizionePagamento, "descrizione" | "rate" | "fine_mese" | "modalita"> | null;
   percorso: PassoPercorso[];
+  /** Conferma d'ordine: il collegamento per pagare online (o la nota che è già stato pagato). Lo prepara `preparaPagamento`. */
+  pagaOnline?: PagaOnline | null;
 };
 
 const TITOLO: Record<TipoDocumento, string> = {
@@ -231,6 +235,32 @@ export function posizioneTotali(doc: jsPDF, fineCorpo: number, altezza: number):
 }
 
 export const STILE_PDF = { INCHIOSTRO, GRIGIO, FONDO, MARGINE, LARGHEZZA, FONDO_PAGINA };
+
+/** Quanto resta da pagare al cliente: il totale, o il solo imponibile con la scissione dei pagamenti. È l'importo delle scadenze e del pagamento online. */
+export function daPagareDi(d: Pick<DatiStampa, "tipo" | "righe" | "aliquote" | "esigibilita_iva">): number {
+  const tot = calcolaTotali(d.righe, d.aliquote);
+  const split = d.esigibilita_iva === "S" && (d.tipo === "fattura" || d.tipo === "nota_credito" || d.tipo === "ordine" || d.tipo === "preventivo");
+  return split ? tot.imponibile : tot.totale;
+}
+
+/** Codice QR disegnato a rettangoli, col margine chiaro che serve ai lettori. */
+function disegnaQr(doc: jsPDF, testo: string, x: number, y: number, lato: number): boolean {
+  let moduli: boolean[][];
+  try { moduli = creaQr(testo); } catch { return false; }   // indirizzo troppo lungo: resta il collegamento scritto
+  const passo = lato / (moduli.length + 4);
+  doc.setFillColor(255, 255, 255); doc.rect(x, y, lato, lato, "F");
+  doc.setFillColor(0, 0, 0);
+  moduli.forEach((riga, r) => {
+    for (let c = 0; c < riga.length; c++) {
+      if (!riga[c]) continue;
+      let fine = c;
+      while (fine + 1 < riga.length && riga[fine + 1]) fine++;
+      doc.rect(x + (c + 2) * passo, y + (r + 2) * passo, (fine - c + 1) * passo, passo * 1.02, "F");
+      c = fine;
+    }
+  });
+  return true;
+}
 
 export async function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo?: string | null): Promise<jsPDF> {
   const doc = new jsPDF({ putOnlyUsedFonts: true, unit: "mm", format: "a4" });
@@ -431,7 +461,11 @@ export async function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo
       ? doc.splitTextToSize(`IBAN ${azienda.iban.trim()}${azienda.banca.trim() ? ` - ${t(azienda.banca)}` : ""}`, largPag).length : 0;
     stile("normal", 8, GRIGIO);
     const righeAvvisi = avvisi.reduce((n, a) => n + doc.splitTextToSize(a, largPag).length, 0);
-    const altezzaPagamento = 5 + (mostraScadenze ? 4.8 + rate.length * 4.4 : 0) + (righeIban ? 1 + righeIban * 4.4 : 0) + righeAvvisi * 3.9;
+    // pagamento online: solo sulla conferma d'ordine, sotto l'IBAN
+    const online = d.tipo === "ordine" && daPagare > 0 ? d.pagaOnline ?? null : null;
+    const LATO_QR = 21;
+    const altezzaOnline = !online ? 0 : "url" in online ? LATO_QR + 5 : 7;
+    const altezzaPagamento = 5 + (mostraScadenze ? 4.8 + rate.length * 4.4 : 0) + (righeIban ? 1 + righeIban * 4.4 : 0) + altezzaOnline + righeAvvisi * 3.9;
     y = posizioneTotali(doc, y, Math.max(altezzaTot, altezzaPagamento));
     const yTot = y;
     doc.setFillColor(...FONDO);
@@ -453,6 +487,25 @@ export async function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo
         yp += 1;
         for (const riga of doc.splitTextToSize(`IBAN ${azienda.iban.trim()}${azienda.banca.trim() ? ` - ${t(azienda.banca)}` : ""}`, largPag)) { doc.text(riga, MARGINE, yp); yp += 4.4; }
       }
+    }
+    if (online && "url" in online) {
+      yp += 2;
+      const conQr = disegnaQr(doc, online.url, MARGINE, yp, LATO_QR);
+      const xt = MARGINE + (conQr ? LATO_QR + 3 : 0);
+      const largT = largPag - (conQr ? LATO_QR + 3 : 0);
+      let yt = yp + 3.6;
+      stile("normal", 7.5, GRIGIO); doc.text(online.parziale ? `PAGA ONLINE L'ACCONTO DI ${euro(online.importo)}` : "PAGA ONLINE", xt, yt); yt += 4.4;
+      stile("normal", 9);
+      for (const riga of doc.splitTextToSize(`Con ${online.metodi}: inquadra il codice o apri il collegamento.`, largT).slice(0, 2)) { doc.text(riga, xt, yt); yt += 4.2; }
+      stile("bold", 7.5);
+      const scritto = online.url.replace(/^https?:\/\//, "");
+      for (const riga of doc.splitTextToSize(scritto, largT).slice(0, 2)) { doc.textWithLink(riga, xt, yt, { url: online.url }); yt += 4; }
+      yp += LATO_QR + 3;
+    } else if (online && "pagatoIl" in online) {
+      yp += 2.5;
+      stile("bold", 9);
+      doc.text(`Pagato online il ${dataIt(online.pagatoIl)}: ${euro(online.importo)}${online.metodo ? ` (${t(nomeMetodo(online.metodo), 30)})` : ""}`, MARGINE, yp + 1.5);
+      yp += 4.5;
     }
     stile("normal", 8, GRIGIO);
     for (const a of avvisi) for (const riga of doc.splitTextToSize(a, largPag)) { doc.text(riga, MARGINE, yp + 1); yp += 3.9; }

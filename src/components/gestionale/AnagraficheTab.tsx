@@ -9,6 +9,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CampiCitta } from "./CampiCitta";
+import { IndirizziSpedizione, type VoceSpedizione } from "./IndirizziSpedizione";
+import { archiviaDestinazione, elencoDestinazioni, salvaDestinazione } from "@/lib/gestionale/destinazioni";
 import { toast } from "@/hooks/use-toast";
 import {
   archiviaAnagrafica, contaAnagraficheImportate, importaAnagrafiche, salvaAnagrafica,
@@ -52,6 +54,8 @@ export const AnagraficaDialog = ({ open, anagrafica, predefinito, nomeIniziale, 
 }) => {
   const [f, setF] = useState<DatiAnagrafica>(VUOTA);
   const [saving, setSaving] = useState(false);
+  /** indirizzi di spedizione del cliente: si salvano insieme alla scheda */
+  const [spedizioni, setSpedizioni] = useState<VoceSpedizione[]>([]);
   const [cercando, setCercando] = useState(false);
   const [esitoRicerca, setEsitoRicerca] = useState<{ tono: "ok" | "avviso"; testo: string } | null>(null);
   const ultimaCercata = useRef("");
@@ -103,6 +107,8 @@ export const AnagraficaDialog = ({ open, anagrafica, predefinito, nomeIniziale, 
   useEffect(() => {
     if (!open) return;
     setEsitoRicerca(null); ultimaCercata.current = "";
+    setSpedizioni([]);
+    if (anagrafica) void elencoDestinazioni(anagrafica.id).then((d) => setSpedizioni(d.map((x) => ({ id: x.id, luogo: x, predefinita: x.predefinita }))));
     if (anagrafica) setF(daAnagrafica(anagrafica));
     else setF({ ...VUOTA, ragione_sociale: nomeIniziale?.trim() ?? "", is_cliente: predefinito !== "fornitore", is_fornitore: predefinito === "fornitore" });
   }, [open, anagrafica, predefinito]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -130,6 +136,16 @@ export const AnagraficaDialog = ({ open, anagrafica, predefinito, nomeIniziale, 
         codice_sdi: f.codice_sdi?.trim().toUpperCase() || null,
         provincia: f.provincia?.trim().toUpperCase() || null,
       }, anagrafica?.id);
+      // gli indirizzi di spedizione: tolti → archiviati, nuovi o cambiati → salvati (quelli senza la via si saltano)
+      try {
+        for (const v of spedizioni) {
+          if (v.tolta) { if (v.id) await archiviaDestinazione(v.id); continue; }
+          if (!v.cambiata || !v.luogo.indirizzo.trim()) continue;
+          await salvaDestinazione(salvata.id, v.luogo, { id: v.id, predefinita: v.predefinita });
+        }
+      } catch (e) {
+        toast({ title: "Scheda salvata, indirizzi di spedizione no", description: messaggio(e), variant: "destructive" });
+      }
       onSaved(salvata);
       onOpenChange(false);
     } catch (e) {
@@ -189,6 +205,7 @@ export const AnagraficaDialog = ({ open, anagrafica, predefinito, nomeIniziale, 
             {campo("email", "Email")}
             {campo("telefono", "Telefono")}
           </div>
+          {f.is_cliente && <IndirizziSpedizione voci={spedizioni} onChange={setSpedizioni} />}
           {campo("ordine_cliente_tipo", "Come chiama il suo ordine di acquisto", { placeholder: "es. OP, RdA, OC, Ord." })}
           <div>
             <Label>IVA in fattura</Label>

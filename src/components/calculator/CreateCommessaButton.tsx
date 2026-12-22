@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { leggiClienteScheda } from "@/lib/scheda-cliente";
+import { SceltaDestinazione, type SceltaLuogo } from "@/components/gestionale/SceltaDestinazione";
+import { comeLuogo, controllaDestinazione, salvaDestinazione } from "@/lib/gestionale/destinazioni";
 import { Workflow, Loader2, PackageCheck } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -193,6 +195,9 @@ export const CreateCommessaButton = ({
   };
   const [form, setForm, clearForm] = useLocalStorageState<FormState>("calc:create-commessa", initialForm);
   const patch = (p: Partial<FormState>) => setForm((f) => ({ ...f, ...p }));
+  // Luogo di destinazione: si sceglie a ogni invio (non resta dall'invio precedente) oppure si rimanda alla Logistica
+  const [destinazione, setDestinazione] = useState<SceltaLuogo>({ luogo: null, dopo: false, salva: false });
+  const [clienteIdScheda, setClienteIdScheda] = useState<string | null>(null);
   const { titolo, cliente, prodName, importo, reparto, priorita, scadenza, note, warehouseOnly, materialOnlyDepts, excludedDepts, deptAssignees, deptPlanning, generalManager, refType, refNumber, delivery } = form;
   const setTitolo = (v: string) => patch({ titolo: v });
   const setCliente = (v: string) => patch({ cliente: v });
@@ -362,6 +367,8 @@ export const CreateCommessaButton = ({
         // Il cliente messo sulla scheda di Progettazione arriva già compilato (si può cambiare).
         const daScheda = leggiClienteScheda();
         if (daScheda) setForm((f) => ({ ...f, cliente: daScheda.nome }));
+        setClienteIdScheda(daScheda?.id ?? null);
+        setDestinazione({ luogo: null, dopo: false, salva: false });
       }
       if (defaultTitle && defaultTitle.trim()) {
         // Auto-sync titolo con il nome della schedina (Progetto N) ad ogni apertura.
@@ -409,6 +416,11 @@ export const CreateCommessaButton = ({
     if (!titolo.trim()) {
       toast.error("Inserisci un titolo");
       return;
+    }
+    {
+      // con una consegna a domicilio serve il luogo, oppure la scelta esplicita di indicarlo dopo
+      const manca = controllaDestinazione(delivery, destinazione.luogo, destinazione.dopo);
+      if (manca) { toast.error("Luogo di destinazione", { description: manca }); return; }
     }
     // Scadenza generale opzionale: ogni reparto ha le proprie date (inizio/fine/consegna).
     // Validazione pianificazione per reparto (tutti i reparti rilevati)
@@ -639,10 +651,17 @@ export const CreateCommessaButton = ({
           customer_order_ref: d.customer_order_ref,
           production_name: d.production_name || prodName.trim() || null,
         } as any;
-      const { error: e1 } = await supabase
+      // il luogo scelto si copia sull'ordine: la Logistica lo legge da lì. Col ritiro, o con «lo scelgo dopo», resta vuoto.
+      const luogo = delivery === "ritiro" || destinazione.dopo ? null : comeLuogo(destinazione.luogo);
+      let { error: e1 } = await supabase
         .from("production_orders")
-        .insert(orderRow);
+        .insert({ ...orderRow, destinazione: luogo });
+      // server non ancora aggiornato (colonna mancante): l'ordine parte lo stesso, il luogo lo indicherà la Logistica
+      if (e1 && /destinazione/i.test(e1.message ?? "")) ({ error: e1 } = await supabase.from("production_orders").insert(orderRow));
       if (e1) throwFlowError("creazione_ordine", "production_orders", e1);
+      if (luogo && destinazione.salva && clienteIdScheda) {
+        await salvaDestinazione(clienteIdScheda, luogo).catch(() => toast.message("Indirizzo non salvato sul cliente", { description: "L'ordine è partito col suo luogo di destinazione; l'indirizzo puoi aggiungerlo dalla scheda del cliente." }));
+      }
       const pord = orderRow as { id: string } & Record<string, unknown>;
 
       const extractedMaterials = extractMaterialsFromSnapshot(payload.productionSnapshot);
@@ -1218,6 +1237,8 @@ export const CreateCommessaButton = ({
               </SelectContent>
             </Select>
           </div>
+
+          {delivery !== "ritiro" && <SceltaDestinazione clienteId={clienteIdScheda} scelta={destinazione} onChange={setDestinazione} />}
 
           <div>
             <Label htmlFor="note">Note</Label>

@@ -145,6 +145,8 @@ export type ProdOrder = {
   production_name?: string | null;
   /** Riferimento ordine cliente (free-text, es. PO-12345) */
   customer_order_ref?: string | null;
+  /** Luogo di destinazione scelto mandando il lavoro al Flow (copia). Vuoto = da scegliere in Logistica. */
+  destinazione?: unknown | null;
 };
 
 export type ProdOrderStatusForAcquisti = "da_ordinare" | "ordinato" | "in_transito" | "arrivato";

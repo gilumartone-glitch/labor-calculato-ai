@@ -9,13 +9,20 @@ type Valori = { cap: string | null; citta: string | null; provincia: string | nu
  * CAP, città e provincia di un indirizzo italiano, che si compilano l'uno dall'altro:
  * scritto il CAP esce la città (se quel CAP serve più comuni si sceglie dall'elenco); scritte tre lettere
  * della città esce l'elenco dei comuni in ordine alfabetico, e scegliendone uno si compilano provincia e CAP.
+ * L'elenco si usa da tastiera: frecce su e giù per scorrere, Invio per scegliere, Esc per chiuderlo.
  * Per gli indirizzi esteri (`italia` falso) restano tre campi liberi. Quello che si scrive a mano non viene mai impedito.
  */
 export const CampiCitta = ({ cap, citta, provincia, italia, onChange }: Valori & { italia: boolean; onChange: (patch: Partial<Valori>) => void }) => {
   const [comuni, setComuni] = useState<Comune[]>([]);
   const [proposte, setProposte] = useState<Comune[]>([]);
   const [nota, setNota] = useState("");
+  /** la voce dell'elenco su cui si è con le frecce */
+  const [attiva, setAttiva] = useState(0);
+  const elencoRef = useRef<HTMLUListElement>(null);
+  useEffect(() => { setAttiva(0); }, [proposte]);
+  useEffect(() => { elencoRef.current?.querySelector<HTMLElement>(`[data-voce="${attiva}"]`)?.scrollIntoView({ block: "nearest" }); }, [attiva]);
   const chiusura = useRef<number | null>(null);
+  const cittaRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!italia) { setProposte([]); setNota(""); return; }
@@ -43,7 +50,7 @@ export const CampiCitta = ({ cap, citta, provincia, italia, onChange }: Valori &
     const tutti = await elenco();
     const trovati = comuniPerCap(tutti, v.trim());
     if (trovati.length === 1) { onChange({ cap: v.trim(), citta: trovati[0].nome, provincia: trovati[0].provincia }); setProposte([]); }
-    else if (trovati.length > 1) { setProposte(trovati); setNota(`Il CAP ${v.trim()} serve ${trovati.length} comuni: scegli quello giusto.`); }
+    else if (trovati.length > 1) { setProposte(trovati); setNota(`Il CAP ${v.trim()} serve ${trovati.length} comuni: scegli quello giusto (frecce e Invio).`); cittaRef.current?.focus(); }
     else { setProposte([]); if (tutti.length > 0) setNota(`Non trovo comuni italiani con il CAP ${v.trim()}: controlla che sia giusto.`); }
   };
   const ultimaCitta = useRef("");
@@ -65,17 +72,26 @@ export const CampiCitta = ({ cap, citta, provincia, italia, onChange }: Valori &
         </div>
         <div className="col-span-2 relative">
           <Label>Città</Label>
-          <Input value={citta ?? ""} autoComplete="off" placeholder={italia ? "scrivi 3 lettere…" : undefined}
+          <Input ref={cittaRef} value={citta ?? ""} autoComplete="off" placeholder={italia ? "scrivi 3 lettere…" : undefined}
             onChange={(e) => void cambiaCitta(e.target.value)}
             onFocus={() => { if (chiusura.current) window.clearTimeout(chiusura.current); }}
             // l'elenco si chiude uscendo dal campo, ma dopo un attimo: il clic su una voce deve arrivare
             onBlur={() => { chiusura.current = window.setTimeout(() => setProposte([]), 180); }}
-            onKeyDown={(e) => { if (e.key === "Escape" && proposte.length > 0) { e.stopPropagation(); setProposte([]); } }} />
+            role="combobox" aria-expanded={proposte.length > 0} aria-controls="elenco-comuni" aria-autocomplete="list"
+            onKeyDown={(e) => {
+              if (proposte.length === 0) return;
+              // con l'elenco aperto frecce, Invio ed Esc sono dell'elenco: non devono spostare il fuoco o chiudere la finestra
+              if (e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); setAttiva((i) => Math.min(proposte.length - 1, i + 1)); }
+              else if (e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); setAttiva((i) => Math.max(0, i - 1)); }
+              else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); scegli(proposte[Math.min(attiva, proposte.length - 1)], cap); }
+              else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setProposte([]); }
+            }} />
           {proposte.length > 0 && (
-            <ul role="listbox" aria-label="Comuni" className="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto rounded-sm border-2 border-ink/25 bg-background shadow-lg text-sm">
-              {proposte.map((c) => (
-                <li key={`${c.nome}|${c.provincia}`} role="option" aria-selected={false}>
-                  <button type="button" className="w-full flex items-baseline justify-between gap-3 px-2.5 py-1.5 text-left hover:bg-muted focus:bg-muted focus:outline-none"
+            <ul ref={elencoRef} id="elenco-comuni" role="listbox" aria-label="Comuni" className="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto rounded-sm border-2 border-ink/25 bg-background shadow-lg text-sm">
+              {proposte.map((c, i) => (
+                <li key={`${c.nome}|${c.provincia}`} role="option" aria-selected={i === attiva} data-voce={i}>
+                  <button type="button" tabIndex={-1} onMouseEnter={() => setAttiva(i)}
+                    className={`w-full flex items-baseline justify-between gap-3 px-2.5 py-1.5 text-left focus:outline-none ${i === attiva ? "bg-primary/15" : "hover:bg-muted"}`}
                     // mousedown, non click: così il campo non perde il fuoco prima della scelta
                     onMouseDown={(e) => { e.preventDefault(); scegli(c, cap); }}
                     onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); scegli(c, cap); } }}>

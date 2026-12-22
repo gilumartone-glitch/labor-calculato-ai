@@ -107,6 +107,11 @@ describe("lettore stampa 3D", () => {
     expect(completaMisure([12, 9, 20], [120, 90, 200])).toBeNull();
   });
 
+  it("senza nessuna misura scritta (modello 3D) le mette tutte e tre", () => {
+    expect(completaMisure([0, 0, 0], [450, 450, 30])).toEqual([45, 45, 3]);
+    expect(completaMisure([], [123, 87, 204])).toEqual([12.3, 8.7, 20.4]);
+  });
+
   it("se il modello ha girato il pezzo, abbina la misura scritta all'asse che le somiglia", () => {
     // altezza 20 scritta, ma la lettura la mette sull'asse x
     expect(completaMisure([0, 0, 20], [200, 90, 120])).toEqual([9, 12, 20]);

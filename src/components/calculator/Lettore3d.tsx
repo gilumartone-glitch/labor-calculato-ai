@@ -208,10 +208,19 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
           </div>
           <p className="text-muted-foreground">
             {scala.daMisura === null
-              ? "Non hai scritto misure: prendo quelle del file, in millimetri. Se il modello viene da un'immagine (Tripo) scrivi almeno l'altezza, altrimenti la scala è a caso."
+              ? "Misure prese dal file, in millimetri: non serve scriverle. Dopo il calcolo compaiono nei tre campi."
               : `Modello portato alla ${["larghezza", "profondità", "altezza"][scala.daMisura]} che hai scritto; le altre misure seguono le sue proporzioni.`}
             {" "}Peso e tempo si calcolano dal volume e dalla superficie del modello, senza chiamare Claude. Se il pezzo è disegnato sdraiato, cambia l'asse.
           </p>
+          {scala.daMisura === null && (() => {
+            // un file senza scala vera (i modelli fatti da un'immagine) si riconosce da misure assurde
+            const lato = Math.max(...misureModello.ingombro);
+            return lato < 5 || lato > 3000 ? (
+              <p className="font-semibold text-amber-700">
+                Il file dice che il pezzo misura {mm(lato)} mm sul lato più lungo: probabilmente non è in scala vera. Scrivi l'altezza che deve avere e il modello viene portato a quella.
+              </p>
+            ) : null;
+          })()}
           {scala.discordi && <p className="font-semibold text-amber-700">Le misure che hai scritto non hanno le proporzioni del modello: vale {["la larghezza", "la profondità", "l'altezza"][scala.daMisura ?? 2]}, le altre restano come le hai scritte ma il calcolo segue il modello.</p>}
           {!misureModello.chiuso && <p className="font-semibold text-amber-700">Il modello non è una superficie chiusa: il volume può essere sbagliato.</p>}
         </div>

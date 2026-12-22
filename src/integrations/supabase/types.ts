@@ -1473,6 +1473,72 @@ export type Database = {
         }
         Relationships: []
       }
+      gest_destinazioni: {
+        Row: {
+          anagrafica_id: string
+          archiviata_il: string | null
+          cap: string | null
+          citta: string | null
+          created_at: string
+          creato_da: string | null
+          id: string
+          indirizzo: string
+          nazione: string
+          nome: string
+          note: string | null
+          predefinita: boolean
+          presso: string | null
+          provincia: string | null
+          telefono: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          anagrafica_id: string
+          archiviata_il?: string | null
+          cap?: string | null
+          citta?: string | null
+          created_at?: string
+          creato_da?: string | null
+          id?: string
+          indirizzo: string
+          nazione?: string
+          nome: string
+          note?: string | null
+          predefinita?: boolean
+          presso?: string | null
+          provincia?: string | null
+          telefono?: string | null
+          updated_at?: string
+        }
+        Update: {
+          anagrafica_id?: string
+          archiviata_il?: string | null
+          cap?: string | null
+          citta?: string | null
+          created_at?: string
+          creato_da?: string | null
+          id?: string
+          indirizzo?: string
+          nazione?: string
+          nome?: string
+          note?: string | null
+          predefinita?: boolean
+          presso?: string | null
+          provincia?: string | null
+          telefono?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gest_destinazioni_anagrafica_id_fkey"
+            columns: ["anagrafica_id"]
+            isOneToOne: false
+            referencedRelation: "gest_anagrafiche"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       gest_documenti: {
         Row: {
           accompagnatoria: boolean
@@ -3894,6 +3960,7 @@ export type Database = {
           ddt_note: string | null
           ddt_number: string | null
           delivery: Database["public"]["Enums"]["prod_delivery"]
+          destinazione: Json | null
           id: string
           nesting_included: boolean
           note: string | null
@@ -3921,6 +3988,7 @@ export type Database = {
           ddt_note?: string | null
           ddt_number?: string | null
           delivery?: Database["public"]["Enums"]["prod_delivery"]
+          destinazione?: Json | null
           id?: string
           nesting_included?: boolean
           note?: string | null
@@ -3947,6 +4015,7 @@ export type Database = {
           ddt_note?: string | null
           ddt_number?: string | null
           delivery?: Database["public"]["Enums"]["prod_delivery"]
+          destinazione?: Json | null
           id?: string
           nesting_included?: boolean
           note?: string | null

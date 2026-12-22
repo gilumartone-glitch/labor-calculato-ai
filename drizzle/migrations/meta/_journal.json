@@ -519,6 +519,13 @@
       "when": 1797956679985,
       "tag": "0073_gestionale_pagamenti_online",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1797965804549,
+      "tag": "0074_destinazioni_spedizione",
+      "breakpoints": true
     }
   ]
 }

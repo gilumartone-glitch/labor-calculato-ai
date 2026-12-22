@@ -283,7 +283,11 @@ export const scontoQuantitaPct = (qta: number, p: Parametri3d): number => {
 
 const cent = (v: number) => Math.round(v * 100) / 100;
 
-export const calcolaLavoro3d = (l: Lavoro3d, p: Parametri3d): Calcolo3d => {
+/**
+ * Il prezzo di una riga. `quotaMinimo` è la parte del minimo d'ordine che tocca a questa riga quando il minimo
+ * si guarda su tutta la lavorazione (vedi `calcolaLavori3d`); non passata = la riga è da sola e il minimo è tutto suo.
+ */
+export const calcolaLavoro3d = (l: Lavoro3d, p: Parametri3d, quotaMinimo?: number): Calcolo3d => {
   const stampante = p.stampanti.find((s) => s.id === l.stampanteId) ?? null;
   const materiale = l.materialeId ? p.materiali.find((m) => m.id === l.materialeId) ?? null : null;
   const qta = Math.max(1, Math.floor(n(l.quantita, 1)));
@@ -311,8 +315,10 @@ export const calcolaLavoro3d = (l: Lavoro3d, p: Parametri3d): Calcolo3d => {
   const preparazione = haStampa ? Math.max(0, n(l.orePreparazione)) * p.manodoperaOra : 0;
   const totaleCalcolato = stampa + finitura + preparazione;
   const minimo = haStampa ? stampante?.minimo ?? 0 : 0;
-  const alMinimo = haStampa && totaleCalcolato < minimo;
-  const prezzoPezzo = haStampa ? cent(Math.max(totaleCalcolato, minimo) / qta) : 0;
+  const soglia = quotaMinimo ?? minimo;
+  const alMinimo = haStampa && totaleCalcolato < soglia - 0.0005;
+  // al minimo si arrotonda il pezzo per eccesso: con più pezzi il totale non deve finire un centesimo sotto
+  const prezzoPezzo = !haStampa ? 0 : alMinimo ? Math.ceil(soglia / qta * 100 - 0.0001) / 100 : cent(totaleCalcolato / qta);
   const prezzo = cent(prezzoPezzo * qta);
   const guadagnoStampa = margine - sconto + Math.max(0, prezzo - totaleCalcolato);
   const progettazione = cent(Math.max(0, n(l.oreProgettazione)) * p.progettazioneOra);
@@ -323,4 +329,21 @@ export const calcolaLavoro3d = (l: Lavoro3d, p: Parametri3d): Calcolo3d => {
     finitura, preparazione, totaleCalcolato, minimo, alMinimo, prezzo, prezzoPezzo, guadagnoStampa,
     progettazione, totaleLavoro,
   };
+};
+
+/**
+ * Il prezzo di tutte le righe di una lavorazione. Il minimo d'ordine vale per TUTTI i pezzi insieme, non riga per riga:
+ * si sommano le righe stampate sulla stessa stampante e, solo se la somma resta sotto il suo minimo, la differenza
+ * si spartisce fra quelle righe in proporzione al loro prezzo. Progettazione sempre a parte.
+ */
+export const calcolaLavori3d = (lavori: Lavoro3d[], p: Parametri3d): Calcolo3d[] => {
+  const soli = lavori.map((l) => calcolaLavoro3d(l, p, 0));
+  const somme = new Map<string, number>();
+  soli.forEach((c) => { if (c.stampante && c.totaleCalcolato > 0) somme.set(c.stampante.id, (somme.get(c.stampante.id) ?? 0) + c.totaleCalcolato); });
+  return lavori.map((l, i) => {
+    const c = soli[i];
+    const somma = c.stampante ? somme.get(c.stampante.id) ?? 0 : 0;
+    if (!c.stampante || c.totaleCalcolato <= 0 || somma >= c.minimo) return c;
+    return calcolaLavoro3d(l, p, c.minimo * c.totaleCalcolato / somma);
+  });
 };

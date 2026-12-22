@@ -15,7 +15,7 @@ import {
   Parametri3d,
   PrezzoRilevato,
   Stampante3d,
-  calcolaLavoro3d,
+  calcolaLavori3d,
   idrataParametri3d,
   materialiPer,
 } from "@/lib/stampa3d";
@@ -163,9 +163,11 @@ const scriviCarrello = (righe: Riga[], p: Parametri3d) => {
   try {
     const raw = window.localStorage.getItem(DRAFT_STATE_KEY);
     const parsed = raw ? JSON.parse(raw) : {};
-    const cart = righe.flatMap((r) => {
-        const l = comeLavoro(r, p);
-        const c = calcolaLavoro3d(l, p);
+    const lavori = righe.map((r) => comeLavoro(r, p));
+    const tutti = calcolaLavori3d(lavori, p);
+    const cart = righe.flatMap((r, i) => {
+        const l = lavori[i];
+        const c = tutti[i];
         const descr = r.descrizione.trim();
         const righeCarrello: any[] = [];
         // Progettazione / modellazione: voce separata del preventivo, una volta per lavoro.
@@ -302,8 +304,11 @@ export function Stampa3dView() {
   const [inConfronto, setInConfronto] = useState<Record<string, boolean>>({});
   const [erroreConfronto, setErroreConfronto] = useState<Record<string, string>>({});
 
+  /** i prezzi di tutte le righe insieme: il minimo d'ordine si guarda sull'intera lavorazione */
+  const calcoli = calcolaLavori3d(righe.map((r) => comeLavoro(r, parametri)), parametri);
+
   const confronta = async (r: Riga) => {
-    const c = calcolaLavoro3d(comeLavoro(r, parametri), parametri);
+    const c = calcoli[righe.findIndex((x) => x.id === r.id)] ?? calcolaLavori3d([comeLavoro(r, parametri)], parametri)[0];
     setInConfronto((m) => ({ ...m, [r.id]: true }));
     setErroreConfronto((m) => ({ ...m, [r.id]: "" }));
     try {
@@ -341,7 +346,7 @@ export function Stampa3dView() {
   const setRilevato = (id: string, patch: Partial<PrezzoRilevato>) =>
     setP({ rilevati: pv.rilevati.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
 
-  const calcoli = righe.map((r) => calcolaLavoro3d(comeLavoro(r, parametri), parametri));
+
 
   /** Cambio stampante: se il materiale non c'è su quella stampante si passa al primo del suo listino. */
   const cambiaStampante = (r: Riga, stampanteId: string) => {
@@ -507,7 +512,11 @@ export function Stampa3dView() {
                   </div>
                 )}
                 {c.alMinimo && (
-                  <div className="mt-2 text-xs font-semibold text-amber-700">Portato al minimo d'ordine ({eur(c.minimo)})</div>
+                  <div className="mt-2 text-xs font-semibold text-amber-700">
+                    {righe.filter((x, j) => calcoli[j].stampante?.id === c.stampante?.id && calcoli[j].totaleCalcolato > 0).length > 1
+                      ? `Tutta la lavorazione su ${c.stampante?.nome ?? "questa stampante"} portata al minimo d'ordine (${eur(c.minimo)} in tutto): questa riga ne prende la sua parte`
+                      : `Portato al minimo d'ordine (${eur(c.minimo)} per tutti i pezzi insieme)`}
+                  </div>
                 )}
                 {c.prezzo > 0 && (
                   <div className="mt-2 text-xs text-muted-foreground">

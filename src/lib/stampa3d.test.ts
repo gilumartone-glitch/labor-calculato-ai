@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PARAMETRI_3D_DEFAULT as P, calcolaLavoro3d, idrataParametri3d, materialiPer, scontoQuantitaPct } from "./stampa3d";
+import { PARAMETRI_3D_DEFAULT as P, calcolaLavoro3d, calcolaLavori3d, idrataParametri3d, materialiPer, scontoQuantitaPct } from "./stampa3d";
 
 const base = { id: "x", descrizione: "", costoProgramma: 0, oreStampa: 0, quantita: 1, orePreparazione: 0, oreFinitura: 0 };
 
@@ -80,5 +80,33 @@ describe("stampa 3D", () => {
     expect(p.rilevati).toHaveLength(1);
     // dalla versione 4 il minimo salvato resta
     expect(idrataParametri3d({ ...p, stampanti: [{ ...g, minimo: 140 }] }).stampanti[0].minimo).toBe(140);
+  });
+
+  it("il minimo d'ordine vale per tutti i pezzi insieme, non riga per riga", () => {
+    const piccolo = { ...base, stampanteId: "bambu", materialeId: "pla", pesoGrammi: 20, oreStampa: 1 };
+    const da = (c: { prezzo: number }[]) => Math.round(c.reduce((s, x) => s + x.prezzo, 0) * 100) / 100;
+    const solo = calcolaLavoro3d(piccolo, P);
+    expect(solo.alMinimo).toBe(true);
+    expect(solo.prezzo).toBe(20);
+    // due righe piccole sulla stessa stampante: 20 € in tutto, non 20 + 20
+    const due = calcolaLavori3d([piccolo, piccolo], P);
+    expect(da(due)).toBe(20);
+    expect(due.every((c) => c.alMinimo)).toBe(true);
+    // tre pezzi in una riga: il totale non scende sotto il minimo per l'arrotondamento
+    const tre = calcolaLavori3d([{ ...piccolo, quantita: 3, pesoGrammi: 5, oreStampa: 0.2 }], P);
+    expect(tre[0].prezzo).toBeGreaterThanOrEqual(20);
+    expect(tre[0].prezzo).toBeLessThan(20.03);
+    // insieme superano il minimo: ogni riga resta al suo prezzo calcolato
+    const grande = { ...base, stampanteId: "bambu", materialeId: "pla", pesoGrammi: 2000, oreStampa: 40 };
+    const misti = calcolaLavori3d([piccolo, grande], P);
+    expect(misti.some((c) => c.alMinimo)).toBe(false);
+    expect(misti[0].prezzo).toBeLessThan(20);
+    expect(misti[1].prezzo).toBe(calcolaLavoro3d(grande, P).prezzo);
+    // stampanti diverse: ognuna ha il suo minimo
+    const altra = calcolaLavori3d([piccolo, { ...piccolo, stampanteId: "grande" }], P);
+    expect(altra[0].prezzo).toBe(20);
+    expect(altra[1].prezzo).toBe(100);
+    // la sola progettazione non prende minimo
+    expect(calcolaLavori3d([{ ...base, stampanteId: "bambu", oreProgettazione: 2 }], P)[0].prezzo).toBe(0);
   });
 });

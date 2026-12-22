@@ -86,9 +86,15 @@ async function stripe(chiave: string, metodo: "GET" | "POST", percorso: string, 
 
 const centesimi = (euro: number) => Math.round(euro * 100);
 
-/** Apre una pagina di pagamento di Stripe per il collegamento. PayPal solo se acceso nelle impostazioni; se l'account non lo ha, si riprova senza. */
+/**
+ * Apre una pagina di pagamento di Stripe per il collegamento. I metodi si limitano a carta (che porta con sé Google Pay e
+ * Apple Pay) e, se acceso nelle impostazioni, PayPal: Klarna e gli altri metodi accesi sull'account restano fuori di proposito.
+ * Dalla versione 2026-09-30 dell'API il parametro è `allowed_payment_method_types` (filtra fra i metodi accesi sull'account:
+ * PayPal non ancora attivato semplicemente non compare); `payment_method_types` è stato tolto e resta solo come riserva
+ * per un account fermo a una versione precedente.
+ */
 async function apriPagina(chiave: string, riga: Dati, conPaypal: boolean): Promise<Dati> {
-  const campi = (paypal: boolean): [string, string][] => [
+  const campi = (parametro: string, paypal: boolean): [string, string][] => [
     ["mode", "payment"],
     ["locale", "it"],
     ["client_reference_id", riga.codice],
@@ -99,22 +105,26 @@ async function apriPagina(chiave: string, riga: Dati, conPaypal: boolean): Promi
     ["line_items[0][price_data][currency]", "eur"],
     ["line_items[0][price_data][unit_amount]", String(centesimi(Number(riga.importo)))],
     ["line_items[0][price_data][product_data][name]", String(riga.descrizione ?? "Tecnofra").slice(0, 200)],
-    // la carta porta con sé Google Pay e Apple Pay; Klarna resta fuori di proposito
-    ["payment_method_types[0]", "card"],
-    ...(paypal ? [["payment_method_types[1]", "paypal"] as [string, string]] : []),
+    [`${parametro}[0]`, "card"],
+    ...(paypal ? [[`${parametro}[1]`, "paypal"] as [string, string]] : []),
     ["success_url", `${SITO}/paga/${riga.codice}?esito=ok&s={CHECKOUT_SESSION_ID}`],
     ["cancel_url", `${SITO}/paga/${riga.codice}?esito=annullato`],
   ];
-  try {
-    return await stripe(chiave, "POST", "/checkout/sessions", campi(conPaypal));
-  } catch (e) {
-    // PayPal non ancora attivato sull'account Stripe: il cliente paga comunque con la carta
-    if (conPaypal && e instanceof Errore && e.status !== 401 && /payment_method_types|paypal/i.test(`${(e as Dati).parametro ?? ""} ${e.message}`)) {
-      console.warn("gestionale-pagamento: PayPal non disponibile sull'account Stripe, pagina aperta solo con la carta");
-      return await stripe(chiave, "POST", "/checkout/sessions", campi(false));
+  const riguarda = (e: unknown, cosa: RegExp) => e instanceof Errore && e.status !== 401 && cosa.test(`${(e as Dati).parametro ?? ""} ${(e as Dati).codice ?? ""} ${e.message}`);
+  // dal modo di oggi al più prudente: ci si ferma al primo che Stripe accetta
+  const tentativi: [string, boolean][] = [["allowed_payment_method_types", conPaypal], ["allowed_payment_method_types", false], ["payment_method_types", conPaypal], ["payment_method_types", false]];
+  let ultimo: unknown = null;
+  for (const [parametro, paypal] of tentativi.filter(([, p], i) => conPaypal || (!p && i % 2 === 1))) {
+    try {
+      return await stripe(chiave, "POST", "/checkout/sessions", campi(parametro, paypal));
+    } catch (e) {
+      ultimo = e;
+      // si riprova solo se il rifiuto riguarda i metodi di pagamento: chiave sbagliata, importo o rete non migliorano riprovando
+      if (!riguarda(e, /payment_method_types|paypal/i)) throw e;
+      console.warn(`gestionale-pagamento: Stripe rifiuta ${parametro}${paypal ? " con PayPal" : ""}: ${pulito((e as Error).message)}`);
     }
-    throw e;
   }
+  throw ultimo;
 }
 
 /** Se la pagina di Stripe risulta pagata, lo scrive sul collegamento (una volta sola) e torna vero. */
@@ -203,7 +213,11 @@ Deno.serve(async (req) => {
       const { data: imp } = await admin.from("gest_impostazioni").select("valore").eq("chiave", "pagamento_online").maybeSingle();
       let conPaypal = false;
       try { conPaypal = JSON.parse(imp?.valore ?? "{}")?.paypal === true; } catch { /* resta spento */ }
-      const pagina = await apriPagina(chiave, riga, conPaypal);
+      // al cliente niente messaggi tecnici di Stripe: il dettaglio va nel registro della funzione
+      const pagina = await apriPagina(chiave, riga, conPaypal).catch((e) => {
+        console.error("gestionale-pagamento: pagina non aperta:", pulito(e instanceof Error ? e.message : e));
+        throw new Errore("In questo momento non riesco ad aprire il pagamento online. Riprova fra poco, oppure usa il bonifico indicato sul documento.", 502);
+      });
       await admin.from("gest_pagamenti_online").update({ stripe_sessione: pagina.id, aggiornato_il: new Date().toISOString() }).eq("codice", codice).eq("stato", "aperto");
       return json({ ...perCliente(riga), url: pagina.url });
     }

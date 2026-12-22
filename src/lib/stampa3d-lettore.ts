@@ -145,6 +145,13 @@ export function cambiTesta(layer: number, colori: number, quotaPct: number): num
 }
 
 /** La quota scritta nella riga: vuota = non detta (null), altrimenti fra 0 e 100. */
+/** Il riempimento come va scritto sul preventivo: quello scelto, o lo standard della stampante; vuoto se non si sa. */
+export function testoRiempimento(testo: string | undefined, profilo: ProfiloLettore | null): string {
+  const pct = riempimentoDa(testo) ?? profilo?.riempimentoPct ?? null;
+  if (pct === null) return "";
+  return pct === 0 ? "riempimento 0% (cavo)" : pct >= 100 ? "riempimento 100% (pieno)" : `riempimento ${String(pct).replace(".", ",")}%`;
+}
+
 /** Il riempimento scritto dall'utente, fra 0 e 100; vuoto o non leggibile = quello standard del profilo. */
 export const riempimentoDa = (testo: string | undefined): number | null => quotaDa(testo);
 

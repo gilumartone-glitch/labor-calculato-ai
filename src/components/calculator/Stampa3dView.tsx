@@ -7,7 +7,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useSharedCloudState } from "@/hooks/useSharedCloudState";
 import { eur, num, uid } from "@/lib/format";
 import { Lettore3d } from "./Lettore3d";
-import { completaMisure, profiloPer, testoColore, type Lettura } from "@/lib/stampa3d-lettore";
+import { completaMisure, numeroColori, profiloPer, testoColore, testoRiempimento, type Lettura } from "@/lib/stampa3d-lettore";
 import {
   PARAMETRI_3D_DEFAULT,
   Lavoro3d,
@@ -192,7 +192,11 @@ const scriviCarrello = (righe: Riga[], p: Parametri3d) => {
         }
         const nome = descr ? `Stampa 3D · ${descr}` : "Stampa 3D";
         // Va sul preventivo del cliente: niente ore né stampante, solo cosa riceve.
-        const dettagli = [nomeMateriale(r, p), testoMisure(r), testoColore(r), l.oreFinitura > 0 ? "finitura inclusa" : "senza finitura"].filter(Boolean).join(" · ");
+        // mono o multicolore si scrive sempre: chi non ha toccato la scelta ha il monocolore, salvo più colori scritti a mano
+        const colore = testoColore({ ...r, multicolore: r.multicolore ?? numeroColori(r) > 1, numeroColori: r.numeroColori ?? numeroColori(r) });
+        const materiale = nomeMateriale(r, p);
+        const riempimento = testoRiempimento(r.riempimento, profiloPer(p.stampanti.find((s) => s.id === r.stampanteId)));
+        const dettagli = [materiale ? `materiale ${materiale}` : "", testoMisure(r), colore, riempimento, l.oreFinitura > 0 ? "finitura inclusa" : "senza finitura"].filter(Boolean).join(" · ");
         // la foto sta nella riga del carrello (campo `foto`), non ripetuta dentro i dati del lavoro
         const { immagine, ...senzaFoto } = r;
         righeCarrello.unshift({

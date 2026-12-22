@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   PROFILI_LETTORE, contaColori, controllaLettura, densitaMateriale, entraNelVolume, intervallo, mancaPerLeggere,
-  cambiTesta, completaMisure, letturaImpossibile, quotaDa, letturaSuperata, normalizzaLettura, numeroColori, profiloPer, stimaDaModello, testoColore,
+  cambiTesta, completaMisure, letturaImpossibile, quotaDa, letturaSuperata, testoRiempimento, normalizzaLettura, numeroColori, profiloPer, stimaDaModello, testoColore,
 } from "./stampa3d-lettore";
 
 const grezza = (extra: Record<string, unknown> = {}) => ({
@@ -211,6 +211,13 @@ describe("lettore stampa 3D", () => {
     expect(testoColore({ multicolore: true })).toBe("multicolore (2 colori)");
     expect(testoColore({ colori: "verde" })).toBe("colore verde");
     expect(testoColore({})).toBe("");
+    // riempimento sul preventivo: quello scritto, altrimenti lo standard della stampante
+    expect(testoRiempimento("", PROFILI_LETTORE.h3c)).toBe("riempimento 15%");
+    expect(testoRiempimento("40", PROFILI_LETTORE.h3c)).toBe("riempimento 40%");
+    expect(testoRiempimento("", PROFILI_LETTORE.labz)).toBe("riempimento 0% (cavo)");
+    expect(testoRiempimento("100", PROFILI_LETTORE.labz)).toBe("riempimento 100% (pieno)");
+    expect(testoRiempimento("12,5", null)).toBe("riempimento 12,5%");
+    expect(testoRiempimento("", null)).toBe("");
   });
 
   it("multicolore costa di più: più materiale e più tempo dallo stesso modello, e la lettura vecchia non vale più", () => {

@@ -41,7 +41,23 @@ export type SchedaTecnica = {
   nota: string | null;
   /** file di taglio del pezzo (disegno e numero di pezzi); assente nelle schede senza taglio e in quelle vecchie */
   tagli?: TaglioScheda[];
+  /**
+   * Immagine del prodotto al posto del disegno tecnico (stampa 3D): un JPEG in forma «data:image/jpeg;base64,…».
+   * Una scheda con la foto non ha misure piane né lati: mostra titolo, quantità e la nota (materiale, misure).
+   */
+  foto?: string;
 };
+
+/** La scheda di un prodotto che si mostra con la sua immagine invece che col disegno (stampa 3D). */
+export function schedaConFoto(dati: { titolo: string; quantita: number; nota: string | null; foto: string; reparto?: string }): SchedaTecnica | null {
+  // solo immagini vere e proprie, niente indirizzi: il documento non deve andare a prenderle da nessuna parte
+  if (!/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(dati.foto)) return null;
+  return {
+    titolo: dati.titolo.trim() || "Stampa 3D", reparto: dati.reparto ?? "Stampa 3D", forma: "rect", larghezza: 0, altezza: 0, unita: "cm", baseMinore: null,
+    quantita: Math.max(1, Math.floor(dati.quantita) || 1), colore: null, ignifugo: null, spessore: null, finitura: null, ricchezza: null, stampa: null,
+    lavorazioni: [], lavorazioniLibere: [], nota: (dati.nota ?? "").trim() || null, foto: dati.foto,
+  };
+}
 
 /** Un file di taglio sulla scheda: il disegno e quanti pezzi. Mai tempi né prezzi. */
 export type TaglioScheda = { nome: string; pezzi: number; larghezzaMm: number; altezzaMm: number; linee: { p: number[]; z: 0 | 1 }[] };

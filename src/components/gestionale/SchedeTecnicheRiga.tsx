@@ -14,6 +14,18 @@ export const SchedeTecnicheRiga = ({ schede }: { schede: SchedaTecnica[] }) => {
     <div className="grid gap-2 md:grid-cols-2">
       {schede.map((s, i) => {
         const { lati, altre, haLati } = lavorazioniPerLato(s);
+        if (s.foto) {
+          return (
+            <div key={i} className="grid grid-cols-[minmax(120px,200px)_1fr] gap-3 border border-ink/15 rounded-sm bg-paper p-2">
+              <img src={s.foto} alt={s.titolo} className="w-full max-h-40 object-contain bg-white border border-ink/10 rounded-sm" />
+              <div className="text-xs space-y-1 min-w-0">
+                <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">{s.reparto}</div>
+                <div className="font-semibold">{s.titolo}{s.quantita > 1 ? ` × ${s.quantita}` : ""}</div>
+                {s.nota && <div className="text-ink/80">{s.nota}</div>}
+              </div>
+            </div>
+          );
+        }
         return (
           <div key={i} className="border border-ink/15 rounded-sm bg-paper p-2 grid grid-cols-[minmax(0,200px)_1fr] gap-3">
             <TechnicalDrawing

@@ -36,6 +36,7 @@ import { ReadOnlyBoundary } from "@/components/ReadOnlyBoundary";
 import { removeQuoteItem } from "@/lib/quote-removal";
 import { getProductWorks } from "@/components/calculator/types";
 import { withoutSalesLine } from "@/lib/sales-cart";
+import { schedaConFoto, type SchedaTecnica } from "@/lib/gestionale/scheda-tecnica";
 
 type TabKey = DepartmentKey | "magazzino" | "stampa3d" | "montaggi" | "riepilogo";
 
@@ -705,7 +706,7 @@ const Index = () => {
       if (!carts || typeof carts !== "object") return null;
       const labels: string[] = [];
       // le stesse righe, una per prodotto, per il preventivo del Gestionale (prodotto, caratteristiche, prezzo all'unità di misura)
-      const vendite: { nome: string; variante: string | null; um: string | null; quantita: number; prezzo: number; categoria: string; indice: number }[] = [];
+      const vendite: { nome: string; variante: string | null; um: string | null; quantita: number; prezzo: number; categoria: string; indice: number; schede?: SchedaTecnica[] }[] = [];
       let total = 0;
       for (const k of Object.keys(carts)) {
         const list = Array.isArray(carts[k]) ? carts[k] : [];
@@ -716,7 +717,9 @@ const Index = () => {
           total += sell;
           const desc = [l?.name, l?.variant && `(${l.variant})`].filter(Boolean).join(" ") || "Vendita";
           labels.push(`${desc} · ${qty} ${l?.unit || ""}${sell > 0 ? ` · €${sell.toFixed(2)}` : ""}`);
-          vendite.push({ nome: String(l?.name ?? "").trim() || "Vendita", variante: String(l?.variant ?? "").trim() || null, um: String(l?.unit ?? "").trim() || null, quantita: qty, prezzo: Number(l?.priceSell) || 0, categoria: k, indice });
+          // l'immagine del prodotto (stampa 3D), se la riga ne porta una: sul documento esce sotto la riga
+          const scheda = typeof l?.foto === "string" ? schedaConFoto({ titolo: String(l?.name ?? ""), quantita: qty, nota: String(l?.variant ?? "") || null, foto: l.foto }) : null;
+          vendite.push({ nome: String(l?.name ?? "").trim() || "Vendita", variante: String(l?.variant ?? "").trim() || null, um: String(l?.unit ?? "").trim() || null, quantita: qty, prezzo: Number(l?.priceSell) || 0, categoria: k, indice, ...(scheda ? { schede: [scheda] } : {}) });
         }
       }
       if (labels.length === 0) return null;

@@ -16,7 +16,7 @@ import { pctSconto, scontoRiga, type Sconti } from "@/lib/sconti";
  * stessi dati che alimentano la stampa del preventivo cliente.
  */
 /** Un prodotto venduto a magazzino: nome, caratteristiche (variante), unità di misura, quantità e prezzo all'unità. */
-export type VoceVendita = { nome: string; variante: string | null; um: string | null; quantita: number; prezzo: number };
+export type VoceVendita = { nome: string; variante: string | null; um: string | null; quantita: number; prezzo: number; /** immagine del prodotto (stampa 3D): va sul documento sotto la riga */ schede?: SchedaTecnica[] };
 
 export type RiepilogoProgetto = {
   jobName: string;
@@ -81,7 +81,7 @@ function vociReparto(d: RiepilogoProgetto["departments"][number]): Voce[] {
   // Vendite: una riga per prodotto, con le sue caratteristiche e il prezzo all'unità di misura
   for (const v of d.vendite ?? []) {
     if (!(v.quantita > 0)) continue;
-    voci.push({ descrizione: v.nome.trim() || "Vendita", dettagli: v.variante?.trim() || null, um: v.um?.trim() || null, quantita: v.quantita, costo: v.quantita * (Number(v.prezzo) || 0), tipo: "libera" });
+    voci.push({ descrizione: v.nome.trim() || "Vendita", dettagli: v.variante?.trim() || null, um: v.um?.trim() || null, quantita: v.quantita, costo: v.quantita * (Number(v.prezzo) || 0), tipo: "libera", ...(v.schede?.length ? { schede: v.schede } : {}) });
   }
   for (const v of d.voci ?? []) {
     if (!(v.quantita > 0) || !(v.prezzo > 0)) continue;

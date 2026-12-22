@@ -24,6 +24,17 @@ function punta(doc: jsPDF, x: number, y: number, dx: number, dy: number): void {
 
 /** Il disegno dentro il riquadro (x, y, larghezza, altezza), in millimetri. */
 export function disegnaPezzo(doc: jsPDF, s: SchedaTecnica, x: number, y: number, larghezza: number, altezza: number): void {
+  if (s.foto) {
+    // prodotto mostrato con la sua immagine (stampa 3D): dentro il riquadro, in proporzione
+    doc.setDrawColor(...CHIARO); doc.setLineWidth(0.2); doc.setFillColor(255, 255, 255);
+    doc.rect(x, y, larghezza, altezza, "FD");
+    try {
+      const im = doc.getImageProperties(s.foto);
+      const k = Math.min((larghezza - 3) / im.width, (altezza - 3) / im.height);
+      doc.addImage(s.foto, im.fileType || "JPEG", x + (larghezza - im.width * k) / 2, y + (altezza - im.height * k) / 2, im.width * k, im.height * k);
+    } catch { /* immagine illeggibile: resta il riquadro vuoto, il documento esce lo stesso */ }
+    return;
+  }
   const piede = 5;
   doc.setDrawColor(...CHIARO); doc.setLineWidth(0.2); doc.setFillColor(250, 251, 251);
   doc.rect(x, y, larghezza, altezza, "FD");
@@ -128,6 +139,11 @@ export function testoScheda(doc: jsPDF, s: SchedaTecnica, x: number, y: number, 
   doc.setFont(FONT_PDF, "bold"); doc.setFontSize(10); doc.setTextColor(...INCHIOSTRO);
   for (const r of spezza(`${s.titolo.toLocaleUpperCase("it-IT")}${s.quantita > 1 ? `  x ${numero(s.quantita)}` : ""}`, larghezza)) riga(r, 4.8);
   doc.setFont(FONT_PDF, "normal"); doc.setFontSize(9);
+  if (s.foto) {
+    // con la foto non ci sono misure piane né lavorazioni per lato: solo materiale e misure, scritti nella nota
+    for (const r of spezza(s.nota ?? "", larghezza)) riga(r, 4.3);
+    return yt - y;
+  }
   for (const r of spezza([misureScheda(s), ...caratteristicheScheda(s)].join("  ·  "), larghezza)) riga(r, 4.3);
 
   const { lati, altre, haLati } = lavorazioniPerLato(s);

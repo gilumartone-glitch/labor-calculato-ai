@@ -45,7 +45,7 @@ interface GeneralSummaryProps {
     catalog?: Catalog;
     customerType?: CustomerType;
     /** Reparto Vendite: i prodotti del carrello, uno per riga */
-    vendite?: { nome: string; variante: string | null; um: string | null; quantita: number; prezzo: number; categoria?: string; indice?: number }[];
+    vendite?: { nome: string; variante: string | null; um: string | null; quantita: number; prezzo: number; categoria?: string; indice?: number; schede?: import("@/lib/gestionale/scheda-tecnica").SchedaTecnica[] }[];
     /** Falegnameria: materiali per settore, costo costruzione e trasporto a parte */
     falegnameria?: DettaglioFalegnameria;
     /** Reparti che preparano da sé le righe del preventivo */

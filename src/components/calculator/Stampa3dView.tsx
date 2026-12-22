@@ -71,6 +71,8 @@ type Riga = {
   colori?: string;
   riempimento?: string;
   lettura?: Lettura | null;
+  /** immagine del pezzo in piccolo (JPEG, data:…): va sul preventivo. Nel carrello sta una volta sola, nel campo `foto` della riga. */
+  immagine?: string;
 };
 
 const num0 = (v: string) => {
@@ -144,7 +146,7 @@ const leggiRighe = (): Riga[] => {
     if (!Array.isArray(list)) return [];
     return list
       .map((l: any) => (l?.lavoro3d && typeof l.lavoro3d === "object"
-        ? { ...rigaVuota(String(l.lavoro3d.stampanteId ?? "bambu")), ...l.lavoro3d, id: l.lavoro3d.id || l.id || uid() }
+        ? { ...rigaVuota(String(l.lavoro3d.stampanteId ?? "bambu")), ...l.lavoro3d, id: l.lavoro3d.id || l.id || uid(), ...(typeof l.foto === "string" ? { immagine: l.foto } : {}) }
         : null))
       .filter(Boolean) as Riga[];
   } catch { return []; }
@@ -181,7 +183,9 @@ const scriviCarrello = (righe: Riga[], p: Parametri3d) => {
         }
         const nome = descr ? `Stampa 3D · ${descr}` : "Stampa 3D";
         // Va sul preventivo del cliente: niente ore né stampante, solo cosa riceve.
-        const dettagli = [nomeMateriale(r, p), l.oreFinitura > 0 ? "finitura inclusa" : "senza finitura"].filter(Boolean).join(" · ");
+        const dettagli = [nomeMateriale(r, p), testoMisure(r), (r.colori ?? "").trim() && `colore ${(r.colori ?? "").trim()}`, l.oreFinitura > 0 ? "finitura inclusa" : "senza finitura"].filter(Boolean).join(" · ");
+        // la foto sta nella riga del carrello (campo `foto`), non ripetuta dentro i dati del lavoro
+        const { immagine, ...senzaFoto } = r;
         righeCarrello.unshift({
           id: r.id,
           materialId: "",
@@ -192,7 +196,8 @@ const scriviCarrello = (righe: Riga[], p: Parametri3d) => {
           priceSell: c.prezzoPezzo,
           pricePurchase: 0,
           category: CART_KEY_3D,
-          lavoro3d: r,
+          lavoro3d: senzaFoto,
+          ...(immagine ? { foto: immagine } : {}),
         });
         return righeCarrello;
       });
@@ -438,6 +443,8 @@ export function Stampa3dView() {
               colori={r.colori ?? ""}
               riempimento={r.riempimento ?? ""}
               lettura={r.lettura ?? null}
+              foto={r.immagine ?? null}
+              onFoto={(f) => upd(r.id, { immagine: f ?? undefined })}
               readOnly={readOnly}
               onDati={(patch) => upd(r.id, patch)}
               onLettura={(l, scrivi) => upd(r.id, {

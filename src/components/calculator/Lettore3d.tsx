@@ -11,7 +11,7 @@ const inputCls = "h-9 w-full rounded-sm border-2 border-input bg-background px-2
 const etichetta = "text-[10px] uppercase tracking-wider text-muted-foreground font-semibold";
 
 /** Riduce l'immagine (lato lungo 1568 punti, JPEG): oltre non si legge meglio e pesa di più. */
-async function preparaImmagine(file: File): Promise<{ tipo: string; dati: string; anteprima: string }> {
+async function preparaImmagine(file: File): Promise<{ tipo: string; dati: string; anteprima: string; mini: string }> {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((ok, no) => {
@@ -30,7 +30,13 @@ async function preparaImmagine(file: File): Promise<{ tipo: string; dati: string
     ctx.fillRect(0, 0, tela.width, tela.height);
     ctx.drawImage(img, 0, 0, tela.width, tela.height);
     const anteprima = tela.toDataURL("image/jpeg", 0.85);
-    return { tipo: "image/jpeg", dati: anteprima.slice(anteprima.indexOf(",") + 1), anteprima };
+    // la versione piccola che resta col pezzo e va sul preventivo
+    const km = Math.min(1, 640 / Math.max(tela.width, tela.height));
+    const piccola = document.createElement("canvas");
+    piccola.width = Math.max(1, Math.round(tela.width * km));
+    piccola.height = Math.max(1, Math.round(tela.height * km));
+    piccola.getContext("2d")?.drawImage(tela, 0, 0, piccola.width, piccola.height);
+    return { tipo: "image/jpeg", dati: anteprima.slice(anteprima.indexOf(",") + 1), anteprima, mini: piccola.toDataURL("image/jpeg", 0.8) };
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -45,6 +51,9 @@ type Props = {
   colori: string;
   riempimento: string;
   lettura: Lettura | null;
+  /** l'immagine salvata col pezzo (in piccolo): è quella che esce sul preventivo */
+  foto: string | null;
+  onFoto: (foto: string | null) => void;
   readOnly: boolean;
   onDati: (patch: { colori?: string; riempimento?: string }) => void;
   /** la lettura appena fatta; `scrivi` = peso e tempo vanno messi nella riga */
@@ -56,8 +65,8 @@ type Props = {
  * stampante. È un input della riga: scrive «Peso a pezzo» e «Tempo di stampa», che restano
  * modificabili a mano. Il prezzo lo fa il calcolo di sempre.
  */
-export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, riempimento, lettura, readOnly, onDati, onLettura }: Props) => {
-  const [immagine, setImmagine] = useState<{ tipo: string; dati: string; anteprima: string } | null>(null);
+export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, riempimento, lettura, foto, onFoto, readOnly, onDati, onLettura }: Props) => {
+  const [immagine, setImmagine] = useState<{ tipo: string; dati: string; anteprima: string; mini: string } | null>(null);
   const [leggo, setLeggo] = useState(false);
   const [errore, setErrore] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -68,7 +77,7 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
   const scegli = async (file: File | undefined) => {
     if (!file) return;
     setErrore("");
-    try { setImmagine(await preparaImmagine(file)); }
+    try { const im = await preparaImmagine(file); setImmagine(im); onFoto(im.mini); }
     catch { setImmagine(null); setErrore("Non riesco ad aprire questa immagine: usa un JPG o un PNG."); }
   };
 
@@ -146,9 +155,18 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
       )}
       {errore && <p className="text-sm text-destructive flex gap-1.5"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /> {errore}</p>}
 
-      {(immagine || lettura) && (
-        <div className={`grid gap-4 ${immagine ? "md:grid-cols-[160px_1fr]" : ""}`}>
-          {immagine && <img src={immagine.anteprima} alt="Immagine del pezzo" className="w-full max-h-48 object-contain border rounded-sm bg-white" />}
+      {(immagine || foto || lettura) && (
+        <div className={`grid gap-4 ${immagine || foto ? "md:grid-cols-[160px_1fr]" : ""}`}>
+          {(immagine || foto) && (
+            <div className="space-y-1">
+              <img src={immagine?.anteprima ?? foto ?? ""} alt="Immagine del pezzo" className="w-full max-h-48 object-contain border rounded-sm bg-white" />
+              <div className="text-[11px] text-muted-foreground flex items-center justify-between gap-2">
+                <span>{foto ? "Esce sul preventivo" : "Non esce sul preventivo"}</span>
+                {foto && !readOnly && <button type="button" className="underline" onClick={() => { onFoto(null); setImmagine(null); }}>Togli</button>}
+              </div>
+              {foto && !immagine && !readOnly && <div className="text-[11px] text-muted-foreground">Per leggere di nuovo ricarica l'immagine.</div>}
+            </div>
+          )}
           {lettura && fra && (
             <div className="text-sm space-y-2">
               <div className="flex flex-wrap gap-x-6 gap-y-1">

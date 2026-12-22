@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { campione, leggiModello, misuraModello, scalaModello } from "./modello3d";
+import { campione, leggiModello, misuraModello, scalaDubbia, scalaModello } from "./modello3d";
 
 /** Un parallelepipedo a×b×c con un vertice in (ox, oy, oz), facce rivolte in fuori. */
 const scatola = (a: number, b: number, c: number, ox = 0, oy = 0, oz = 0): number[] => {
@@ -32,6 +32,7 @@ describe("misure di un modello 3D", () => {
     expect(m.ingombro).toEqual([20, 30, 40]);
     expect(m.chiuso).toBe(true);
     expect(m.sottoSbalzi).toBe(0); // la faccia di sotto è appoggiata al piano: non è uno sbalzo
+    expect(m.areaOrizzontale).toBeCloseTo(2 * 20 * 30, 3); // sopra e sotto; i quattro fianchi sono pareti
   });
 
   it("il volume non dipende da dove sta il modello", () => {
@@ -44,6 +45,7 @@ describe("misure di un modello 3D", () => {
     const m = misuraModello(Float32Array.from(scatola(20, 30, 40)), "y");
     expect(m.ingombro).toEqual([20, 40, 30]);
     expect(m.volume).toBeCloseTo(24000, 3);
+    expect(m.areaOrizzontale).toBeCloseTo(2 * 20 * 40, 3);
   });
 
   it("un tavolo: sotto il piano ci sono gli sbalzi, fino a terra", () => {
@@ -101,6 +103,14 @@ describe("scala e campione", () => {
     expect(scalaModello([1, 0.5, 2], [100, 0, 200]).discordi).toBe(false);
     expect(scalaModello([1, 0.5, 2], [150, 0, 200]).discordi).toBe(true);
   });
+  it("riconosce un file che non è in scala vera", () => {
+    expect(scalaDubbia([0.45, 0.45, 0.03])).toBe(true); // modello «unitario»
+    expect(scalaDubbia([450000, 450000, 30000])).toBe(true); // in micron, o in scala sbagliata
+    expect(scalaDubbia([450, 450, 30])).toBe(false);
+    expect(scalaDubbia([8, 6, 5])).toBe(false);
+    expect(scalaDubbia([])).toBe(true);
+  });
+
   it("il campione tiene triangoli interi", () => {
     const tri = Float32Array.from(scatola(1, 1, 1));
     expect(campione(tri, 100)).toBe(tri);

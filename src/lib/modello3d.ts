@@ -82,6 +82,8 @@ export type MisureModello = {
   sottoSbalzi: number;
   /** superficie rivolta in giù oltre i 45° e staccata dal piano */
   areaSbalzi: number;
+  /** superficie quasi orizzontale (entro 45° dal piano), sopra e sotto: lì la stampa mette le chiusure, altrove le pareti */
+  areaOrizzontale: number;
 };
 
 /**
@@ -102,11 +104,11 @@ export function misuraModello(tri: Triangoli, su: AsseSu = "z"): MisureModello {
     if (y < minY) minY = y; if (y > maxY) maxY = y;
     if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
   }
-  if (n === 0) return { triangoli: 0, volume: 0, area: 0, ingombro: [0, 0, 0], chiuso: false, sottoSbalzi: 0, areaSbalzi: 0 };
+  if (n === 0) return { triangoli: 0, volume: 0, area: 0, ingombro: [0, 0, 0], chiuso: false, sottoSbalzi: 0, areaSbalzi: 0, areaOrizzontale: 0 };
   // i conti si fanno attorno al centro: con modelli lontani dall'origine i numeri piccoli si perderebbero
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
   const alto = maxZ - minZ;
-  let volume6 = 0, area = 0, sx = 0, sy = 0, sz = 0, sottoSbalzi = 0, areaSbalzi = 0;
+  let volume6 = 0, area = 0, sx = 0, sy = 0, sz = 0, sottoSbalzi = 0, areaSbalzi = 0, areaOrizzontale = 0;
   for (let t = 0; t < n; t++) {
     const i = t * 9;
     const ax = X(i) - cx, ay = Y(i) - cy, az = Z(i) - cz;
@@ -118,6 +120,7 @@ export function misuraModello(tri: Triangoli, su: AsseSu = "z"): MisureModello {
     const doppia = Math.hypot(nx, ny, nz);
     if (doppia === 0) continue;
     area += doppia / 2;
+    if (Math.abs(nz) / doppia > Math.SQRT1_2) areaOrizzontale += doppia / 2;
     sx += nx; sy += ny; sz += nz;
     volume6 += ax * (by * dz - bz * dy) - ay * (bx * dz - bz * dx) + az * (bx * dy - by * dx);
     // sbalzo: faccia rivolta in giù più di 45° dalla verticale, e non appoggiata sul piano
@@ -130,7 +133,7 @@ export function misuraModello(tri: Triangoli, su: AsseSu = "z"): MisureModello {
   }
   // in una superficie chiusa le facce si compensano: la somma delle normali pesate per l'area è zero
   const chiuso = area > 0 && Math.hypot(sx, sy, sz) / 2 < area * 1e-3;
-  return { triangoli: n, volume: Math.abs(volume6) / 6, area, ingombro: [maxX - minX, maxY - minY, alto], chiuso, sottoSbalzi, areaSbalzi };
+  return { triangoli: n, volume: Math.abs(volume6) / 6, area, ingombro: [maxX - minX, maxY - minY, alto], chiuso, sottoSbalzi, areaSbalzi, areaOrizzontale };
 }
 
 /**
@@ -146,6 +149,15 @@ export function scalaModello(ingombro: [number, number, number], misureMm: numbe
   const scala = misureMm[guida] / ingombro[guida];
   const discordi = ordine.some((i) => i !== guida && misureMm[i] > 0 && ingombro[i] > 0 && Math.abs(ingombro[i] * scala - misureMm[i]) > misureMm[i] * 0.05 + 1);
   return { scala, daMisura: guida, discordi };
+}
+
+/**
+ * Vero se le misure in millimetri non possono essere quelle di un pezzo da stampare: il file non è in
+ * scala vera (succede coi modelli generati da un'immagine). Sotto i 5 mm o sopra i 3 metri sul lato lungo.
+ */
+export function scalaDubbia(ingombroMm: number[]): boolean {
+  const lato = Math.max(0, ...ingombroMm);
+  return lato < 5 || lato > 3000;
 }
 
 /** Riduce i triangoli a un numero che si disegna in fretta, prendendone uno ogni tanti. */

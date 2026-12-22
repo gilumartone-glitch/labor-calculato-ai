@@ -6,7 +6,7 @@ import {
   contaColori, controllaLettura, intervallo, letturaImpossibile, mancaPerLeggere, normalizzaLettura, stimaDaModello,
   type Lettura, type ProfiloLettore,
 } from "@/lib/stampa3d-lettore";
-import { leggiModello, misuraModello, scalaModello, type AsseSu, type Triangoli } from "@/lib/modello3d";
+import { leggiModello, misuraModello, scalaDubbia, scalaModello, type AsseSu, type Triangoli } from "@/lib/modello3d";
 import { disegnaModello } from "@/lib/modello3d-vista";
 
 const inputCls = "h-9 w-full rounded-sm border-2 border-input bg-background px-2 text-sm";
@@ -77,6 +77,8 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
   const [su, setSu] = useState<AsseSu>("z");
   const misureModello = useMemo(() => (modello ? misuraModello(modello.tri, su) : null), [modello, su]);
   const scala = misureModello ? scalaModello(misureModello.ingombro, misureCm.map((x) => x * 10)) : null;
+  /** il file non è in scala vera e manca una misura per portarcelo: non si può calcolare */
+  const fuoriScala = !!(misureModello && scala && scalaDubbia(misureModello.ingombro.map((x) => x * scala.scala)));
   const [leggo, setLeggo] = useState(false);
   const [errore, setErrore] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -120,6 +122,7 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
     if (modello && misureModello && scala) {
       // dal modello: è un calcolo fatto qui, non una richiesta a Claude
       setErrore("");
+      if (fuoriScala) { setErrore("Il modello non è in scala vera: scrivi l'altezza che deve avere il pezzo, poi calcola."); return; }
       const l = stimaDaModello(misureModello, scala.scala, profilo, {
         materiale, colori: nColori, riempimentoPct: riempimento.trim() === "" ? null : Number(riempimento.replace(",", ".")),
       });
@@ -186,7 +189,7 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
             <ImagePlus className="w-4 h-4" /> {immagine || modello ? "Cambia file" : "Carica immagine o modello 3D"}
           </button>
         </div>
-        <button type="button" disabled={readOnly || leggo || manca.length > 0} onClick={leggi}
+        <button type="button" disabled={readOnly || leggo || manca.length > 0 || (!!modello && fuoriScala)} onClick={leggi}
           className="h-9 px-4 rounded-sm bg-ink text-paper text-sm font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">
           {leggo ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanSearch className="w-4 h-4" />} {leggo ? "Leggo…" : modello ? "Calcola" : "Leggi"}
         </button>
@@ -209,18 +212,16 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
           <p className="text-muted-foreground">
             {scala.daMisura === null
               ? "Misure prese dal file, in millimetri: non serve scriverle. Dopo il calcolo compaiono nei tre campi."
-              : `Modello portato alla ${["larghezza", "profondità", "altezza"][scala.daMisura]} che hai scritto; le altre misure seguono le sue proporzioni.`}
+              : `Modello portato ${["alla larghezza", "alla profondità", "all'altezza"][scala.daMisura]} scritta nella riga; le altre misure seguono le sue proporzioni.`}
             {" "}Peso e tempo si calcolano dal volume e dalla superficie del modello, senza chiamare Claude. Se il pezzo è disegnato sdraiato, cambia l'asse.
           </p>
-          {scala.daMisura === null && (() => {
-            // un file senza scala vera (i modelli fatti da un'immagine) si riconosce da misure assurde
-            const lato = Math.max(...misureModello.ingombro);
-            return lato < 5 || lato > 3000 ? (
-              <p className="font-semibold text-amber-700">
-                Il file dice che il pezzo misura {mm(lato)} mm sul lato più lungo: probabilmente non è in scala vera. Scrivi l'altezza che deve avere e il modello viene portato a quella.
-              </p>
-            ) : null;
-          })()}
+          {fuoriScala && (
+            <p className="font-semibold text-amber-700">
+              {scala.daMisura === null
+                ? `Il file dice che il pezzo misura ${mm(Math.max(...misureModello.ingombro))} mm sul lato più lungo: non è in scala vera. Scrivi l'altezza che deve avere e il modello viene portato a quella.`
+                : "Con la misura che hai scritto il pezzo esce sotto i 5 mm o sopra i 3 metri: controllala."}
+            </p>
+          )}
           {scala.discordi && <p className="font-semibold text-amber-700">Le misure che hai scritto non hanno le proporzioni del modello: vale {["la larghezza", "la profondità", "l'altezza"][scala.daMisura ?? 2]}, le altre restano come le hai scritte ma il calcolo segue il modello.</p>}
           {!misureModello.chiuso && <p className="font-semibold text-amber-700">Il modello non è una superficie chiusa: il volume può essere sbagliato.</p>}
         </div>

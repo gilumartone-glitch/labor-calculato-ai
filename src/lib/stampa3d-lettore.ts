@@ -38,7 +38,7 @@ export type ProfiloLettore = {
 
 /** I due profili del laboratorio. Il dettaglio (perimetri, velocità, portata) sta nella funzione, che scrive le istruzioni per Claude. */
 export const PROFILI_LETTORE: Record<IdProfilo, ProfiloLettore> = {
-  h3c: { id: "h3c", nome: "Bambu Lab H3C", volumeMm: [330, 320, 325], riempimentoPct: 15, layerMm: 0.2, multicolore: true, grammiOra: [3, 60], pareteMm: 0.84, chiusuraMm: 0.9, portataMm3s: 11, secLayer: 4, supporti: 0.05 },
+  h3c: { id: "h3c", nome: "Bambu Lab H3C", volumeMm: [330, 320, 325], riempimentoPct: 15, layerMm: 0.2, multicolore: true, grammiOra: [3, 60], pareteMm: 0.87, chiusuraMm: 0.8, portataMm3s: 11, secLayer: 4, supporti: 0.05 },
   labz: { id: "labz", nome: "3DPRN LAB-Z", volumeMm: [850, 950, 990], riempimentoPct: 0, layerMm: 0.75, multicolore: false, grammiOra: [40, 220], pareteMm: 3, chiusuraMm: 1.9, portataMm3s: 39, secLayer: 3, supporti: 0 },
 };
 
@@ -231,7 +231,7 @@ export function intervallo(l: Lettura): { pesoMin: number; pesoMax: number; oreM
 
 /**
  * Peso e tempo dal modello 3D. Volume e superficie sono misurati; da lì:
- *   guscio      = superficie × spessore medio di pareti e chiusure (mai più del volume)
+ *   guscio      = superfici ripide × spessore delle pareti + superfici orizzontali × spessore delle chiusure (mai più del volume)
  *   riempimento = (volume − guscio) × percentuale
  *   supporti    = vuoto sotto gli sbalzi × quota del profilo
  *   tempo       = materiale depositato ÷ portata media + secondi per layer (+ cambi colore)
@@ -239,7 +239,7 @@ export function intervallo(l: Lettura): { pesoMin: number; pesoMax: number; oreM
  * portata media del profilo, che va tarata sulle stampe vere.
  */
 export function stimaDaModello(
-  m: { volume: number; area: number; ingombro: [number, number, number]; chiuso: boolean; sottoSbalzi: number; areaSbalzi: number },
+  m: { volume: number; area: number; ingombro: [number, number, number]; chiuso: boolean; sottoSbalzi: number; areaSbalzi: number; areaOrizzontale: number },
   scala: number,
   profilo: ProfiloLettore,
   dati: { materiale: string; colori: number; riempimentoPct: number | null },
@@ -248,10 +248,10 @@ export function stimaDaModello(
   if (!(volume > 0) || !(area > 0)) return null;
   const densita = densitaMateriale(dati.materiale) / 1000; // g/mm³
   const riempimento = Math.min(100, Math.max(0, dati.riempimentoPct ?? profilo.riempimentoPct));
-  // pareti sui fianchi, chiusure sopra e sotto: in media due terzi abbondanti della superficie sono fianchi.
-  // Il 7% in meno tiene conto degli spigoli, dove pareti e chiusure si sovrappongono.
-  const spessore = profilo.pareteMm * 0.7 + profilo.chiusuraMm * 0.3;
-  const guscio = Math.min(volume, area * spessore * 0.93);
+  // pareti sulle superfici ripide, chiusure su quelle quasi orizzontali (sopra e sotto): la divisione è
+  // misurata sul modello. Il 7% in meno tiene conto degli spigoli, dove pareti e chiusure si sovrappongono.
+  const orizzontale = Math.min(area, Math.max(0, m.areaOrizzontale * scala ** 2));
+  const guscio = Math.min(volume, ((area - orizzontale) * profilo.pareteMm + orizzontale * profilo.chiusuraMm) * 0.93);
   const interno = (volume - guscio) * riempimento / 100;
   const supporti = m.sottoSbalzi * scala ** 3 * profilo.supporti;
   const pezzo = guscio + interno + supporti;

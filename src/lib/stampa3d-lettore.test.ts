@@ -129,7 +129,7 @@ describe("lettore stampa 3D", () => {
     // cornice 45 × 45 cm, alta 3 cm e spessa 1 cm, LAB-Z in PLA al 10%: «deve uscire intorno ai 13 €»
     // con la formula del progetto: (grammi × 0,0222 + ore × 1,12 × 0,71) × 1,10
     const perimetro = 4 * 440, volume = perimetro * 10 * 30, area = perimetro * 2 * (10 + 30);
-    const l = stimaDaModello({ volume, area, ingombro: [450, 450, 30], chiuso: true, sottoSbalzi: 0, areaSbalzi: 0 }, 1, PROFILI_LETTORE.labz, { materiale: "PLA-PROX", colori: 1, riempimentoPct: 10 })!;
+    const l = stimaDaModello({ volume, area, ingombro: [450, 450, 30], chiuso: true, sottoSbalzi: 0, areaSbalzi: 0, areaOrizzontale: perimetro * 2 * 10 }, 1, PROFILI_LETTORE.labz, { materiale: "PLA-PROX", colori: 1, riempimentoPct: 10 })!;
     const costo = (l.pesoGrammi * 0.0222 + l.oreSlicer * 1.12 * 0.71) * 1.1;
     expect(costo).toBeGreaterThan(12);
     expect(costo).toBeLessThan(14.5);
@@ -143,7 +143,7 @@ describe("lettore stampa 3D", () => {
 
   it("dal modello 3D: il peso non supera mai il pieno, e la scala conta al cubo", () => {
     // cubetto da 10 mm: più parete che volume, quindi pieno
-    const cubo = { volume: 1000, area: 600, ingombro: [10, 10, 10] as [number, number, number], chiuso: true, sottoSbalzi: 0, areaSbalzi: 0 };
+    const cubo = { volume: 1000, area: 600, ingombro: [10, 10, 10] as [number, number, number], chiuso: true, sottoSbalzi: 0, areaSbalzi: 0, areaOrizzontale: 200 };
     const piccolo = stimaDaModello(cubo, 1, PROFILI_LETTORE.labz, { materiale: "PLA", colori: 1, riempimentoPct: null })!;
     expect(piccolo.pesoGrammi).toBeCloseTo(1.2, 1);
     expect(letturaImpossibile(piccolo, "PLA")).toBe(false);
@@ -154,7 +154,7 @@ describe("lettore stampa 3D", () => {
   });
 
   it("dal modello 3D: più riempimento e più colori pesano e durano di più; gli sbalzi vengono segnalati", () => {
-    const m = { volume: 500000, area: 40000, ingombro: [100, 100, 100] as [number, number, number], chiuso: true, sottoSbalzi: 200000, areaSbalzi: 4000 };
+    const m = { volume: 500000, area: 40000, ingombro: [100, 100, 100] as [number, number, number], chiuso: true, sottoSbalzi: 200000, areaSbalzi: 4000, areaOrizzontale: 12000 };
     const base = stimaDaModello(m, 1, PROFILI_LETTORE.h3c, { materiale: "PLA", colori: 1, riempimentoPct: 15 })!;
     const pieno = stimaDaModello(m, 1, PROFILI_LETTORE.h3c, { materiale: "PLA", colori: 1, riempimentoPct: 60 })!;
     const colori = stimaDaModello(m, 1, PROFILI_LETTORE.h3c, { materiale: "PLA", colori: 3, riempimentoPct: 15 })!;
@@ -171,11 +171,26 @@ describe("lettore stampa 3D", () => {
     expect(labz.note.join(" ")).toMatch(/non mette supporti/);
   });
 
+  it("dal modello 3D: su forme note il guscio torna con la geometria", () => {
+    // sfera di raggio 50 mm con parete da 3 mm: il guscio vero è V − V(r − 3)
+    const r = 50, V = (4 / 3) * Math.PI * r ** 3, A = 4 * Math.PI * r ** 2;
+    const vero = (V - (4 / 3) * Math.PI * (r - 3) ** 3) * 1.24 / 1000;
+    // su una sfera circa il 29% della superficie è entro 45° dall'orizzontale (le due calotte)
+    const sfera = stimaDaModello({ volume: V, area: A, ingombro: [100, 100, 100], chiuso: true, sottoSbalzi: 0, areaSbalzi: 0, areaOrizzontale: A * 0.293 }, 1, PROFILI_LETTORE.labz, { materiale: "PLA", colori: 1, riempimentoPct: 0 })!;
+    // le calotte hanno le chiusure (1,9 mm) invece della parete piena: il peso sta un po' sotto il guscio da 3 mm, mai sopra
+    expect(sfera.pesoGrammi).toBeGreaterThan(vero * 0.75);
+    expect(sfera.pesoGrammi).toBeLessThan(vero * 1.02);
+    // cilindro pieno alto 100, raggio 20, riempimento 100%: è il peso del pieno, qualunque sia il guscio
+    const Vc = Math.PI * 400 * 100;
+    const pieno = stimaDaModello({ volume: Vc, area: 2 * Math.PI * 20 * 100 + 2 * Math.PI * 400, ingombro: [40, 40, 100], chiuso: true, sottoSbalzi: 0, areaSbalzi: 0, areaOrizzontale: 2 * Math.PI * 400 }, 1, PROFILI_LETTORE.h3c, { materiale: "PLA", colori: 1, riempimentoPct: 100 })!;
+    expect(pieno.pesoGrammi).toBeCloseTo(Vc * 1.24 / 1000, 0);
+  });
+
   it("dal modello 3D: un modello aperto o vuoto non passa per buono", () => {
-    const aperto = stimaDaModello({ volume: 1000, area: 600, ingombro: [10, 10, 10], chiuso: false, sottoSbalzi: 0, areaSbalzi: 0 }, 1, PROFILI_LETTORE.h3c, { materiale: "PLA", colori: 1, riempimentoPct: null })!;
+    const aperto = stimaDaModello({ volume: 1000, area: 600, ingombro: [10, 10, 10], chiuso: false, sottoSbalzi: 0, areaSbalzi: 0, areaOrizzontale: 200 }, 1, PROFILI_LETTORE.h3c, { materiale: "PLA", colori: 1, riempimentoPct: null })!;
     expect(aperto.incertezzaPct).toBe(35);
     expect(aperto.note.join(" ")).toMatch(/non è una superficie chiusa/);
-    expect(stimaDaModello({ volume: 0, area: 0, ingombro: [0, 0, 0], chiuso: false, sottoSbalzi: 0, areaSbalzi: 0 }, 1, PROFILI_LETTORE.h3c, { materiale: "PLA", colori: 1, riempimentoPct: null })).toBeNull();
+    expect(stimaDaModello({ volume: 0, area: 0, ingombro: [0, 0, 0], chiuso: false, sottoSbalzi: 0, areaSbalzi: 0, areaOrizzontale: 200 }, 1, PROFILI_LETTORE.h3c, { materiale: "PLA", colori: 1, riempimentoPct: null })).toBeNull();
   });
 
   it("dice che cosa manca prima di leggere", () => {

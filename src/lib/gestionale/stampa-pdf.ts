@@ -491,6 +491,8 @@ export async function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo
     if (online && "url" in online) {
       yp += 2;
       const conQr = disegnaQr(doc, online.url, MARGINE, yp, LATO_QR);
+      // a schermo anche il codice è cliccabile, non solo l'indirizzo scritto accanto
+      if (conQr) doc.link(MARGINE, yp, LATO_QR, LATO_QR, { url: online.url });
       const xt = MARGINE + (conQr ? LATO_QR + 3 : 0);
       const largT = largPag - (conQr ? LATO_QR + 3 : 0);
       let yt = yp + 3.6;

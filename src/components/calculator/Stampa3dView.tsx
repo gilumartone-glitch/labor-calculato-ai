@@ -7,7 +7,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useSharedCloudState } from "@/hooks/useSharedCloudState";
 import { eur, num, uid } from "@/lib/format";
 import { Lettore3d } from "./Lettore3d";
-import { completaMisure, numeroColori, profiloPer, scalaMisure, testoColore, testoRiempimento, type Lettura } from "@/lib/stampa3d-lettore";
+import { completaMisure, numeroColori, profiloPer, scalaMisure, scalaTutte, testoColore, testoRiempimento, type Lettura } from "@/lib/stampa3d-lettore";
 import {
   PARAMETRI_3D_DEFAULT,
   Lavoro3d,
@@ -309,6 +309,8 @@ export function Stampa3dView() {
     setRighe(next);
   };
 
+  /** la percentuale di scala che si sta scrivendo, riga per riga (non si salva: una volta applicata restano le misure) */
+  const [scalaPct, setScalaPct] = useState<Record<string, string>>({});
   const [inConfronto, setInConfronto] = useState<Record<string, boolean>>({});
   const [erroreConfronto, setErroreConfronto] = useState<Record<string, string>>({});
 
@@ -458,6 +460,28 @@ export function Stampa3dView() {
                       }} />
                   ))}
                 </div>
+                {(() => {
+                  // scala: ingrandisce o riduce tutto il pezzo di una percentuale, le tre misure insieme
+                  const nuove = scalaTutte(misure(r).map((v) => num0(v)), num0(scalaPct[r.id] ?? ""));
+                  const applica = () => {
+                    if (!nuove) return;
+                    upd(r.id, { dimX: nuove[0], dimY: nuove[1], dimZ: nuove[2] });
+                    setScalaPct((m) => ({ ...m, [r.id]: "" }));
+                  };
+                  return (
+                    <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                      <span>Scala</span>
+                      <input className="h-7 w-14 rounded-sm border-2 border-input bg-background px-1.5 text-xs text-foreground" inputMode="decimal" placeholder="100"
+                        aria-label="Scala in percentuale" disabled={readOnly} value={scalaPct[r.id] ?? ""}
+                        onChange={(e) => setScalaPct((m) => ({ ...m, [r.id]: e.target.value }))}
+                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applica(); } }} />
+                      <span>%</span>
+                      <button type="button" disabled={readOnly || !nuove} onClick={applica}
+                        className="h-7 px-2 rounded-sm border border-ink/30 font-semibold text-foreground hover:bg-muted disabled:opacity-40">Applica</button>
+                      {nuove && <span className="truncate">→ {nuove.filter(Boolean).join(" × ")}</span>}
+                    </div>
+                  );
+                })()}
                 {(() => {
                   const max = VOLUME_CM[r.stampanteId];
                   const fuori = max && misure(r).some((x) => num0(x) > max);

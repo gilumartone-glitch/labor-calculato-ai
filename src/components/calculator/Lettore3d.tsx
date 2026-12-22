@@ -9,7 +9,9 @@ import {
 import { leggiModello, misuraModello, scalaDubbia, scalaModello, type AsseSu, type Triangoli } from "@/lib/modello3d";
 import { disegnaModello } from "@/lib/modello3d-vista";
 
-const inputCls = "h-9 w-full rounded-sm border-2 border-input bg-background px-2 text-sm";
+/** la casella senza larghezza: chi la usa sceglie la sua (insieme a `w-full` una larghezza fissa non vale) */
+const campoCls = "h-9 rounded-sm border-2 border-input bg-background px-2 text-sm";
+const inputCls = `${campoCls} w-full`;
 const etichetta = "text-[10px] uppercase tracking-wider text-muted-foreground font-semibold";
 
 /** Riduce l'immagine (lato lungo 1568 punti, JPEG): oltre non si legge meglio e pesa di più. */
@@ -216,17 +218,17 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
         <span className="text-xs text-muted-foreground">dall'immagine a peso e tempo di stampa</span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_auto_auto] gap-3 items-end">
-        <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap gap-x-4 gap-y-3 items-start">
+        <div className="flex flex-col gap-1 flex-1 min-w-[260px]">
           <span className={etichetta}>Colore</span>
           <div className="flex gap-1.5">
-            <select className={`${inputCls} w-auto shrink-0`} value={multi ? "multi" : "mono"} disabled={readOnly}
+            <select className={`${campoCls} w-auto shrink-0`} value={multi ? "multi" : "mono"} disabled={readOnly}
               onChange={(e) => onDati(e.target.value === "multi" ? { multicolore: true, numeroColori: quantiColori.trim() || "2" } : { multicolore: false })}>
               <option value="mono">Monocolore</option>
               <option value="multi">Multicolore</option>
             </select>
             {multi && (
-              <input className={`${inputCls} w-16 shrink-0`} type="number" min={2} max={16} value={String(nColori)} disabled={readOnly} aria-label="Numero di colori" title="Numero di colori"
+              <input className={`${campoCls} w-16 shrink-0`} type="number" min={2} max={16} value={String(nColori)} disabled={readOnly} aria-label="Numero di colori" title="Numero di colori"
                 onChange={(e) => onDati({ multicolore: true, numeroColori: e.target.value })} />
             )}
             <input className={inputCls} value={colori} disabled={readOnly} placeholder={multi ? "quali: bianco, rosso, nero" : "quale: bianco"}
@@ -235,7 +237,7 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
           {multi && profilo?.multicolore && (
             <label className="flex items-center gap-2 text-xs mt-1">
               <span className="text-muted-foreground">Altezza del pezzo con più colori insieme</span>
-              <input className={`${inputCls} w-20`} value={quotaMulticolore} disabled={readOnly} inputMode="decimal"
+              <input className={`${campoCls} w-20`} value={quotaMulticolore} disabled={readOnly} inputMode="decimal"
                 placeholder={modello ? "100" : "auto"} onChange={(e) => onDati({ quotaMulticolore: e.target.value })} />
               <span className="text-muted-foreground">% {modello ? "(vuoto = tutta)" : "(vuoto = la stima il lettore dall'immagine)"}</span>
             </label>
@@ -243,8 +245,8 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
         </div>
         <div className="flex flex-col gap-1">
           <span className={etichetta}>Riempimento %</span>
-          <div className="flex items-center gap-1">
-            <input className={`${inputCls} w-20`} value={riempimento} disabled={readOnly} inputMode="decimal" aria-label="Riempimento in percentuale"
+          <div className="flex flex-wrap items-center gap-1">
+            <input className={`${campoCls} w-20`} value={riempimento} disabled={readOnly} inputMode="decimal" aria-label="Riempimento in percentuale"
               placeholder={profilo ? String(profilo.riempimentoPct) : "std"} onChange={(e) => onDati({ riempimento: e.target.value })} />
             {RIEMPIMENTI.map((v) => (
               <button key={v} type="button" disabled={readOnly} onClick={() => onDati({ riempimento: String(v) })}
@@ -257,18 +259,18 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
               : <button type="button" disabled={readOnly} className="underline" onClick={() => onDati({ riempimento: "" })}>torna allo standard{profilo ? ` (${profilo.riempimentoPct}%)` : ""}</button>}
           </span>
         </div>
-        <div>
+        <div className="flex flex-wrap items-center gap-2 pt-[19px]">
           <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,.stl,.obj" className="hidden"
             onChange={(e) => { void scegli(e.target.files?.[0]); e.target.value = ""; }} />
           <button type="button" disabled={readOnly} onClick={() => fileRef.current?.click()}
             className="h-9 px-3 border-2 border-ink/30 rounded-sm text-sm font-semibold inline-flex items-center gap-1.5 hover:bg-muted disabled:opacity-50">
             <ImagePlus className="w-4 h-4" /> {immagine || modello ? "Cambia file" : "Carica immagine o modello 3D"}
           </button>
+          <button type="button" disabled={readOnly || leggo || manca.length > 0 || (!!modello && fuoriScala)} onClick={leggi}
+            className="h-9 px-4 rounded-sm bg-ink text-paper text-sm font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">
+            {leggo ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanSearch className="w-4 h-4" />} {leggo ? "Leggo…" : modello ? "Calcola" : "Leggi"}
+          </button>
         </div>
-        <button type="button" disabled={readOnly || leggo || manca.length > 0 || (!!modello && fuoriScala)} onClick={leggi}
-          className="h-9 px-4 rounded-sm bg-ink text-paper text-sm font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">
-          {leggo ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanSearch className="w-4 h-4" />} {leggo ? "Leggo…" : modello ? "Calcola" : "Leggi"}
-        </button>
       </div>
 
       {modello && misureModello && scala && (

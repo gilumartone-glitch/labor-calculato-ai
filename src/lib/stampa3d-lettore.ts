@@ -157,6 +157,13 @@ export function scalaMisure(prima: number[], lato: number, nuovo: number): [stri
   return [0, 1, 2].map((i) => (i === lato ? "" : prima[i] > 0 ? testo(prima[i] * k) : "")) as [string, string, string];
 }
 
+/** Tutto il pezzo ingrandito o ridotto di una percentuale (150 = una volta e mezza): le tre misure insieme. */
+export function scalaTutte(misure: number[], pct: number): [string, string, string] | null {
+  if (!(pct > 0) || pct === 100 || !misure.some((v) => v > 0)) return null;
+  const testo = (v: number) => String(Math.round(v * (v < 10 ? 100 : 10)) / (v < 10 ? 100 : 10)).replace(".", ",");
+  return [0, 1, 2].map((i) => (misure[i] > 0 ? testo(misure[i] * pct / 100) : "")) as [string, string, string];
+}
+
 /** Il riempimento come va scritto sul preventivo: quello scelto, o lo standard della stampante; vuoto se non si sa. */
 export function testoRiempimento(testo: string | undefined, profilo: ProfiloLettore | null): string {
   const pct = riempimentoDa(testo) ?? profilo?.riempimentoPct ?? null;

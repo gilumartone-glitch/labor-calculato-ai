@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   PROFILI_LETTORE, contaColori, controllaLettura, densitaMateriale, entraNelVolume, intervallo, mancaPerLeggere,
-  cambiTesta, completaMisure, letturaImpossibile, quotaDa, letturaSuperata, testoRiempimento, scalaMisure, normalizzaLettura, numeroColori, profiloPer, stimaDaModello, testoColore,
+  cambiTesta, completaMisure, letturaImpossibile, quotaDa, letturaSuperata, testoRiempimento, scalaMisure, scalaTutte, normalizzaLettura, numeroColori, profiloPer, stimaDaModello, testoColore,
 } from "./stampa3d-lettore";
 
 const grezza = (extra: Record<string, unknown> = {}) => ({
@@ -225,6 +225,11 @@ describe("lettore stampa 3D", () => {
     expect(scalaMisure([10, 0, 20], 0, 5)).toEqual(["", "", "10"]);
     expect(scalaMisure([45, 45, 3], 0, 0)).toBeNull();
     expect(scalaMisure([0, 45, 3], 0, 10)).toBeNull();
+    // scala in percentuale: tutte e tre insieme
+    expect(scalaTutte([45, 45, 3], 150)).toEqual(["67,5", "67,5", "4,5"]);
+    expect(scalaTutte([10, 0, 20], 50)).toEqual(["5", "", "10"]);
+    expect(scalaTutte([45, 45, 3], 100)).toBeNull();
+    expect(scalaTutte([0, 0, 0], 200)).toBeNull();
   });
 
   it("multicolore costa di più: più materiale e più tempo dallo stesso modello, e la lettura vecchia non vale più", () => {

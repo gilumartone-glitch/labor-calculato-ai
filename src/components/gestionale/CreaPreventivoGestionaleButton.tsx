@@ -18,6 +18,7 @@ import {
 import { pdfAnteprimaCliente } from "@/lib/quote-pdf";
 import { AnteprimaPdfDialog } from "./AnteprimaPdf";
 import { SceltaCliente } from "./SceltaCliente";
+import { rinominaSchedaPerCliente } from "@/lib/scheda-nome";
 import { leggiClienteScheda, scriviClienteScheda } from "@/lib/scheda-cliente";
 
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -85,6 +86,8 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
     try {
       const creato = await creaPreventivoDaScheda(richiesta(), conNumero);
       if (conNumero) {
+        // la scheda prende il nome del cliente col numero del preventivo: così la si ritrova fra le altre
+        if (cliente && dati.draftId) await rinominaSchedaPerCliente({ cliente: cliente.ragione_sociale, preventivo: numeroDocumento(creato) }, dati.draftId);
         toast({ title: `Preventivo n. ${numeroDocumento(creato)}`, description: mezzo === "niente" ? "Ha preso il numero." : `Ha preso il numero: apro ${MEZZO_LABEL[mezzo]}.` });
         navigate(mezzo === "niente" ? `/gestionale?doc=${creato.id}` : `/gestionale?doc=${creato.id}&invia=${mezzo}`);
       } else {
@@ -163,7 +166,7 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
               <div className="grid gap-3">
                 <div>
                   <Label>Cliente</Label>
-                  <SceltaCliente sceltoId={cliente?.id ?? null} onScegli={(a) => { setCliente(a); if (dati.draftId) scriviClienteScheda({ id: a.id, nome: a.ragione_sociale }); }}>
+                  <SceltaCliente sceltoId={cliente?.id ?? null} onScegli={(a) => { setCliente(a); if (dati.draftId) { scriviClienteScheda({ id: a.id, nome: a.ragione_sociale }); void rinominaSchedaPerCliente({ cliente: a.ragione_sociale }, dati.draftId); } }}>
                     <Button variant="outline" role="combobox" aria-label="Cliente" className="w-full justify-between font-normal">
                       <span className="truncate">{cliente ? cliente.ragione_sociale : "Scegli il cliente…"}</span>
                       <ChevronsUpDown className="w-4 h-4 opacity-50 shrink-0" />

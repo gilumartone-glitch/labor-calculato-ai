@@ -3,6 +3,7 @@ import { Plus, X, Send, Pencil, UserRound, Loader2, Check, History, RotateCcw, T
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ShareDraftDialog } from "./ShareDraftDialog";
 import { SceltaCliente } from "@/components/gestionale/SceltaCliente";
+import { rinominaSchedaPerCliente } from "@/lib/scheda-nome";
 import { leggiClienteScheda, scriviClienteScheda, type ClienteScheda } from "@/lib/scheda-cliente";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -315,9 +316,16 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
     const rileggi = () => setClienteScheda(leggiClienteScheda());
     window.addEventListener("officina:draft-state-loaded", rileggi);
     window.addEventListener("officina:draft-state-changed", rileggi);
+    // il nome della scheda segue il cliente e il numero del preventivo (`rinominaSchedaPerCliente`)
+    const rinominata = (e: Event) => {
+      const d = (e as CustomEvent<{ id?: string; nome?: string }>).detail;
+      if (d?.id && d.nome) setDrafts((prev) => prev.map((x) => (x.id === d.id ? { ...x, name: d.nome! } : x)));
+    };
+    window.addEventListener("officina:scheda-rinominata", rinominata);
     return () => {
       window.removeEventListener("officina:draft-state-loaded", rileggi);
       window.removeEventListener("officina:draft-state-changed", rileggi);
+      window.removeEventListener("officina:scheda-rinominata", rinominata);
     };
   }, []);
   const [sendImporto, setSendImporto] = useState<number>(0);
@@ -1158,7 +1166,7 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
                 <div className="inline-flex items-center rounded-sm border-2 border-ink/25 max-w-[46vw] sm:max-w-[280px]">
                   <SceltaCliente
                     sceltoId={clienteScheda?.id ?? null}
-                    onScegli={(a) => { scriviClienteScheda({ id: a.id, nome: a.ragione_sociale }); toast.success(`Cliente della scheda: ${a.ragione_sociale}`); }}
+                    onScegli={(a) => { scriviClienteScheda({ id: a.id, nome: a.ragione_sociale }); void rinominaSchedaPerCliente({ cliente: a.ragione_sociale }, activeId); toast.success(`Cliente della scheda: ${a.ragione_sociale}`); }}
                   >
                     <button
                       type="button"

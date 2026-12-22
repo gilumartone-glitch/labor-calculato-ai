@@ -39,11 +39,13 @@ const daAnagrafica = (a: Anagrafica): DatiAnagrafica => ({
 
 type CampoTesto = Exclude<keyof DatiAnagrafica, "is_cliente" | "is_fornitore" | "senza_partita_iva" | "fido" | "esigibilita_iva">;
 
-export const AnagraficaDialog = ({ open, anagrafica, predefinito, onOpenChange, onSaved }: {
+export const AnagraficaDialog = ({ open, anagrafica, predefinito, nomeIniziale, onOpenChange, onSaved }: {
   open: boolean;
   anagrafica: Anagrafica | null;
   /** Ruolo proposto per una nuova scheda. */
   predefinito?: "cliente" | "fornitore";
+  /** Nome già scritto da chi apre la scheda nuova (quello che si stava cercando). */
+  nomeIniziale?: string;
   onOpenChange: (o: boolean) => void;
   onSaved: (a: Anagrafica) => void;
 }) => {
@@ -101,8 +103,8 @@ export const AnagraficaDialog = ({ open, anagrafica, predefinito, onOpenChange, 
     if (!open) return;
     setEsitoRicerca(null); ultimaCercata.current = "";
     if (anagrafica) setF(daAnagrafica(anagrafica));
-    else setF({ ...VUOTA, is_cliente: predefinito !== "fornitore", is_fornitore: predefinito === "fornitore" });
-  }, [open, anagrafica, predefinito]);
+    else setF({ ...VUOTA, ragione_sociale: nomeIniziale?.trim() ?? "", is_cliente: predefinito !== "fornitore", is_fornitore: predefinito === "fornitore" });
+  }, [open, anagrafica, predefinito]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const testo = (k: CampoTesto) => (f[k] as string | null) ?? "";
   const setTesto = (k: CampoTesto, v: string) => setF((p) => ({ ...p, [k]: k === "ragione_sociale" || k === "nazione" ? v : v.trim() === "" ? null : v }));

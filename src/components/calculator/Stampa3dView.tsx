@@ -72,6 +72,8 @@ type Riga = {
   /** monocolore o multicolore, e quanti colori: non definito nelle righe fatte prima della scelta */
   multicolore?: boolean;
   numeroColori?: string;
+  /** % dell'altezza con più colori nello stesso layer */
+  quotaMulticolore?: string;
   riempimento?: string;
   /** che cosa stampare, detto a parole al lettore */
   indicazioni?: string;
@@ -448,6 +450,7 @@ export function Stampa3dView() {
               colori={r.colori ?? ""}
               multicolore={r.multicolore}
               quantiColori={r.numeroColori ?? ""}
+              quotaMulticolore={r.quotaMulticolore ?? ""}
               riempimento={r.riempimento ?? ""}
               indicazioni={r.indicazioni ?? ""}
               lettura={r.lettura ?? null}

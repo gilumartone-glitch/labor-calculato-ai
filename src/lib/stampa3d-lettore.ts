@@ -123,7 +123,32 @@ export type Lettura = {
   quando: string;
   /** per quanti colori è stata fatta: se la scelta della riga cambia, la lettura non vale più */
   colori?: number;
+  /** quanta parte dell'altezza ha più di un colore, in %: è lì che la macchina cambia testa a ogni layer */
+  quotaMulticolore?: number;
+  /** la quota scritta dall'utente quando è stata fatta la lettura (null = lasciata al lettore) */
+  quotaChiesta?: number | null;
 };
+
+/** Secondi persi a ogni cambio testa (o cambio colore) della stampante multicolore. */
+export const SECONDI_CAMBIO = 9;
+
+/**
+ * I cambi testa di una stampa a più colori: si cambia solo nei layer dove c'è più di un colore,
+ * e in ognuno di quelli una volta per ogni colore in più. Fanno parte del tempo di stampa.
+ */
+export function cambiTesta(layer: number, colori: number, quotaPct: number): number {
+  if (colori <= 1) return 0;
+  const quota = Math.min(100, Math.max(0, quotaPct)) / 100;
+  return Math.round(Math.max(0, layer) * quota * (colori - 1));
+}
+
+/** La quota scritta nella riga: vuota = non detta (null), altrimenti fra 0 e 100. */
+export function quotaDa(testo: string | undefined): number | null {
+  const t = (testo ?? "").trim();
+  if (!t) return null;
+  const n = Number(t.replace(",", ".").replace("%", ""));
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : null;
+}
 
 const num = (v: unknown): number => {
   const x = typeof v === "string" ? Number(v.replace(",", ".")) : Number(v);
@@ -162,6 +187,7 @@ export function normalizzaLettura(raw: unknown): Lettura | null {
     voci, pesoGrammi, oreSlicer,
     layer: Math.round(num(r.layer)),
     cambiColore: Math.round(num(r.cambi_colore)),
+    ...(num(r.quota_multicolore_pct) > 0 ? { quotaMulticolore: Math.min(100, Math.round(num(r.quota_multicolore_pct))) } : {}),
     incertezzaPct: Math.min(60, Math.max(daSlicer ? 2 : 10, Math.round(num(r.incertezza_pct)) || (daSlicer ? 5 : 25))),
     ipotesi: testi(r.ipotesi),
     note: testi(r.note),
@@ -263,7 +289,7 @@ export function stimaDaModello(
   m: { volume: number; area: number; ingombro: [number, number, number]; chiuso: boolean; sottoSbalzi: number; areaSbalzi: number; areaOrizzontale: number },
   scala: number,
   profilo: ProfiloLettore,
-  dati: { materiale: string; colori: number; riempimentoPct: number | null },
+  dati: { materiale: string; colori: number; riempimentoPct: number | null; /** % dell'altezza con più colori; non detta = tutta */ quotaMulticolorePct?: number | null },
 ): Lettura | null {
   const volume = m.volume * scala ** 3, area = m.area * scala ** 2; // mm³, mm²
   if (!(volume > 0) || !(area > 0)) return null;
@@ -277,11 +303,15 @@ export function stimaDaModello(
   const supporti = m.sottoSbalzi * scala ** 3 * profilo.supporti;
   const pezzo = guscio + interno + supporti;
   const multicolore = dati.colori > 1 && profilo.multicolore;
-  const spurgo = multicolore ? pezzo * 0.1 : 0;
+  // il modello non dice dove stanno i colori: lo dice l'utente (quanta altezza è a più colori); se non lo dice, tutta
+  const quota = multicolore ? Math.min(100, Math.max(0, dati.quotaMulticolorePct ?? 100)) : 0;
+  // lo spurgo c'è dove ci sono i cambi: il 10% del pezzo se è a più colori per tutta l'altezza
+  const spurgo = multicolore ? pezzo * 0.1 * (quota / 100) : 0;
   const mm: [number, number, number] = [Math.round(m.ingombro[0] * scala), Math.round(m.ingombro[1] * scala), Math.round(m.ingombro[2] * scala)];
   const layer = Math.max(1, Math.ceil((m.ingombro[2] * scala) / profilo.layerMm));
-  const cambi = multicolore ? layer * (dati.colori - 1) : 0;
-  const secondi = (pezzo + spurgo) / profilo.portataMm3s + layer * profilo.secLayer + cambi * 9;
+  // i cambi testa si contano qui, dentro il tempo: layer a più colori × colori in più
+  const cambi = multicolore ? cambiTesta(layer, dati.colori, quota) : 0;
+  const secondi = (pezzo + spurgo) / profilo.portataMm3s + layer * profilo.secLayer + cambi * SECONDI_CAMBIO;
   const sbalzi = m.areaSbalzi > m.area * 0.03;
   const quotaGuscio = Math.round((guscio / volume) * 100);
   return {
@@ -297,7 +327,7 @@ export function stimaDaModello(
       `pareti ${String(profilo.pareteMm).replace(".", ",")} mm e chiusure ${String(profilo.chiusuraMm).replace(".", ",")} mm: il guscio è il ${quotaGuscio}% del volume`,
       `riempimento ${riempimento}%`,
       `portata media ${profilo.portataMm3s} mm³/s, layer ${String(profilo.layerMm).replace(".", ",")} mm`,
-      ...(multicolore ? [`${dati.colori} colori: 10% di spurgo e un cambio ogni layer per ogni colore in più`] : []),
+      ...(multicolore ? [`${dati.colori} colori su ${Math.round(quota)}% dell'altezza: ${cambi} cambi testa da ${SECONDI_CAMBIO} secondi, già nel tempo`] : []),
     ],
     note: [
       ...(m.chiuso ? [] : ["Il modello non è una superficie chiusa: il volume calcolato può essere sbagliato. Va riparato prima di stamparlo."]),
@@ -306,11 +336,13 @@ export function stimaDaModello(
     ],
     quando: new Date().toISOString(),
     colori: Math.max(1, dati.colori),
+    ...(multicolore ? { quotaMulticolore: quota, quotaChiesta: dati.quotaMulticolorePct ?? null } : {}),
   };
 }
 
 /** Vero se la lettura è stata fatta per un numero di colori diverso da quello scelto ora: peso, tempo e prezzo vanno rifatti. */
-export const letturaSuperata = (l: Lettura | null | undefined, colori: number): boolean => !!l && l.colori !== undefined && l.colori !== colori;
+export const letturaSuperata = (l: Lettura | null | undefined, colori: number, quotaChiesta: number | null = null): boolean =>
+  !!l && l.colori !== undefined && (l.colori !== colori || (colori > 1 && l.quotaChiesta !== undefined && l.quotaChiesta !== quotaChiesta));
 
 /** Che cosa manca per poter leggere; vuoto = si può. */
 export function mancaPerLeggere(dati: { profilo: ProfiloLettore | null; materiale: string; misureCm: number[]; haImmagine: boolean }): string[] {

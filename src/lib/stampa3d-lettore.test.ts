@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   PROFILI_LETTORE, contaColori, controllaLettura, densitaMateriale, entraNelVolume, intervallo, mancaPerLeggere,
-  completaMisure, letturaImpossibile, letturaSuperata, normalizzaLettura, numeroColori, profiloPer, stimaDaModello, testoColore,
+  cambiTesta, completaMisure, letturaImpossibile, quotaDa, letturaSuperata, normalizzaLettura, numeroColori, profiloPer, stimaDaModello, testoColore,
 } from "./stampa3d-lettore";
 
 const grezza = (extra: Record<string, unknown> = {}) => ({
@@ -220,6 +220,8 @@ describe("lettore stampa 3D", () => {
     expect(multi.pesoGrammi).toBeCloseTo(mono.pesoGrammi * 1.1, 0); // 10% di spurgo
     // due colori in più: 9 secondi per layer ciascuno
     expect(multi.oreSlicer - mono.oreSlicer).toBeGreaterThan((mono.layer * 2 * 9) / 3600 - 0.02);
+    expect(multi.cambiColore).toBe(mono.layer * 2);
+    expect(multi.quotaMulticolore).toBe(100);
     expect(mono.colori).toBe(1);
     expect(multi.colori).toBe(3);
     expect(letturaSuperata(mono, 1)).toBe(false);
@@ -227,6 +229,39 @@ describe("lettore stampa 3D", () => {
     expect(letturaSuperata(null, 3)).toBe(false);
     // le letture di prima, senza il dato, non si danno per superate
     expect(letturaSuperata({ ...mono, colori: undefined }, 3)).toBe(false);
+  });
+
+  it("i cambi testa si contano solo nei layer a più colori, e stanno nel tempo", () => {
+    expect(cambiTesta(500, 1, 100)).toBe(0);
+    expect(cambiTesta(500, 2, 100)).toBe(500);
+    expect(cambiTesta(500, 4, 100)).toBe(1500);
+    expect(cambiTesta(500, 3, 20)).toBe(200);
+    expect(cambiTesta(500, 3, 0)).toBe(0);
+    expect(quotaDa("")).toBeNull();
+    expect(quotaDa(" 20 % ")).toBe(20);
+    expect(quotaDa("250")).toBe(100);
+    expect(quotaDa("boh")).toBeNull();
+
+    // una scritta a due colori sul 20% dell'altezza: un quinto dei cambi e dello spurgo di un pezzo tutto a due colori
+    const m = { volume: 500000, area: 40000, ingombro: [100, 100, 100] as [number, number, number], chiuso: true, sottoSbalzi: 0, areaSbalzi: 0, areaOrizzontale: 12000 };
+    const d = { materiale: "PLA", colori: 2, riempimentoPct: null };
+    const mono = stimaDaModello(m, 1, PROFILI_LETTORE.h3c, { ...d, colori: 1 })!;
+    const tutto = stimaDaModello(m, 1, PROFILI_LETTORE.h3c, d)!;
+    const fascia = stimaDaModello(m, 1, PROFILI_LETTORE.h3c, { ...d, quotaMulticolorePct: 20 })!;
+    expect(tutto.cambiColore).toBe(500);
+    expect(fascia.cambiColore).toBe(100);
+    expect(fascia.voci.spurgo).toBeCloseTo(tutto.voci.spurgo / 5, 0);
+    // il tempo in più è quello dei cambi (9 s l'uno) più quello dello spurgo depositato
+    const piu = (l: typeof tutto) => (l.oreSlicer - mono.oreSlicer) * 3600;
+    expect(piu(tutto)).toBeGreaterThan(500 * 9);
+    expect(piu(fascia)).toBeGreaterThan(100 * 9 - 40);
+    expect(piu(fascia)).toBeLessThan(piu(tutto) / 4);
+    expect(fascia.quotaChiesta).toBe(20);
+    expect(tutto.quotaChiesta).toBeNull();
+    // cambiare la quota dopo la lettura la rende superata
+    expect(letturaSuperata(fascia, 2, 20)).toBe(false);
+    expect(letturaSuperata(fascia, 2, 50)).toBe(true);
+    expect(letturaSuperata(fascia, 2, null)).toBe(true);
   });
 
   it("dice che cosa manca prima di leggere", () => {

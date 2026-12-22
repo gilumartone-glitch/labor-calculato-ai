@@ -3,7 +3,7 @@ import { AlertTriangle, Box, ImagePlus, Loader2, ScanSearch } from "lucide-react
 import { supabase } from "@/integrations/supabase/client";
 import { num } from "@/lib/format";
 import {
-  controllaLettura, intervallo, letturaImpossibile, letturaSuperata, mancaPerLeggere, normalizzaLettura, numeroColori, stimaDaModello,
+  SECONDI_CAMBIO, controllaLettura, intervallo, letturaImpossibile, letturaSuperata, mancaPerLeggere, normalizzaLettura, numeroColori, quotaDa, stimaDaModello,
   type Lettura, type ProfiloLettore,
 } from "@/lib/stampa3d-lettore";
 import { leggiModello, misuraModello, scalaDubbia, scalaModello, type AsseSu, type Triangoli } from "@/lib/modello3d";
@@ -59,6 +59,8 @@ type Props = {
   multicolore: boolean | undefined;
   /** quanti colori, se multicolore */
   quantiColori: string;
+  /** % dell'altezza con più colori nello stesso layer; vuoto = tutta (modello) o stimata dal lettore (immagine) */
+  quotaMulticolore: string;
   riempimento: string;
   /** che cosa stampare, detto a parole: serve quando nell'immagine c'è altro oltre al pezzo */
   indicazioni: string;
@@ -67,7 +69,7 @@ type Props = {
   foto: string | null;
   onFoto: (foto: string | null) => void;
   readOnly: boolean;
-  onDati: (patch: { colori?: string; riempimento?: string; indicazioni?: string; multicolore?: boolean; numeroColori?: string }) => void;
+  onDati: (patch: { colori?: string; riempimento?: string; indicazioni?: string; multicolore?: boolean; numeroColori?: string; quotaMulticolore?: string }) => void;
   /** la lettura appena fatta; `scrivi` = peso e tempo vanno messi nella riga */
   onLettura: (l: Lettura, scrivi: boolean) => void;
 };
@@ -77,7 +79,7 @@ type Props = {
  * stampante. È un input della riga: scrive «Peso a pezzo» e «Tempo di stampa», che restano
  * modificabili a mano. Il prezzo lo fa il calcolo di sempre.
  */
-export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, multicolore, quantiColori, riempimento, indicazioni, lettura, foto, onFoto, readOnly, onDati, onLettura }: Props) => {
+export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, multicolore, quantiColori, quotaMulticolore, riempimento, indicazioni, lettura, foto, onFoto, readOnly, onDati, onLettura }: Props) => {
   const [immagine, setImmagine] = useState<{ tipo: string; dati: string; anteprima: string; mini: string } | null>(null);
   /** in alternativa all'immagine: il modello 3D, da cui peso e tempo si calcolano senza chiamare nessuno */
   const [modello, setModello] = useState<{ nome: string; tri: Triangoli } | null>(null);
@@ -98,6 +100,7 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
     : mancaPerLeggere({ profilo, materiale, misureCm, haImmagine: !!immagine });
   const nColori = numeroColori({ multicolore, numeroColori: quantiColori, colori });
   const multi = nColori > 1;
+  const quota = multi ? quotaDa(quotaMulticolore) : null;
 
   const scegli = async (file: File | undefined) => {
     if (!file) return;
@@ -134,7 +137,7 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
       setErrore("");
       if (fuoriScala) { setErrore("Il modello non è in scala vera: scrivi l'altezza che deve avere il pezzo, poi calcola."); return; }
       const l = stimaDaModello(misureModello, scala.scala, profilo, {
-        materiale, colori: nColori, riempimentoPct: riempimento.trim() === "" ? null : Number(riempimento.replace(",", ".")),
+        materiale, colori: nColori, riempimentoPct: riempimento.trim() === "" ? null : Number(riempimento.replace(",", ".")), quotaMulticolorePct: quota,
       });
       if (!l) { setErrore("Il modello non ha un volume: controlla il file."); return; }
       onLettura(l, !letturaImpossibile(l, materiale));
@@ -146,7 +149,7 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
     try {
       const { data, error } = await supabase.functions.invoke("stampa3d-lettore", {
         body: {
-          profilo: profilo.id, descrizione, materiale, misureCm, colori, numeroColori: nColori, indicazioni: indicazioni.trim(),
+          profilo: profilo.id, descrizione, materiale, misureCm, colori, numeroColori: nColori, quotaMulticolorePct: quota, indicazioni: indicazioni.trim(),
           riempimentoPct: riempimento.trim() === "" ? null : Number(riempimento.replace(",", ".")),
           immagine: { tipo: immagine.tipo, dati: immagine.dati },
         },
@@ -164,7 +167,7 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
       if (data?.error) throw new Error(String(data.error));
       const letta = normalizzaLettura(data?.lettura);
       if (!letta) throw new Error("La lettura non contiene peso e tempo: riprova con un'immagine più chiara.");
-      const l = { ...letta, colori: nColori };
+      const l = { ...letta, colori: nColori, ...(multi ? { quotaChiesta: quota } : {}) };
       setChiede(false);
       onLettura(l, !letturaImpossibile(l, materiale));
     } catch (e) {
@@ -176,19 +179,19 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
 
   // Col modello caricato il calcolo è immediato e gratuito: se cambiano i colori o il riempimento si rifà da solo,
   // così peso, tempo e prezzo seguono la scelta. Con le immagini no (ogni lettura è una richiesta a Claude): lì si avvisa.
-  const impostazioni = `${nColori}|${riempimento.trim()}|${su}`;
+  const impostazioni = `${nColori}|${quota ?? ""}|${riempimento.trim()}|${su}`;
   const ultime = useRef(impostazioni);
   useEffect(() => {
     if (ultime.current === impostazioni) return;
     ultime.current = impostazioni;
     if (readOnly || !modello || !misureModello || !scala || !profilo || fuoriScala || !lettura?.daModello) return;
     const l = stimaDaModello(misureModello, scala.scala, profilo, {
-      materiale, colori: nColori, riempimentoPct: riempimento.trim() === "" ? null : Number(riempimento.replace(",", ".")),
+      materiale, colori: nColori, riempimentoPct: riempimento.trim() === "" ? null : Number(riempimento.replace(",", ".")), quotaMulticolorePct: quota,
     });
     if (l) onLettura(l, !letturaImpossibile(l, materiale));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- si rifà solo quando cambiano le impostazioni di stampa
   }, [impostazioni]);
-  const superata = letturaSuperata(lettura, nColori) && !(modello && lettura?.daModello);
+  const superata = letturaSuperata(lettura, nColori, quota) && !(modello && lettura?.daModello);
 
   const avvisi = lettura && profilo ? controllaLettura(lettura, { misureCm, materiale, colori: nColori }, profilo) : [];
   const fra = lettura ? intervallo(lettura) : null;
@@ -218,6 +221,14 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
             <input className={inputCls} value={colori} disabled={readOnly} placeholder={multi ? "quali: bianco, rosso, nero" : "quale: bianco"}
               onChange={(e) => onDati({ colori: e.target.value })} />
           </div>
+          {multi && profilo?.multicolore && (
+            <label className="flex items-center gap-2 text-xs mt-1">
+              <span className="text-muted-foreground">Altezza del pezzo con più colori insieme</span>
+              <input className={`${inputCls} w-20`} value={quotaMulticolore} disabled={readOnly} inputMode="decimal"
+                placeholder={modello ? "100" : "auto"} onChange={(e) => onDati({ quotaMulticolore: e.target.value })} />
+              <span className="text-muted-foreground">% {modello ? "(vuoto = tutta)" : "(vuoto = la stima il lettore dall'immagine)"}</span>
+            </label>
+          )}
         </div>
         <label className="flex flex-col gap-1">
           <span className={etichetta}>Riempimento %</span>
@@ -277,11 +288,11 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
         <p className="text-xs font-semibold text-amber-700">La {profilo.nome} stampa un colore solo: per il multicolore scegli l'altra stampante. Peso, tempo e prezzo restano quelli del monocolore.</p>
       )}
       {multi && profilo?.multicolore && (
-        <p className="text-xs text-muted-foreground">Multicolore, {nColori} colori: il 10% di materiale in più per lo spurgo e un cambio testa a ogni layer per ogni colore in più. Entrano in peso e tempo, e da lì nel prezzo.</p>
+        <p className="text-xs text-muted-foreground">Multicolore, {nColori} colori: i cambi testa si contano dentro il tempo di stampa, {SECONDI_CAMBIO} secondi per ogni colore in più in ogni layer dove i colori stanno insieme; lì c'è anche lo spurgo. Se il secondo colore è solo una scritta o una fascia, scrivi quanta altezza occupa.</p>
       )}
       {superata && (
         <p className="text-sm font-semibold text-amber-700 flex gap-1.5"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-          Hai cambiato i colori dopo la lettura (era per {lettura?.colori === 1 ? "un colore" : `${lettura?.colori} colori`}): peso, tempo e prezzo sono ancora quelli di prima. Premi «Leggi» per aggiornarli.
+          Hai cambiato i colori dopo la lettura: peso, tempo e prezzo sono ancora quelli di prima. Premi «Leggi» per aggiornarli.
         </p>
       )}
       {errore && <p className="text-sm text-destructive flex gap-1.5"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /> {errore}</p>}
@@ -354,7 +365,12 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
                   <tbody className="[&_td]:pr-4 [&_td:last-child]:text-right [&_td:last-child]:font-mono">
                     {VOCI.filter(([k]) => lettura.voci[k] > 0).map(([k, nome]) => <tr key={k}><td>{k === "pareti" && lettura.daModello ? "Pareti e chiusure" : nome}</td><td>{num(lettura.voci[k], 0)} g</td></tr>)}
                     {lettura.layer > 0 && <tr><td>Layer</td><td>{lettura.layer}</td></tr>}
-                    {lettura.cambiColore > 0 && <tr><td>Cambi colore</td><td>{lettura.cambiColore}</td></tr>}
+                    {lettura.cambiColore > 0 && (
+                      <tr>
+                        <td>Cambi testa{lettura.quotaMulticolore ? ` (${lettura.quotaMulticolore}% dell'altezza a più colori)` : ""}</td>
+                        <td>{lettura.cambiColore} = {num((lettura.cambiColore * SECONDI_CAMBIO) / 3600, 1)} h, già nel tempo</td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               )}

@@ -127,6 +127,8 @@ export type Lettura = {
   quotaMulticolore?: number;
   /** la quota scritta dall'utente quando è stata fatta la lettura (null = lasciata al lettore) */
   quotaChiesta?: number | null;
+  /** il riempimento scritto dall'utente al momento della lettura; null = quello standard del profilo */
+  riempimentoChiesto?: number | null;
 };
 
 /** Secondi persi a ogni cambio testa (o cambio colore) della stampante multicolore. */
@@ -143,6 +145,9 @@ export function cambiTesta(layer: number, colori: number, quotaPct: number): num
 }
 
 /** La quota scritta nella riga: vuota = non detta (null), altrimenti fra 0 e 100. */
+/** Il riempimento scritto dall'utente, fra 0 e 100; vuoto o non leggibile = quello standard del profilo. */
+export const riempimentoDa = (testo: string | undefined): number | null => quotaDa(testo);
+
 export function quotaDa(testo: string | undefined): number | null {
   const t = (testo ?? "").trim();
   if (!t) return null;
@@ -336,13 +341,20 @@ export function stimaDaModello(
     ],
     quando: new Date().toISOString(),
     colori: Math.max(1, dati.colori),
+    riempimentoChiesto: dati.riempimentoPct ?? null,
     ...(multicolore ? { quotaMulticolore: quota, quotaChiesta: dati.quotaMulticolorePct ?? null } : {}),
   };
 }
 
-/** Vero se la lettura è stata fatta per un numero di colori diverso da quello scelto ora: peso, tempo e prezzo vanno rifatti. */
-export const letturaSuperata = (l: Lettura | null | undefined, colori: number, quotaChiesta: number | null = null): boolean =>
-  !!l && l.colori !== undefined && (l.colori !== colori || (colori > 1 && l.quotaChiesta !== undefined && l.quotaChiesta !== quotaChiesta));
+/**
+ * Vero se la lettura è stata fatta con colori o riempimento diversi da quelli scelti ora: peso, tempo e prezzo vanno rifatti.
+ * `riempimento` non passato = non si controlla (le letture vecchie non lo ricordano).
+ */
+export const letturaSuperata = (l: Lettura | null | undefined, colori: number, quotaChiesta: number | null = null, riempimento?: number | null): boolean =>
+  !!l && (
+    (l.colori !== undefined && (l.colori !== colori || (colori > 1 && l.quotaChiesta !== undefined && l.quotaChiesta !== quotaChiesta))) ||
+    (riempimento !== undefined && l.riempimentoChiesto !== undefined && l.riempimentoChiesto !== riempimento)
+  );
 
 /** Che cosa manca per poter leggere; vuoto = si può. */
 export function mancaPerLeggere(dati: { profilo: ProfiloLettore | null; materiale: string; misureCm: number[]; haImmagine: boolean }): string[] {

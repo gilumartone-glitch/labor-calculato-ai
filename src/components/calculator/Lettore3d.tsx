@@ -3,7 +3,7 @@ import { AlertTriangle, Box, ImagePlus, Loader2, ScanSearch } from "lucide-react
 import { supabase } from "@/integrations/supabase/client";
 import { num } from "@/lib/format";
 import {
-  SECONDI_CAMBIO, controllaLettura, intervallo, letturaImpossibile, letturaSuperata, mancaPerLeggere, normalizzaLettura, numeroColori, quotaDa, stimaDaModello,
+  SECONDI_CAMBIO, controllaLettura, intervallo, letturaImpossibile, letturaSuperata, riempimentoDa, mancaPerLeggere, normalizzaLettura, numeroColori, quotaDa, stimaDaModello,
   type Lettura, type ProfiloLettore,
 } from "@/lib/stampa3d-lettore";
 import { leggiModello, misuraModello, scalaDubbia, scalaModello, type AsseSu, type Triangoli } from "@/lib/modello3d";
@@ -79,6 +79,9 @@ type Props = {
  * stampante. È un input della riga: scrive «Peso a pezzo» e «Tempo di stampa», che restano
  * modificabili a mano. Il prezzo lo fa il calcolo di sempre.
  */
+/** scelte rapide del riempimento, in % */
+const RIEMPIMENTI = [0, 10, 15, 20, 30, 50, 100];
+
 export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, multicolore, quantiColori, quotaMulticolore, riempimento, indicazioni, lettura, foto, onFoto, readOnly, onDati, onLettura }: Props) => {
   const [immagine, setImmagine] = useState<{ tipo: string; dati: string; anteprima: string; mini: string } | null>(null);
   /** in alternativa all'immagine: il modello 3D, da cui peso e tempo si calcolano senza chiamare nessuno */
@@ -130,6 +133,9 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
     if (modello) { const vista = disegnaModello(modello.tri, nuovo); if (vista) onFoto(vista); }
   };
 
+  /** il riempimento scritto a mano, fra 0 e 100; null = quello standard della stampante */
+  const riemp = riempimentoDa(riempimento);
+
   const leggi = async () => {
     if (readOnly || !profilo || manca.length) return;
     if (modello && misureModello && scala) {
@@ -137,7 +143,7 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
       setErrore("");
       if (fuoriScala) { setErrore("Il modello non è in scala vera: scrivi l'altezza che deve avere il pezzo, poi calcola."); return; }
       const l = stimaDaModello(misureModello, scala.scala, profilo, {
-        materiale, colori: nColori, riempimentoPct: riempimento.trim() === "" ? null : Number(riempimento.replace(",", ".")), quotaMulticolorePct: quota,
+        materiale, colori: nColori, riempimentoPct: riemp, quotaMulticolorePct: quota,
       });
       if (!l) { setErrore("Il modello non ha un volume: controlla il file."); return; }
       onLettura(l, !letturaImpossibile(l, materiale));
@@ -150,7 +156,7 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
       const { data, error } = await supabase.functions.invoke("stampa3d-lettore", {
         body: {
           profilo: profilo.id, descrizione, materiale, misureCm, colori, numeroColori: nColori, quotaMulticolorePct: quota, indicazioni: indicazioni.trim(),
-          riempimentoPct: riempimento.trim() === "" ? null : Number(riempimento.replace(",", ".")),
+          riempimentoPct: riemp,
           immagine: { tipo: immagine.tipo, dati: immagine.dati },
         },
       });
@@ -167,7 +173,7 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
       if (data?.error) throw new Error(String(data.error));
       const letta = normalizzaLettura(data?.lettura);
       if (!letta) throw new Error("La lettura non contiene peso e tempo: riprova con un'immagine più chiara.");
-      const l = { ...letta, colori: nColori, ...(multi ? { quotaChiesta: quota } : {}) };
+      const l = { ...letta, colori: nColori, riempimentoChiesto: riemp, ...(multi ? { quotaChiesta: quota } : {}) };
       setChiede(false);
       onLettura(l, !letturaImpossibile(l, materiale));
     } catch (e) {
@@ -179,19 +185,19 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
 
   // Col modello caricato il calcolo è immediato e gratuito: se cambiano i colori o il riempimento si rifà da solo,
   // così peso, tempo e prezzo seguono la scelta. Con le immagini no (ogni lettura è una richiesta a Claude): lì si avvisa.
-  const impostazioni = `${nColori}|${quota ?? ""}|${riempimento.trim()}|${su}`;
+  const impostazioni = `${nColori}|${quota ?? ""}|${riemp ?? ""}|${su}`;
   const ultime = useRef(impostazioni);
   useEffect(() => {
     if (ultime.current === impostazioni) return;
     ultime.current = impostazioni;
     if (readOnly || !modello || !misureModello || !scala || !profilo || fuoriScala || !lettura?.daModello) return;
     const l = stimaDaModello(misureModello, scala.scala, profilo, {
-      materiale, colori: nColori, riempimentoPct: riempimento.trim() === "" ? null : Number(riempimento.replace(",", ".")), quotaMulticolorePct: quota,
+      materiale, colori: nColori, riempimentoPct: riemp, quotaMulticolorePct: quota,
     });
     if (l) onLettura(l, !letturaImpossibile(l, materiale));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- si rifà solo quando cambiano le impostazioni di stampa
   }, [impostazioni]);
-  const superata = letturaSuperata(lettura, nColori, quota) && !(modello && lettura?.daModello);
+  const superata = letturaSuperata(lettura, nColori, quota, riemp) && !(modello && lettura?.daModello);
 
   const avvisi = lettura && profilo ? controllaLettura(lettura, { misureCm, materiale, colori: nColori }, profilo) : [];
   const fra = lettura ? intervallo(lettura) : null;
@@ -205,7 +211,7 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
         <span className="text-xs text-muted-foreground">dall'immagine a peso e tempo di stampa</span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-[1fr_120px_auto_auto] gap-3 items-end">
+      <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_auto_auto] gap-3 items-end">
         <div className="flex flex-col gap-1">
           <span className={etichetta}>Colore</span>
           <div className="flex gap-1.5">
@@ -230,11 +236,22 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
             </label>
           )}
         </div>
-        <label className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1">
           <span className={etichetta}>Riempimento %</span>
-          <input className={inputCls} value={riempimento} disabled={readOnly} inputMode="decimal"
-            placeholder={profilo ? `standard ${profilo.riempimentoPct}` : "standard"} onChange={(e) => onDati({ riempimento: e.target.value })} />
-        </label>
+          <div className="flex items-center gap-1">
+            <input className={`${inputCls} w-20`} value={riempimento} disabled={readOnly} inputMode="decimal" aria-label="Riempimento in percentuale"
+              placeholder={profilo ? String(profilo.riempimentoPct) : "std"} onChange={(e) => onDati({ riempimento: e.target.value })} />
+            {RIEMPIMENTI.map((v) => (
+              <button key={v} type="button" disabled={readOnly} onClick={() => onDati({ riempimento: String(v) })}
+                className={`h-9 min-w-9 px-1.5 rounded-sm border text-xs font-semibold disabled:opacity-50 ${riemp === v ? "bg-ink text-paper border-ink" : "border-ink/30 hover:bg-muted"}`}>{v}</button>
+            ))}
+          </div>
+          <span className="text-[11px] text-muted-foreground">
+            {riemp === null
+              ? `Vuoto = standard${profilo ? ` della ${profilo.nome}: ${profilo.riempimentoPct}%` : ""}`
+              : <button type="button" disabled={readOnly} className="underline" onClick={() => onDati({ riempimento: "" })}>torna allo standard{profilo ? ` (${profilo.riempimentoPct}%)` : ""}</button>}
+          </span>
+        </div>
         <div>
           <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,.stl,.obj" className="hidden"
             onChange={(e) => { void scegli(e.target.files?.[0]); e.target.value = ""; }} />
@@ -292,7 +309,7 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
       )}
       {superata && (
         <p className="text-sm font-semibold text-amber-700 flex gap-1.5"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-          Hai cambiato i colori dopo la lettura: peso, tempo e prezzo sono ancora quelli di prima. Premi «Leggi» per aggiornarli.
+          Hai cambiato colori o riempimento dopo la lettura: peso, tempo e prezzo sono ancora quelli di prima. Premi «Leggi» per aggiornarli.
         </p>
       )}
       {errore && <p className="text-sm text-destructive flex gap-1.5"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /> {errore}</p>}

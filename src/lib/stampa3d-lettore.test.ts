@@ -227,6 +227,12 @@ describe("lettore stampa 3D", () => {
     expect(letturaSuperata(mono, 1)).toBe(false);
     expect(letturaSuperata(mono, 3)).toBe(true);
     expect(letturaSuperata(null, 3)).toBe(false);
+    // riempimento: una lettura fatta allo standard non vale più se ora chiedo il 40%; le letture vecchie, che non lo ricordano, non danno avvisi
+    expect(mono.riempimentoChiesto).toBeNull();
+    expect(letturaSuperata(mono, 1, null, 40)).toBe(true);
+    expect(letturaSuperata(mono, 1, null, null)).toBe(false);
+    expect(letturaSuperata({ ...mono, riempimentoChiesto: 15 }, 1, null, 15)).toBe(false);
+    expect(letturaSuperata({ ...mono, riempimentoChiesto: undefined }, 1, null, 40)).toBe(false);
     // le letture di prima, senza il dato, non si danno per superate
     expect(letturaSuperata({ ...mono, colori: undefined }, 3)).toBe(false);
   });

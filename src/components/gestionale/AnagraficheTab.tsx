@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { CampiCitta } from "./CampiCitta";
 import { toast } from "@/hooks/use-toast";
 import {
   archiviaAnagrafica, contaAnagraficheImportate, importaAnagrafiche, salvaAnagrafica,
@@ -181,11 +182,8 @@ export const AnagraficaDialog = ({ open, anagrafica, predefinito, nomeIniziale, 
             {campo("pec", "PEC")}
           </div>
           {campo("indirizzo", "Indirizzo")}
-          <div className="grid grid-cols-4 gap-3">
-            {campo("cap", "CAP")}
-            {campo("citta", "Città", { className: "col-span-2" })}
-            {campo("provincia", "Prov.")}
-          </div>
+          <CampiCitta cap={f.cap} citta={f.citta} provincia={f.provincia} italia={(f.nazione || "IT").trim().toUpperCase() === "IT"}
+            onChange={(patch) => setF((p) => ({ ...p, ...patch }))} />
           <div className="grid grid-cols-3 gap-3">
             {campo("nazione", "Nazione", { placeholder: "IT" })}
             {campo("email", "Email")}

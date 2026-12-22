@@ -145,6 +145,18 @@ export function cambiTesta(layer: number, colori: number, quotaPct: number): num
 }
 
 /** La quota scritta nella riga: vuota = non detta (null), altrimenti fra 0 e 100. */
+/**
+ * Cambiando un lato, le altre due misure lo seguono in proporzione. `prima` sono le tre misure com'erano quando si è
+ * cominciato a scrivere (non quelle a metà battitura, altrimenti gli arrotondamenti si sommano): così da 45 × 45 × 3,
+ * scrivendo 90 nella prima, si ottiene 90 × 90 × 6. Torna null se non c'è niente da scalare.
+ */
+export function scalaMisure(prima: number[], lato: number, nuovo: number): [string, string, string] | null {
+  if (!(nuovo > 0) || !(prima[lato] > 0)) return null;
+  const k = nuovo / prima[lato];
+  const testo = (v: number) => String(Math.round(v * (v < 10 ? 100 : 10)) / (v < 10 ? 100 : 10)).replace(".", ",");
+  return [0, 1, 2].map((i) => (i === lato ? "" : prima[i] > 0 ? testo(prima[i] * k) : "")) as [string, string, string];
+}
+
 /** Il riempimento come va scritto sul preventivo: quello scelto, o lo standard della stampante; vuoto se non si sa. */
 export function testoRiempimento(testo: string | undefined, profilo: ProfiloLettore | null): string {
   const pct = riempimentoDa(testo) ?? profilo?.riempimentoPct ?? null;

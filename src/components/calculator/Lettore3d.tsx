@@ -68,6 +68,8 @@ type Props = {
   /** l'immagine salvata col pezzo (in piccolo): è quella che esce sul preventivo */
   foto: string | null;
   onFoto: (foto: string | null) => void;
+  /** le misure della riga non sono più quelle con cui è stata fatta la lettura */
+  misureCambiate?: boolean;
   readOnly: boolean;
   onDati: (patch: { colori?: string; riempimento?: string; indicazioni?: string; multicolore?: boolean; numeroColori?: string; quotaMulticolore?: string }) => void;
   /** la lettura appena fatta; `scrivi` = peso e tempo vanno messi nella riga */
@@ -82,7 +84,7 @@ type Props = {
 /** scelte rapide del riempimento, in % */
 const RIEMPIMENTI = [0, 10, 15, 20, 30, 50, 100];
 
-export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, multicolore, quantiColori, quotaMulticolore, riempimento, indicazioni, lettura, foto, onFoto, readOnly, onDati, onLettura }: Props) => {
+export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, multicolore, quantiColori, quotaMulticolore, riempimento, indicazioni, lettura, foto, onFoto, misureCambiate, readOnly, onDati, onLettura }: Props) => {
   const [immagine, setImmagine] = useState<{ tipo: string; dati: string; anteprima: string; mini: string } | null>(null);
   /** in alternativa all'immagine: il modello 3D, da cui peso e tempo si calcolano senza chiamare nessuno */
   const [modello, setModello] = useState<{ nome: string; tri: Triangoli } | null>(null);
@@ -185,7 +187,8 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
 
   // Col modello caricato il calcolo è immediato e gratuito: se cambiano i colori o il riempimento si rifà da solo,
   // così peso, tempo e prezzo seguono la scelta. Con le immagini no (ogni lettura è una richiesta a Claude): lì si avvisa.
-  const impostazioni = `${nColori}|${quota ?? ""}|${riemp ?? ""}|${su}`;
+  // col modello anche le misure: cambiato un lato, il pezzo si riporta in scala e si ricalcola
+  const impostazioni = `${nColori}|${quota ?? ""}|${riemp ?? ""}|${su}|${scala ? scala.scala.toFixed(5) : ""}`;
   const ultime = useRef(impostazioni);
   useEffect(() => {
     if (ultime.current === impostazioni) return;
@@ -197,7 +200,9 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
     if (l) onLettura(l, !letturaImpossibile(l, materiale));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- si rifà solo quando cambiano le impostazioni di stampa
   }, [impostazioni]);
-  const superata = letturaSuperata(lettura, nColori, quota, riemp) && !(modello && lettura?.daModello);
+  const colModello = !!(modello && lettura?.daModello);
+  const superata = letturaSuperata(lettura, nColori, quota, riemp) && !colModello;
+  const misureSuperate = !!lettura && !!misureCambiate && !colModello;
 
   const avvisi = lettura && profilo ? controllaLettura(lettura, { misureCm, materiale, colori: nColori }, profilo) : [];
   const fra = lettura ? intervallo(lettura) : null;
@@ -310,6 +315,11 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, m
       {superata && (
         <p className="text-sm font-semibold text-amber-700 flex gap-1.5"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           Hai cambiato colori o riempimento dopo la lettura: peso, tempo e prezzo sono ancora quelli di prima. Premi «Leggi» per aggiornarli.
+        </p>
+      )}
+      {misureSuperate && (
+        <p className="text-sm font-semibold text-amber-700 flex gap-1.5"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          Hai cambiato le misure dopo la lettura: peso, tempo e prezzo sono ancora quelli delle misure di prima. {lettura?.daModello ? "Ricarica il modello 3D e premi «Calcola»" : "Premi «Leggi»"} per aggiornarli.
         </p>
       )}
       {errore && <p className="text-sm text-destructive flex gap-1.5"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /> {errore}</p>}

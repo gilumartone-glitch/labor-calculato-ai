@@ -1,13 +1,13 @@
 import { useReadOnly } from "@/components/ReadOnlyBoundary";
 import { withSalesCart } from "@/lib/sales-cart";
-import { useEffect, useMemo, useState } from "react";
-import { Box, ChevronDown, ChevronUp, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Box, ChevronDown, ChevronUp, Link2, Link2Off, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useSharedCloudState } from "@/hooks/useSharedCloudState";
 import { eur, num, uid } from "@/lib/format";
 import { Lettore3d } from "./Lettore3d";
-import { completaMisure, numeroColori, profiloPer, testoColore, testoRiempimento, type Lettura } from "@/lib/stampa3d-lettore";
+import { completaMisure, numeroColori, profiloPer, scalaMisure, testoColore, testoRiempimento, type Lettura } from "@/lib/stampa3d-lettore";
 import {
   PARAMETRI_3D_DEFAULT,
   Lavoro3d,
@@ -56,6 +56,10 @@ type Riga = {
   dimX?: string;
   dimY?: string;
   dimZ?: string;
+  /** cambiando un lato gli altri seguono in proporzione; non detto = sì da quando c'è una lettura */
+  proporzioni?: boolean;
+  /** le tre misure com'erano all'ultima lettura: se cambiano, la lettura è da rifare */
+  misureLette?: string;
   /** testo libero delle righe vecchie ("30x50x50"): si divide nelle tre misure */
   dimensioni: string;
   pesoGrammi: string;
@@ -308,6 +312,9 @@ export function Stampa3dView() {
   const [inConfronto, setInConfronto] = useState<Record<string, boolean>>({});
   const [erroreConfronto, setErroreConfronto] = useState<Record<string, string>>({});
 
+  /** le misure della riga quando si è cominciato a scriverne una: è da lì che si tengono le proporzioni */
+  const misurePrima = useRef<{ id: string; valori: number[] } | null>(null);
+
   /** i prezzi di tutte le righe insieme: il minimo d'ordine si guarda sull'intera lavorazione */
   const calcoli = calcolaLavori3d(righe.map((r) => comeLavoro(r, parametri)), parametri);
 
@@ -422,14 +429,31 @@ export function Stampa3dView() {
                 )}
               </label>
               <div className="flex flex-col gap-1">
-                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Dimensioni (cm)</span>
+                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold flex items-center justify-between gap-2">
+                  Dimensioni (cm)
+                  {(() => {
+                    const legate = r.proporzioni ?? !!r.lettura;
+                    return (
+                      <button type="button" disabled={readOnly} onClick={() => upd(r.id, { proporzioni: !legate })} aria-pressed={legate}
+                        title={legate ? "Proporzioni bloccate: cambiando un lato gli altri due lo seguono. Clicca per scrivere ogni misura per conto suo." : "Misure libere. Clicca per far seguire gli altri lati in proporzione."}
+                        className={`normal-case tracking-normal inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[10px] ${legate ? "bg-ink text-paper border-ink" : "border-ink/30 hover:bg-muted"}`}>
+                        {legate ? <Link2 className="w-3 h-3" /> : <Link2Off className="w-3 h-3" />} {legate ? "in proporzione" : "libere"}
+                      </button>
+                    );
+                  })()}
+                </span>
                 <div className="grid grid-cols-3 gap-1">
                   {(["dimX", "dimY", "dimZ"] as const).map((k, j) => (
                     <input key={k} className={inputCls} inputMode="decimal" aria-label={["Larghezza", "Profondità", "Altezza"][j]}
                       placeholder={["Largh.", "Prof.", "Alt."][j]} value={misure(r)[j]}
+                      onFocus={() => { misurePrima.current = { id: r.id, valori: misure(r).map((v) => num0(v)) }; }}
                       onChange={(e) => {
                         const [x, y, z] = misure(r);
                         const nuove = { dimX: x, dimY: y, dimZ: z, [k]: e.target.value };
+                        // in proporzione: gli altri due lati seguono, partendo dalle misure di quando si è cominciato a scrivere
+                        const prima = misurePrima.current?.id === r.id ? misurePrima.current.valori : null;
+                        const altre = (r.proporzioni ?? !!r.lettura) && prima ? scalaMisure(prima, j, num0(e.target.value)) : null;
+                        if (altre) (["dimX", "dimY", "dimZ"] as const).forEach((c, i) => { if (i !== j && altre[i]) nuove[c] = altre[i]; });
                         upd(r.id, nuove);
                       }} />
                   ))}
@@ -464,6 +488,7 @@ export function Stampa3dView() {
               indicazioni={r.indicazioni ?? ""}
               lettura={r.lettura ?? null}
               foto={r.immagine ?? null}
+              misureCambiate={r.misureLette !== undefined && r.misureLette !== misure(r).map((v) => num0(v)).join("|")}
               onFoto={(f) => upd(r.id, { immagine: f ?? undefined })}
               readOnly={readOnly}
               onDati={(patch) => upd(r.id, patch)}
@@ -472,8 +497,10 @@ export function Stampa3dView() {
                 const complete = scrivi ? completaMisure(misure(r).map((x) => num0(x)), l.dimensioniMm) : null;
                 const [x, y, z] = misure(r);
                 const cm = (n: number, scritta: string) => (num0(scritta) > 0 ? scritta : n > 0 ? String(n).replace(".", ",") : "");
+                const dopo = complete ? [cm(complete[0], x), cm(complete[1], y), cm(complete[2], z)] : [x, y, z];
                 upd(r.id, {
                   lettura: l,
+                  misureLette: dopo.map((v) => num0(v)).join("|"),
                   ...(scrivi ? { pesoGrammi: String(Math.round(l.pesoGrammi)), oreStampa: String(l.oreSlicer).replace(".", ","), esito: null } : {}),
                   ...(complete ? { dimX: cm(complete[0], x), dimY: cm(complete[1], y), dimZ: cm(complete[2], z) } : {}),
                 });

@@ -39,7 +39,7 @@ export const PagamentoOnlineDocumento = ({ documentoId, tipo, numero: numeroDoc,
     setOfferta(r?.offerta ?? "auto");
     setFisso(r?.importo_fisso ? String(r.importo_fisso).replace(".", ",") : "");
   }, [documentoId]);
-  useEffect(() => { if (tipo === "ordine" && numeroDoc != null) void carica(); }, [tipo, numeroDoc, carica]);
+  useEffect(() => { if (tipo === "ordine") void carica(); }, [tipo, numeroDoc, carica]);
   // dopo una stampa o un invio si rilegge solo la riga (collegamento, importo, pagato): la scelta che si sta scrivendo non si tocca
   useEffect(() => {
     if (aggiorna === 0 || tipo !== "ordine" || numeroDoc == null) return;
@@ -49,7 +49,21 @@ export const PagamentoOnlineDocumento = ({ documentoId, tipo, numero: numeroDoc,
   }, [aggiorna, documentoId, tipo, numeroDoc]);
 
   // compare solo sulle conferme d'ordine numerate, e solo se il pagamento online è acceso (o c'è già qualcosa da mostrare)
-  if (tipo !== "ordine" || numeroDoc == null || !imp || (!imp.attivo && !riga)) return null;
+  if (tipo !== "ordine" || !imp || (!imp.attivo && !riga)) return null;
+  // in bozza il documento non ha ancora il numero: il collegamento non c'è, e va detto, altrimenti sembra che manchi
+  if (numeroDoc == null) {
+    const uscira = offreCollegamento({ tipo, numero: 0 }, daPagare, imp, "auto");
+    return (
+      <section className="border-2 border-dashed border-ink/25 bg-paper rounded-sm px-3 py-2 text-sm flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="font-semibold inline-flex items-center gap-1.5"><CreditCard className="w-4 h-4" /> Pagamento online</span>
+        <span className="text-muted-foreground">
+          {uscira
+            ? <>Questa è una bozza: il collegamento e il QR per pagare con {metodiOfferti(imp)} compaiono sul PDF <b>dopo la conferma</b>, quando il documento prende il numero.</>
+            : `Questa è una bozza. Dopo la conferma il collegamento non uscirà da solo perché il documento supera la soglia di ${euro(imp.soglia)}: potrai aggiungerlo a mano da qui.`}
+        </span>
+      </section>
+    );
+  }
 
   const pagato = riga?.stato === "pagato";
   const fissoN = numero(fisso);

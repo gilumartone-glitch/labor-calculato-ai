@@ -792,7 +792,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
         </p>
       )}
       <PercorsoDocumenti id={documento.id} nodi={famiglia} onApri={onApri} />
-      {documento.stato === "confermato" && <PagamentoOnlineDocumento documentoId={documento.id} tipo={documento.tipo} numero={documento.numero} daPagare={daPagareDi(datiStampa())} aggiorna={giroPagamento} />}
+      {documento.stato !== "annullato" && <PagamentoOnlineDocumento documentoId={documento.id} tipo={documento.tipo} numero={documento.numero} daPagare={daPagareDi(datiStampa())} aggiorna={giroPagamento} />}
 
       {/* Testata */}
       <section className="border-2 border-ink/20 bg-paper rounded-sm p-4 grid gap-3">

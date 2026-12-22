@@ -30,9 +30,11 @@ const quando = (iso: string) => new Date(iso).toLocaleString("it-IT", { day: "2-
  * da quale spedire e il messaggio parte subito con il PDF allegato; altrimenti si scarica il PDF
  * e si apre il programma di posta con tutto compilato.
  */
-export const InviaEmailDialog = ({ email, onClose, creaPdf }: {
+export const InviaEmailDialog = ({ email, onClose, creaPdf, onInviata }: {
   email: EmailDaInviare | null;
   onClose: () => void;
+  /** Chiamata solo quando l'email è partita davvero: riceve i destinatari. */
+  onInviata?: (a: string[]) => void;
   /** i byte del PDF da allegare */
   creaPdf: () => Promise<Uint8Array>;
 }) => {
@@ -112,6 +114,7 @@ export const InviaEmailDialog = ({ email, onClose, creaPdf }: {
       });
       ricordaCasella(email.contesto, da);
       toast({ title: "Email inviata", description: `Da ${da} a ${chi.a.join(", ")}, con ${email.nomeFile} allegato.` });
+      onInviata?.(chi.a);
       onClose();
     } catch (e) { errore(e); } finally { setOccupato(false); }
   };

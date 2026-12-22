@@ -43,6 +43,7 @@ import { emailCliente, oggettoEmail, testoEmail } from "@/lib/gestionale/email-d
 import { creaPdfDocumento, daPagareDi, nomeFilePdf } from "@/lib/gestionale/stampa-pdf";
 import { fraseCollegamento, preparaPagamento } from "@/lib/gestionale/pagamento-online";
 import { PagamentoOnlineDocumento } from "./PagamentoOnlineDocumento";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { leggiAzienda, logoAzienda } from "@/lib/gestionale/azienda";
 import { EVENTO_TASTIERA, campoDopo, type AzioneTastiera } from "@/lib/gestionale/tastiera";
 import { Switch } from "@/components/ui/switch";
@@ -236,6 +237,10 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   const [whatsapp, setWhatsapp] = useState<DaInviareWhatsApp | null>(null);
   /** sale a ogni stampa o invio che prepara il collegamento di pagamento: fa rileggere il riquadro «Pagamento online» */
   const [giroPagamento, setGiroPagamento] = useState(0);
+  /** conferma a tutto schermo dopo un invio riuscito: chi invia deve vedere che è partito, per non rimandarlo */
+  const [inviato, setInviato] = useState<string[] | null>(null);
+  /** con email e WhatsApp insieme la conferma esce una volta sola, alla fine */
+  const emailPartita = useRef<string | null>(null);
   /** Che cosa è già partito per questo documento: email dal registro degli invii, collegamenti WhatsApp preparati. */
   const [inviate, setInviate] = useState<EmailInviata[]>([]);
   const [suWhatsApp, setSuWhatsApp] = useState<InvioWhatsApp[]>([]);
@@ -695,7 +700,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
                 <p className="flex items-center gap-1.5">
                   <MessageCircle className="w-4 h-4 shrink-0" />
                   <span>{suWhatsApp[0].stato === "aperto"
-                    ? `WhatsApp aperto il ${quandoInvio(suWhatsApp[0].quando)} per ${numeroLeggibile(suWhatsApp[0].numero!)}: l'invio si conferma in WhatsApp`
+                    ? `Inviato su WhatsApp il ${quandoInvio(suWhatsApp[0].quando)} a ${numeroLeggibile(suWhatsApp[0].numero!)}`
                     : `Messaggio WhatsApp preparato il ${quandoInvio(suWhatsApp[0].quando)}, chat non aperta`}</span>
                 </p>
               )}
@@ -740,7 +745,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
                             <td className="py-1 pr-2 whitespace-nowrap tabular-nums">{quandoInvio(w.quando)}</td>
                             <td className="py-1 pr-2">{w.numero ? numeroLeggibile(w.numero) : "—"}</td>
                             <td className={`py-1 whitespace-nowrap font-semibold ${w.stato === "aperto" ? "text-primary" : "text-muted-foreground"}`}>
-                              {w.stato === "aperto" ? (w.canale === "web" ? "Aperto in WhatsApp Web" : "Aperto in WhatsApp") : "Solo preparato"}
+                              {w.stato === "aperto" ? (w.canale === "web" ? "Inviato da WhatsApp Web" : "Inviato da WhatsApp") : "Solo preparato"}
                             </td>
                           </tr>
                         ))}
@@ -1105,8 +1110,29 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
         onOpenChange={setNuovaAnagrafica}
         onSaved={(a) => { onAnagraficheChanged(); setTestata((p) => (p ? { ...p, anagrafica_id: a.id, pagamento: p.pagamento ?? a.pagamento } : p)); setModificato(true); }}
       />
-      <InviaEmailDialog email={email} onClose={() => { setEmail(null); caricaInvii(); if (modoInvio.current === "entrambi" && !whatsappFatto.current) { whatsappFatto.current = true; preparaWhatsApp(true); } }} creaPdf={pdfPerEmail} />
-      <InviaWhatsAppDialog invio={whatsapp} onClose={() => { setWhatsapp(null); caricaInvii(); }} />
+      <InviaEmailDialog email={email} creaPdf={pdfPerEmail}
+        onInviata={(a) => { emailPartita.current = `Email inviata a ${a.join(", ")}`; }}
+        onClose={() => {
+          setEmail(null); caricaInvii();
+          const dopoWhatsApp = modoInvio.current === "entrambi" && !whatsappFatto.current;
+          if (dopoWhatsApp) { whatsappFatto.current = true; void preparaWhatsApp(true); }
+          else if (emailPartita.current) { setInviato([emailPartita.current]); emailPartita.current = null; }
+        }} />
+      <InviaWhatsAppDialog invio={whatsapp}
+        onInviato={(numero) => { setInviato([emailPartita.current, `Messaggio WhatsApp inviato a ${numeroLeggibile(numero)}`].filter((x): x is string => !!x)); emailPartita.current = null; }}
+        onClose={() => {
+          setWhatsapp(null); caricaInvii();
+          // WhatsApp chiuso senza inviare, ma l'email di prima era partita: lo si dice comunque
+          if (emailPartita.current) { setInviato([emailPartita.current]); emailPartita.current = null; }
+        }} />
+      <Dialog open={!!inviato} onOpenChange={(o) => { if (!o) setInviato(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle className="flex items-center gap-2 text-emerald-800"><MailCheck className="w-6 h-6" /> Documento inviato</DialogTitle></DialogHeader>
+          <ul className="text-sm space-y-1">{(inviato ?? []).map((r) => <li key={r} className="flex gap-2"><Check className="w-4 h-4 mt-0.5 shrink-0 text-emerald-700" />{r}</li>)}</ul>
+          <p className="text-xs text-muted-foreground">Resta scritto in alto sul documento, con data e ora: se lo riapri vedi subito che è già partito.</p>
+          <DialogFooter><Button autoFocus data-f10 onClick={() => setInviato(null)}>Va bene</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <AutofatturaDialog
         onClose={() => setAutofattura(false)}
         fattura={autofattura ? {

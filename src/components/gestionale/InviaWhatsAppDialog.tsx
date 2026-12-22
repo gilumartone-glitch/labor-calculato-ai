@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, Globe, Loader2, MessageCircle, Upload } from "lucide-react";
+import { Check, Copy, Globe, Loader2, MessageCircle, Upload } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,14 +26,23 @@ export type DaInviareWhatsApp = {
 
 /**
  * Manda il documento su WhatsApp: carica il PDF, scrive il messaggio col link e apre WhatsApp
- * sulla chat del cliente. Il messaggio lo invia la persona da WhatsApp, non l'app.
+ * sulla chat del cliente. Il messaggio lo invia la persona da WhatsApp, non l'app: per questo, aperto WhatsApp,
+ * la finestra chiede se il messaggio è partito. Solo il «sì» lo scrive nel registro e sul documento, così si sa
+ * con certezza che cosa è stato mandato e non lo si manda due volte.
  */
-export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsApp | null; onClose: () => void }) => {
+export const InviaWhatsAppDialog = ({ invio, onClose, onInviato }: {
+  invio: DaInviareWhatsApp | null;
+  onClose: () => void;
+  /** Chiamata quando la persona conferma di aver inviato il messaggio: riceve il numero, solo cifre. */
+  onInviato?: (numero: string) => void;
+}) => {
   const [numero, setNumero] = useState("");
   const [testo, setTesto] = useState("");
   const [link, setLink] = useState<string | null>(null);
   const [occupato, setOccupato] = useState(false);
   const [visto, setVisto] = useState(false);
+  /** WhatsApp è stato aperto col messaggio pronto: si aspetta di sapere se è partito */
+  const [aperto, setAperto] = useState<"app" | "web" | null>(null);
   /** Che cosa è già partito su WhatsApp per questo documento: si vede prima di aprire la chat, per non mandarlo due volte. */
   const [gia, setGia] = useState<InvioWhatsApp[]>([]);
   useEffect(() => {
@@ -50,24 +59,13 @@ export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsA
     setNumero(cifre ? numeroLeggibile(cifre) : "");
     setTesto("");
     setLink(null);
+    setAperto(null);
     setVisto(invio.giaVisto === true);
   }, [invio]);
 
-  if (!invio) return null;
-  if (!visto && !invio.giaVisto) return <AnteprimaPdfDialog nomeFile={invio.nomeFile} creaPdf={invio.creaPdf} prosegui={() => setVisto(true)} onClose={onClose} />;
-
-  const cifre = numeroInternazionale(numero);
-  /** L'apertura di WhatsApp si segna nel registro; la chat si apre comunque. */
-  const segna = (canale: "app" | "web") => {
-    if (!cifre) return;
-    const adesso = new Date().toISOString();
-    setGia((g) => [{ quando: adesso, numero: cifre, stato: "aperto", canale }, ...g]);
-    void registraInvioWhatsApp({ documentoId: invio.documentoId, numero: cifre, canale, link });
-  };
-  const quando = (iso: string) => new Date(iso).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-
   /** Carica il PDF una volta sola e scrive il messaggio col link. */
   const preparaLink = async () => {
+    if (!invio) return;
     setOccupato(true);
     try {
       const [azienda, pdf] = await Promise.all([leggiAzienda(), invio.creaPdf()]);
@@ -79,6 +77,26 @@ export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsA
     } finally { setOccupato(false); }
   };
 
+  // vista l'anteprima, il PDF si carica e il messaggio si scrive da soli: un passaggio in meno
+  const pronto = !!invio && (visto || invio.giaVisto === true);
+  useEffect(() => {
+    if (pronto && !link && !occupato) void preparaLink();
+  }, [pronto]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!invio) return null;
+  if (!visto && !invio.giaVisto) return <AnteprimaPdfDialog nomeFile={invio.nomeFile} creaPdf={invio.creaPdf} prosegui={() => setVisto(true)} onClose={onClose} />;
+
+  const cifre = numeroInternazionale(numero);
+  /** La persona conferma di aver inviato il messaggio: solo ora finisce nel registro e sul documento. */
+  const confermaInviato = () => {
+    if (!cifre || !aperto) return;
+    void registraInvioWhatsApp({ documentoId: invio.documentoId, numero: cifre, canale: aperto, link });
+    toast({ title: "Inviato su WhatsApp", description: `Segnato sul documento: inviato a ${numeroLeggibile(cifre)}.` });
+    onInviato?.(cifre);
+    onClose();
+  };
+  const quando = (iso: string) => new Date(iso).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
   /** Il messaggio negli appunti: riserva se WhatsApp non si apre o se si preferisce incollarlo. */
   const copia = async () => {
     try {
@@ -88,6 +106,27 @@ export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsA
       toast({ title: "Non riesco a copiare", description: "Seleziona il testo qui sopra e copialo a mano.", variant: "destructive" });
     }
   };
+
+  if (aperto && cifre) {
+    return (
+      <Dialog open onOpenChange={(a) => { if (!a) onClose(); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><MessageCircle className="w-5 h-5" /> Hai inviato il messaggio?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm">
+            {aperto === "app" ? "WhatsApp" : "WhatsApp Web"} si è aperto sulla chat di <b>{numeroLeggibile(cifre)}</b> con il messaggio già scritto.
+            Lì devi solo premere Invio. Quando l'hai fatto, dimmelo qui: il documento risulterà <b>inviato su WhatsApp</b>, così non lo mandi due volte.
+          </p>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button variant="ghost" onClick={onClose}>Non l'ho inviato</Button>
+            <Button variant="outline" onClick={() => setAperto(null)}>Torna al messaggio</Button>
+            <Button autoFocus data-f10 onClick={confermaInviato}><Check className="w-4 h-4 mr-1" /> Sì, l'ho inviato</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog open onOpenChange={(a) => { if (!a) onClose(); }}>
@@ -115,7 +154,7 @@ export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsA
               </p>
               <Button size="sm" variant="outline" disabled={occupato} onClick={preparaLink}>
                 {occupato ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Upload className="w-4 h-4 mr-1" />}
-                Prepara il PDF e il messaggio
+                {occupato ? "Preparo il PDF e il messaggio…" : "Riprova a preparare il PDF e il messaggio"}
               </Button>
             </div>
           ) : (
@@ -123,15 +162,15 @@ export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsA
               <Label>Messaggio</Label>
               <Textarea value={testo} onChange={(e) => setTesto(e.target.value)} rows={9} className="font-mono text-xs" />
               <p className="text-xs text-muted-foreground mt-1">
-                «Apri WhatsApp» apre l'applicazione sul computer, «WhatsApp Web» il sito. In tutti e due il
-                messaggio è già scritto e l'invio lo dai tu: controlla che l'account aperto sia quello
+                «Apri WhatsApp» apre l'applicazione di WhatsApp installata sul computer (non serve WhatsApp Web);
+                «WhatsApp Web» apre il sito, per chi non ha l'applicazione. In tutti e due il messaggio è già scritto e l'invio lo dai tu: controlla che l'account aperto sia quello
                 dell'azienda, {NUMERO_AZIENDA}. Se non si apre nulla, copia il messaggio e incollalo in WhatsApp.
               </p>
             </div>
           )}
           {gia.length > 0 && (
             <div role="status" data-testid="whatsapp-gia" className="text-xs border-t border-ink/20 pt-2">
-              <p className="font-semibold mb-1">Già aperto su WhatsApp per questo documento</p>
+              <p className="font-semibold mb-1">Già inviato su WhatsApp per questo documento</p>
               <ul className="space-y-0.5">
                 {gia.slice(0, 5).map((g, i) => (
                   <li key={i} className={cifre && g.numero === cifre ? "font-semibold" : ""}>
@@ -151,11 +190,11 @@ export const InviaWhatsAppDialog = ({ invio, onClose }: { invio: DaInviareWhatsA
           {link && cifre ? (
             <>
               <Button asChild variant="outline">
-                <a href={linkWhatsApp(cifre, testo, "web")} target="_blank" rel="noopener noreferrer" onClick={() => segna("web")}>
+                <a href={linkWhatsApp(cifre, testo, "web")} target="_blank" rel="noopener noreferrer" onClick={() => setAperto("web")}>
                   <Globe className="w-4 h-4 mr-1" /> WhatsApp Web
                 </a>
               </Button>
-              <Button asChild onClick={() => { segna("app"); onClose(); }}>
+              <Button asChild data-f10 onClick={() => setAperto("app")}>
                 <a href={linkWhatsApp(cifre, testo)}>
                   <MessageCircle className="w-4 h-4 mr-1" /> Apri WhatsApp
                 </a>

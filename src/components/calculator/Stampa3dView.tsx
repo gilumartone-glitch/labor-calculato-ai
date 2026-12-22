@@ -70,6 +70,8 @@ type Riga = {
   /** dati del lettore: colori e riempimento dati dall'utente, e l'ultima lettura fatta */
   colori?: string;
   riempimento?: string;
+  /** che cosa stampare, detto a parole al lettore */
+  indicazioni?: string;
   lettura?: Lettura | null;
   /** immagine del pezzo in piccolo (JPEG, data:…): va sul preventivo. Nel carrello sta una volta sola, nel campo `foto` della riga. */
   immagine?: string;
@@ -442,6 +444,7 @@ export function Stampa3dView() {
               misureCm={misure(r).map((x) => num0(x))}
               colori={r.colori ?? ""}
               riempimento={r.riempimento ?? ""}
+              indicazioni={r.indicazioni ?? ""}
               lettura={r.lettura ?? null}
               foto={r.immagine ?? null}
               onFoto={(f) => upd(r.id, { immagine: f ?? undefined })}

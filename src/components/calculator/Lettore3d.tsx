@@ -55,12 +55,14 @@ type Props = {
   misureCm: number[];
   colori: string;
   riempimento: string;
+  /** che cosa stampare, detto a parole: serve quando nell'immagine c'è altro oltre al pezzo */
+  indicazioni: string;
   lettura: Lettura | null;
   /** l'immagine salvata col pezzo (in piccolo): è quella che esce sul preventivo */
   foto: string | null;
   onFoto: (foto: string | null) => void;
   readOnly: boolean;
-  onDati: (patch: { colori?: string; riempimento?: string }) => void;
+  onDati: (patch: { colori?: string; riempimento?: string; indicazioni?: string }) => void;
   /** la lettura appena fatta; `scrivi` = peso e tempo vanno messi nella riga */
   onLettura: (l: Lettura, scrivi: boolean) => void;
 };
@@ -70,7 +72,7 @@ type Props = {
  * stampante. È un input della riga: scrive «Peso a pezzo» e «Tempo di stampa», che restano
  * modificabili a mano. Il prezzo lo fa il calcolo di sempre.
  */
-export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, riempimento, lettura, foto, onFoto, readOnly, onDati, onLettura }: Props) => {
+export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, riempimento, indicazioni, lettura, foto, onFoto, readOnly, onDati, onLettura }: Props) => {
   const [immagine, setImmagine] = useState<{ tipo: string; dati: string; anteprima: string; mini: string } | null>(null);
   /** in alternativa all'immagine: il modello 3D, da cui peso e tempo si calcolano senza chiamare nessuno */
   const [modello, setModello] = useState<{ nome: string; tri: Triangoli } | null>(null);
@@ -81,6 +83,8 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
   const fuoriScala = !!(misureModello && scala && scalaDubbia(misureModello.ingombro.map((x) => x * scala.scala)));
   const [leggo, setLeggo] = useState(false);
   const [errore, setErrore] = useState("");
+  /** il lettore non ha capito che cosa stampare: si apre la casella per dirglielo */
+  const [chiede, setChiede] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // col modello bastano stampante e materiale: le misure, se non scritte, sono quelle del file
@@ -136,7 +140,7 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
     try {
       const { data, error } = await supabase.functions.invoke("stampa3d-lettore", {
         body: {
-          profilo: profilo.id, descrizione, materiale, misureCm, colori, numeroColori: nColori,
+          profilo: profilo.id, descrizione, materiale, misureCm, colori, numeroColori: nColori, indicazioni: indicazioni.trim(),
           riempimentoPct: riempimento.trim() === "" ? null : Number(riempimento.replace(",", ".")),
           immagine: { tipo: immagine.tipo, dati: immagine.dati },
         },
@@ -144,12 +148,17 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
       if (error) {
         // il messaggio vero sta nel corpo della risposta, non nell'errore generico
         let messaggio = "";
-        try { messaggio = (await (error as { context?: Response }).context?.json())?.error ?? ""; } catch { /* sotto */ }
+        try {
+          const corpo = await (error as { context?: Response }).context?.json();
+          messaggio = corpo?.error ?? "";
+          if (corpo?.chiedeIndicazioni) setChiede(true);
+        } catch { /* sotto */ }
         throw new Error(messaggio || "Il lettore non ha risposto: riprova.");
       }
       if (data?.error) throw new Error(String(data.error));
       const l = normalizzaLettura(data?.lettura);
       if (!l) throw new Error("La lettura non contiene peso e tempo: riprova con un'immagine più chiara.");
+      setChiede(false);
       onLettura(l, !letturaImpossibile(l, materiale));
     } catch (e) {
       setErrore(e instanceof Error ? e.message : "Il lettore non ha risposto: riprova.");
@@ -234,6 +243,30 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
         <p className="text-xs font-semibold text-amber-700">La {profilo.nome} stampa un colore solo.</p>
       )}
       {errore && <p className="text-sm text-destructive flex gap-1.5"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /> {errore}</p>}
+
+      {/* la casella per dire al lettore che cosa stampare: sempre disponibile per le immagini, in evidenza quando è lui a chiederlo */}
+      {!modello && !readOnly && (
+        <div className={chiede ? "border-2 border-ink rounded-sm p-3 space-y-2 bg-muted/40" : "space-y-1"}>
+          <label className="flex flex-col gap-1">
+            <span className={etichetta}>{chiede ? "Rispondi al lettore: che cosa va stampato?" : "Che cosa stampare (facoltativo)"}</span>
+            <textarea
+              className="w-full rounded-sm border-2 border-input bg-background px-2 py-1.5 text-sm min-h-[38px]" rows={chiede ? 2 : 1}
+              value={indicazioni} placeholder="es. solo le persone · solo il vaso a sinistra · senza la base"
+              onChange={(e) => onDati({ indicazioni: e.target.value })}
+              onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void leggi(); } }}
+            />
+          </label>
+          {chiede && (
+            <div className="flex items-center gap-3 flex-wrap">
+              <button type="button" disabled={leggo || manca.length > 0 || !indicazioni.trim()} onClick={leggi}
+                className="h-9 px-4 rounded-sm bg-ink text-paper text-sm font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">
+                {leggo ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanSearch className="w-4 h-4" />} {leggo ? "Leggo…" : "Rileggi con questa indicazione"}
+              </button>
+              <span className="text-xs text-muted-foreground">Scrivi che cosa prendere dall'immagine: il lettore stima solo quello, alla misura che hai dato.</span>
+            </div>
+          )}
+        </div>
+      )}
 
       {(immagine || foto || lettura) && (
         <div className={`grid gap-4 ${immagine || foto ? "md:grid-cols-[160px_1fr]" : ""}`}>

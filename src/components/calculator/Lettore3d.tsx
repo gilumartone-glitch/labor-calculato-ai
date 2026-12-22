@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Box, ImagePlus, Loader2, ScanSearch } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { num } from "@/lib/format";
 import {
-  contaColori, controllaLettura, intervallo, letturaImpossibile, mancaPerLeggere, normalizzaLettura, stimaDaModello,
+  controllaLettura, intervallo, letturaImpossibile, letturaSuperata, mancaPerLeggere, normalizzaLettura, numeroColori, stimaDaModello,
   type Lettura, type ProfiloLettore,
 } from "@/lib/stampa3d-lettore";
 import { leggiModello, misuraModello, scalaDubbia, scalaModello, type AsseSu, type Triangoli } from "@/lib/modello3d";
@@ -53,7 +53,12 @@ type Props = {
   materiale: string;
   /** larghezza, profondità, altezza in cm; zero = non data */
   misureCm: number[];
+  /** nomi dei colori, per il preventivo (facoltativi) */
   colori: string;
+  /** monocolore o multicolore; non definito nelle righe fatte prima della scelta */
+  multicolore: boolean | undefined;
+  /** quanti colori, se multicolore */
+  quantiColori: string;
   riempimento: string;
   /** che cosa stampare, detto a parole: serve quando nell'immagine c'è altro oltre al pezzo */
   indicazioni: string;
@@ -62,7 +67,7 @@ type Props = {
   foto: string | null;
   onFoto: (foto: string | null) => void;
   readOnly: boolean;
-  onDati: (patch: { colori?: string; riempimento?: string; indicazioni?: string }) => void;
+  onDati: (patch: { colori?: string; riempimento?: string; indicazioni?: string; multicolore?: boolean; numeroColori?: string }) => void;
   /** la lettura appena fatta; `scrivi` = peso e tempo vanno messi nella riga */
   onLettura: (l: Lettura, scrivi: boolean) => void;
 };
@@ -72,7 +77,7 @@ type Props = {
  * stampante. È un input della riga: scrive «Peso a pezzo» e «Tempo di stampa», che restano
  * modificabili a mano. Il prezzo lo fa il calcolo di sempre.
  */
-export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, riempimento, indicazioni, lettura, foto, onFoto, readOnly, onDati, onLettura }: Props) => {
+export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, multicolore, quantiColori, riempimento, indicazioni, lettura, foto, onFoto, readOnly, onDati, onLettura }: Props) => {
   const [immagine, setImmagine] = useState<{ tipo: string; dati: string; anteprima: string; mini: string } | null>(null);
   /** in alternativa all'immagine: il modello 3D, da cui peso e tempo si calcolano senza chiamare nessuno */
   const [modello, setModello] = useState<{ nome: string; tri: Triangoli } | null>(null);
@@ -91,7 +96,8 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
   const manca = modello
     ? mancaPerLeggere({ profilo, materiale, misureCm: [1], haImmagine: true })
     : mancaPerLeggere({ profilo, materiale, misureCm, haImmagine: !!immagine });
-  const nColori = contaColori(colori);
+  const nColori = numeroColori({ multicolore, numeroColori: quantiColori, colori });
+  const multi = nColori > 1;
 
   const scegli = async (file: File | undefined) => {
     if (!file) return;
@@ -156,8 +162,9 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
         throw new Error(messaggio || "Il lettore non ha risposto: riprova.");
       }
       if (data?.error) throw new Error(String(data.error));
-      const l = normalizzaLettura(data?.lettura);
-      if (!l) throw new Error("La lettura non contiene peso e tempo: riprova con un'immagine più chiara.");
+      const letta = normalizzaLettura(data?.lettura);
+      if (!letta) throw new Error("La lettura non contiene peso e tempo: riprova con un'immagine più chiara.");
+      const l = { ...letta, colori: nColori };
       setChiede(false);
       onLettura(l, !letturaImpossibile(l, materiale));
     } catch (e) {
@@ -166,6 +173,22 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
       setLeggo(false);
     }
   };
+
+  // Col modello caricato il calcolo è immediato e gratuito: se cambiano i colori o il riempimento si rifà da solo,
+  // così peso, tempo e prezzo seguono la scelta. Con le immagini no (ogni lettura è una richiesta a Claude): lì si avvisa.
+  const impostazioni = `${nColori}|${riempimento.trim()}|${su}`;
+  const ultime = useRef(impostazioni);
+  useEffect(() => {
+    if (ultime.current === impostazioni) return;
+    ultime.current = impostazioni;
+    if (readOnly || !modello || !misureModello || !scala || !profilo || fuoriScala || !lettura?.daModello) return;
+    const l = stimaDaModello(misureModello, scala.scala, profilo, {
+      materiale, colori: nColori, riempimentoPct: riempimento.trim() === "" ? null : Number(riempimento.replace(",", ".")),
+    });
+    if (l) onLettura(l, !letturaImpossibile(l, materiale));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- si rifà solo quando cambiano le impostazioni di stampa
+  }, [impostazioni]);
+  const superata = letturaSuperata(lettura, nColori) && !(modello && lettura?.daModello);
 
   const avvisi = lettura && profilo ? controllaLettura(lettura, { misureCm, materiale, colori: nColori }, profilo) : [];
   const fra = lettura ? intervallo(lettura) : null;
@@ -179,12 +202,23 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
         <span className="text-xs text-muted-foreground">dall'immagine a peso e tempo di stampa</span>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-[1fr_140px_auto_auto] gap-3 items-end">
-        <label className="flex flex-col gap-1">
-          <span className={etichetta}>Colore o colori</span>
-          <input className={inputCls} value={colori} disabled={readOnly} placeholder="es. bianco · nero e rosso"
-            onChange={(e) => onDati({ colori: e.target.value })} />
-        </label>
+      <div className="grid grid-cols-1 md:grid-cols-[1fr_120px_auto_auto] gap-3 items-end">
+        <div className="flex flex-col gap-1">
+          <span className={etichetta}>Colore</span>
+          <div className="flex gap-1.5">
+            <select className={`${inputCls} w-auto shrink-0`} value={multi ? "multi" : "mono"} disabled={readOnly}
+              onChange={(e) => onDati(e.target.value === "multi" ? { multicolore: true, numeroColori: quantiColori.trim() || "2" } : { multicolore: false })}>
+              <option value="mono">Monocolore</option>
+              <option value="multi">Multicolore</option>
+            </select>
+            {multi && (
+              <input className={`${inputCls} w-16 shrink-0`} type="number" min={2} max={16} value={String(nColori)} disabled={readOnly} aria-label="Numero di colori" title="Numero di colori"
+                onChange={(e) => onDati({ multicolore: true, numeroColori: e.target.value })} />
+            )}
+            <input className={inputCls} value={colori} disabled={readOnly} placeholder={multi ? "quali: bianco, rosso, nero" : "quale: bianco"}
+              onChange={(e) => onDati({ colori: e.target.value })} />
+          </div>
+        </div>
         <label className="flex flex-col gap-1">
           <span className={etichetta}>Riempimento %</span>
           <input className={inputCls} value={riempimento} disabled={readOnly} inputMode="decimal"
@@ -239,8 +273,16 @@ export const Lettore3d = ({ descrizione, profilo, materiale, misureCm, colori, r
       {manca.length > 0 && !readOnly && (
         <p className="text-xs text-muted-foreground">Per leggere {manca.length === 1 ? "manca" : "mancano"}: {manca.join(", ")}. Vanno bene la foto del pezzo, un render, la schermata del programma di stampa, oppure il modello 3D (STL o OBJ), che dà il risultato più preciso.</p>
       )}
-      {nColori > 1 && profilo && !profilo.multicolore && (
-        <p className="text-xs font-semibold text-amber-700">La {profilo.nome} stampa un colore solo.</p>
+      {multi && profilo && !profilo.multicolore && (
+        <p className="text-xs font-semibold text-amber-700">La {profilo.nome} stampa un colore solo: per il multicolore scegli l'altra stampante. Peso, tempo e prezzo restano quelli del monocolore.</p>
+      )}
+      {multi && profilo?.multicolore && (
+        <p className="text-xs text-muted-foreground">Multicolore, {nColori} colori: il 10% di materiale in più per lo spurgo e un cambio testa a ogni layer per ogni colore in più. Entrano in peso e tempo, e da lì nel prezzo.</p>
+      )}
+      {superata && (
+        <p className="text-sm font-semibold text-amber-700 flex gap-1.5"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          Hai cambiato i colori dopo la lettura (era per {lettura?.colori === 1 ? "un colore" : `${lettura?.colori} colori`}): peso, tempo e prezzo sono ancora quelli di prima. Premi «Leggi» per aggiornarli.
+        </p>
       )}
       {errore && <p className="text-sm text-destructive flex gap-1.5"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /> {errore}</p>}
 

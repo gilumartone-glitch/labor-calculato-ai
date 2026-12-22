@@ -77,6 +77,25 @@ export function contaColori(testo: string): number {
   return Math.min(16, Math.max(1, n));
 }
 
+/**
+ * Quanti colori ha il pezzo, dalla scelta della riga: monocolore = 1; multicolore = il numero scritto, almeno 2.
+ * Le righe fatte prima della scelta (solo il testo dei colori) si leggono dal testo.
+ */
+export function numeroColori(riga: { multicolore?: boolean; numeroColori?: string | number; colori?: string }): number {
+  if (riga.multicolore === undefined) return contaColori(riga.colori ?? "");
+  if (!riga.multicolore) return 1;
+  const n = Math.floor(Number(String(riga.numeroColori ?? "").replace(",", ".")));
+  return Math.min(16, Math.max(2, Number.isFinite(n) ? n : 2));
+}
+
+/** Come si scrive il colore sul preventivo: «monocolore bianco», «multicolore (3 colori): bianco, rosso, nero». */
+export function testoColore(riga: { multicolore?: boolean; numeroColori?: string | number; colori?: string }): string {
+  const nomi = (riga.colori ?? "").trim();
+  if (riga.multicolore === undefined) return nomi ? `colore ${nomi}` : "";
+  if (!riga.multicolore) return nomi ? `monocolore ${nomi}` : "monocolore";
+  return `multicolore (${numeroColori(riga)} colori)${nomi ? `: ${nomi}` : ""}`;
+}
+
 export type VociPeso = { pareti: number; baseChiusura: number; riempimento: number; supporti: number; spurgo: number };
 
 export type Lettura = {
@@ -102,6 +121,8 @@ export type Lettura = {
   ipotesi: string[];
   note: string[];
   quando: string;
+  /** per quanti colori è stata fatta: se la scelta della riga cambia, la lettura non vale più */
+  colori?: number;
 };
 
 const num = (v: unknown): number => {
@@ -284,8 +305,12 @@ export function stimaDaModello(
       ...(sbalzi && profilo.supporti > 0 ? ["Ci sono parti a sbalzo: i supporti sono compresi nel peso, ma dipendono da come si orienta il pezzo."] : []),
     ],
     quando: new Date().toISOString(),
+    colori: Math.max(1, dati.colori),
   };
 }
+
+/** Vero se la lettura è stata fatta per un numero di colori diverso da quello scelto ora: peso, tempo e prezzo vanno rifatti. */
+export const letturaSuperata = (l: Lettura | null | undefined, colori: number): boolean => !!l && l.colori !== undefined && l.colori !== colori;
 
 /** Che cosa manca per poter leggere; vuoto = si può. */
 export function mancaPerLeggere(dati: { profilo: ProfiloLettore | null; materiale: string; misureCm: number[]; haImmagine: boolean }): string[] {

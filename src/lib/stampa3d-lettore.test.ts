@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   PROFILI_LETTORE, contaColori, controllaLettura, densitaMateriale, entraNelVolume, intervallo, mancaPerLeggere,
-  completaMisure, letturaImpossibile, normalizzaLettura, profiloPer, stimaDaModello,
+  completaMisure, letturaImpossibile, letturaSuperata, normalizzaLettura, numeroColori, profiloPer, stimaDaModello, testoColore,
 } from "./stampa3d-lettore";
 
 const grezza = (extra: Record<string, unknown> = {}) => ({
@@ -191,6 +191,42 @@ describe("lettore stampa 3D", () => {
     expect(aperto.incertezzaPct).toBe(35);
     expect(aperto.note.join(" ")).toMatch(/non è una superficie chiusa/);
     expect(stimaDaModello({ volume: 0, area: 0, ingombro: [0, 0, 0], chiuso: false, sottoSbalzi: 0, areaSbalzi: 0, areaOrizzontale: 200 }, 1, PROFILI_LETTORE.h3c, { materiale: "PLA", colori: 1, riempimentoPct: null })).toBeNull();
+  });
+
+  it("monocolore o multicolore: il numero dei colori viene dalla scelta", () => {
+    expect(numeroColori({ multicolore: false, numeroColori: "5", colori: "bianco e nero" })).toBe(1);
+    expect(numeroColori({ multicolore: true, numeroColori: "3" })).toBe(3);
+    expect(numeroColori({ multicolore: true, numeroColori: "" })).toBe(2);
+    expect(numeroColori({ multicolore: true, numeroColori: "1" })).toBe(2);
+    expect(numeroColori({ multicolore: true, numeroColori: "40" })).toBe(16);
+    // righe di prima della scelta: si legge il testo
+    expect(numeroColori({ colori: "blu, rosso" })).toBe(2);
+    expect(numeroColori({})).toBe(1);
+  });
+
+  it("scrive il colore per il preventivo", () => {
+    expect(testoColore({ multicolore: false, colori: " bianco " })).toBe("monocolore bianco");
+    expect(testoColore({ multicolore: false })).toBe("monocolore");
+    expect(testoColore({ multicolore: true, numeroColori: "3", colori: "bianco, rosso, nero" })).toBe("multicolore (3 colori): bianco, rosso, nero");
+    expect(testoColore({ multicolore: true })).toBe("multicolore (2 colori)");
+    expect(testoColore({ colori: "verde" })).toBe("colore verde");
+    expect(testoColore({})).toBe("");
+  });
+
+  it("multicolore costa di più: più materiale e più tempo dallo stesso modello, e la lettura vecchia non vale più", () => {
+    const m = { volume: 500000, area: 40000, ingombro: [100, 100, 100] as [number, number, number], chiuso: true, sottoSbalzi: 0, areaSbalzi: 0, areaOrizzontale: 12000 };
+    const mono = stimaDaModello(m, 1, PROFILI_LETTORE.h3c, { materiale: "PLA", colori: 1, riempimentoPct: null })!;
+    const multi = stimaDaModello(m, 1, PROFILI_LETTORE.h3c, { materiale: "PLA", colori: 3, riempimentoPct: null })!;
+    expect(multi.pesoGrammi).toBeCloseTo(mono.pesoGrammi * 1.1, 0); // 10% di spurgo
+    // due colori in più: 9 secondi per layer ciascuno
+    expect(multi.oreSlicer - mono.oreSlicer).toBeGreaterThan((mono.layer * 2 * 9) / 3600 - 0.02);
+    expect(mono.colori).toBe(1);
+    expect(multi.colori).toBe(3);
+    expect(letturaSuperata(mono, 1)).toBe(false);
+    expect(letturaSuperata(mono, 3)).toBe(true);
+    expect(letturaSuperata(null, 3)).toBe(false);
+    // le letture di prima, senza il dato, non si danno per superate
+    expect(letturaSuperata({ ...mono, colori: undefined }, 3)).toBe(false);
   });
 
   it("dice che cosa manca prima di leggere", () => {

@@ -7,7 +7,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useSharedCloudState } from "@/hooks/useSharedCloudState";
 import { eur, num, uid } from "@/lib/format";
 import { Lettore3d } from "./Lettore3d";
-import { completaMisure, profiloPer, type Lettura } from "@/lib/stampa3d-lettore";
+import { completaMisure, profiloPer, testoColore, type Lettura } from "@/lib/stampa3d-lettore";
 import {
   PARAMETRI_3D_DEFAULT,
   Lavoro3d,
@@ -69,6 +69,9 @@ type Riga = {
   oreFinitura: string;
   /** dati del lettore: colori e riempimento dati dall'utente, e l'ultima lettura fatta */
   colori?: string;
+  /** monocolore o multicolore, e quanti colori: non definito nelle righe fatte prima della scelta */
+  multicolore?: boolean;
+  numeroColori?: string;
   riempimento?: string;
   /** che cosa stampare, detto a parole al lettore */
   indicazioni?: string;
@@ -185,7 +188,7 @@ const scriviCarrello = (righe: Riga[], p: Parametri3d) => {
         }
         const nome = descr ? `Stampa 3D · ${descr}` : "Stampa 3D";
         // Va sul preventivo del cliente: niente ore né stampante, solo cosa riceve.
-        const dettagli = [nomeMateriale(r, p), testoMisure(r), (r.colori ?? "").trim() && `colore ${(r.colori ?? "").trim()}`, l.oreFinitura > 0 ? "finitura inclusa" : "senza finitura"].filter(Boolean).join(" · ");
+        const dettagli = [nomeMateriale(r, p), testoMisure(r), testoColore(r), l.oreFinitura > 0 ? "finitura inclusa" : "senza finitura"].filter(Boolean).join(" · ");
         // la foto sta nella riga del carrello (campo `foto`), non ripetuta dentro i dati del lavoro
         const { immagine, ...senzaFoto } = r;
         righeCarrello.unshift({
@@ -443,6 +446,8 @@ export function Stampa3dView() {
               materiale={nomeMateriale(r, parametri)}
               misureCm={misure(r).map((x) => num0(x))}
               colori={r.colori ?? ""}
+              multicolore={r.multicolore}
+              quantiColori={r.numeroColori ?? ""}
               riempimento={r.riempimento ?? ""}
               indicazioni={r.indicazioni ?? ""}
               lettura={r.lettura ?? null}

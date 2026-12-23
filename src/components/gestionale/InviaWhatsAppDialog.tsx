@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, Globe, Loader2, MessageCircle, Upload } from "lucide-react";
+import { Check, Copy, Globe, Loader2, MessageCircle, Send, Upload } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,9 +9,10 @@ import { toast } from "@/hooks/use-toast";
 import { AnteprimaPdfDialog } from "./AnteprimaPdf";
 import { leggiAzienda } from "@/lib/gestionale/azienda";
 import {
-  GIORNI_LINK, NUMERO_AZIENDA, caricaPdf, invDelDocumentoWhatsApp, linkWhatsApp, numeroInternazionale, numeroLeggibile, registraInvioWhatsApp, testoWhatsApp,
+  GIORNI_LINK, NUMERO_AZIENDA, caricaPdf, codiceDelCollegamento, invDelDocumentoWhatsApp, linkWhatsApp, numeroInternazionale, numeroLeggibile, partiPerModello, registraInvioWhatsApp, testoWhatsApp,
   type DocumentoWhatsApp, type InvioWhatsApp,
 } from "@/lib/gestionale/whatsapp";
+import { esitoDiretto, inviaDiretto, leggiStato, statoDiretto, type StatoDiretto } from "@/lib/gestionale/whatsapp-diretto";
 
 export type DaInviareWhatsApp = {
   documento: DocumentoWhatsApp;
@@ -29,6 +30,8 @@ export type DaInviareWhatsApp = {
  * sulla chat del cliente. Il messaggio lo invia la persona da WhatsApp, non l'app: per questo, aperto WhatsApp,
  * la finestra chiede se il messaggio è partito. Solo il «sì» lo scrive nel registro e sul documento, così si sa
  * con certezza che cosa è stato mandato e non lo si manda due volte.
+ * Se in Impostazioni › Servizi c'è la chiave di Telnyx, il primo pulsante è «Invia ora»: il messaggio col PDF allegato
+ * parte dal numero dell'azienda senza aprire WhatsApp, e il documento risulta inviato da solo.
  */
 export const InviaWhatsAppDialog = ({ invio, onClose, onInviato }: {
   invio: DaInviareWhatsApp | null;
@@ -45,6 +48,10 @@ export const InviaWhatsAppDialog = ({ invio, onClose, onInviato }: {
   const [aperto, setAperto] = useState<"app" | "web" | null>(null);
   /** Che cosa è già partito su WhatsApp per questo documento: si vede prima di aprire la chat, per non mandarlo due volte. */
   const [gia, setGia] = useState<InvioWhatsApp[]>([]);
+  /** L'invio diretto dal Gestionale (Telnyx): acceso se in Impostazioni c'è la chiave. */
+  const [diretto, setDiretto] = useState<StatoDiretto | null>(null);
+  const [invioDiretto, setInvioDiretto] = useState(false);
+  useEffect(() => { let vivo = true; void statoDiretto().then((s) => { if (vivo) setDiretto(s); }); return () => { vivo = false; }; }, []);
   useEffect(() => {
     setGia([]);
     if (!invio) return;
@@ -94,6 +101,37 @@ export const InviaWhatsAppDialog = ({ invio, onClose, onInviato }: {
     toast({ title: "Inviato su WhatsApp", description: `Segnato sul documento: inviato a ${numeroLeggibile(cifre)}.` });
     onInviato?.(cifre);
     onClose();
+  };
+  /** Manda messaggio e PDF dal numero dell'azienda, senza aprire WhatsApp. Poi guarda se è stato consegnato. */
+  const inviaOra = async () => {
+    const codice = codiceDelCollegamento(link);
+    if (!cifre || !link || !codice) return;
+    setInvioDiretto(true);
+    try {
+      const parti = partiPerModello(invio.documento, link);
+      const r = await inviaDiretto({ documentoId: invio.documentoId, numero: cifre, linkCodice: codice, testo, cosa: parti.cosa, riga: parti.riga });
+      toast({
+        title: "Inviato su WhatsApp",
+        description: `A ${numeroLeggibile(cifre)}, col PDF allegato.${r.con_modello ? "" : " Senza modello approvato arriva solo se il cliente vi ha scritto nelle ultime 24 ore: fra poco ti dico se è stato consegnato."}${r.registrato ? "" : " Non sono riuscito a segnarlo sul documento."}`,
+      });
+      onInviato?.(cifre);
+      onClose();
+      // l'esito della consegna arriva dopo qualche secondo: se WhatsApp lo scarta, lo si dice
+      if (r.messaggio_id) {
+        const guarda = async (giro: number) => {
+          try {
+            const e = await esitoDiretto(r.messaggio_id);
+            const s = leggiStato(e.stato);
+            if (s.fallito) toast({ title: "WhatsApp non ha consegnato il messaggio", description: `A ${numeroLeggibile(cifre)}: ${e.errori[0] ?? "il cliente non vi ha scritto nelle ultime 24 ore, oppure il numero non è su WhatsApp"}. Riprova da «Apri WhatsApp».`, variant: "destructive" });
+            else if (s.arrivato) toast({ title: `WhatsApp: ${s.testo}`, description: numeroLeggibile(cifre) });
+            else if (giro < 3) setTimeout(() => void guarda(giro + 1), 8000);
+          } catch { /* l'esito non si riesce a leggere: resta «inviato» */ }
+        };
+        setTimeout(() => void guarda(1), 6000);
+      }
+    } catch (e) {
+      toast({ title: "Non riesco a inviare", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+    } finally { setInvioDiretto(false); }
   };
   const quando = (iso: string) => new Date(iso).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -161,6 +199,14 @@ export const InviaWhatsAppDialog = ({ invio, onClose, onInviato }: {
             <div>
               <Label>Messaggio</Label>
               <Textarea value={testo} onChange={(e) => setTesto(e.target.value)} rows={9} className="font-mono text-xs" />
+              {diretto?.attivo && (
+                <p className="text-xs mt-1">
+                  <b>«Invia ora»</b> manda il messaggio e il PDF allegato dal numero dell'azienda, senza aprire WhatsApp.{" "}
+                  {diretto.modello
+                    ? "Parte col testo approvato da WhatsApp (non quello scritto qui sopra, che serve agli altri due pulsanti)."
+                    : "Finché non c'è un modello approvato, arriva solo ai clienti che vi hanno scritto nelle ultime 24 ore."}
+                </p>
+              )}
               <p className="text-xs text-muted-foreground mt-1">
                 «Apri WhatsApp» apre l'applicazione di WhatsApp installata sul computer (non serve WhatsApp Web);
                 «WhatsApp Web» apre il sito, per chi non ha l'applicazione. In tutti e due il messaggio è già scritto e l'invio lo dai tu: controlla che l'account aperto sia quello
@@ -194,11 +240,16 @@ export const InviaWhatsAppDialog = ({ invio, onClose, onInviato }: {
                   <Globe className="w-4 h-4 mr-1" /> WhatsApp Web
                 </a>
               </Button>
-              <Button asChild data-f10 onClick={() => setAperto("app")}>
+              <Button asChild variant={diretto?.attivo ? "outline" : "default"} {...(diretto?.attivo ? {} : { "data-f10": true })} onClick={() => setAperto("app")}>
                 <a href={linkWhatsApp(cifre, testo)}>
                   <MessageCircle className="w-4 h-4 mr-1" /> Apri WhatsApp
                 </a>
               </Button>
+              {diretto?.attivo && (
+                <Button autoFocus data-f10 disabled={invioDiretto} onClick={() => void inviaOra()}>
+                  {invioDiretto ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Send className="w-4 h-4 mr-1" />} Invia ora
+                </Button>
+              )}
             </>
           ) : (
             <Button disabled><MessageCircle className="w-4 h-4 mr-1" /> Apri WhatsApp</Button>

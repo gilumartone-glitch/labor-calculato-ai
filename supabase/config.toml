@@ -41,3 +41,6 @@ verify_jwt = false
 
 [functions.gestionale-pagamento]
 verify_jwt = false
+
+[functions.gestionale-whatsapp]
+verify_jwt = false

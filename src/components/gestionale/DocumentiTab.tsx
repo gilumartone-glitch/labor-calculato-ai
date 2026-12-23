@@ -769,7 +769,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
                             <td className="py-1 pr-2 whitespace-nowrap tabular-nums">{quandoInvio(w.quando)}</td>
                             <td className="py-1 pr-2">{w.numero ? numeroLeggibile(w.numero) : "—"}</td>
                             <td className={`py-1 whitespace-nowrap font-semibold ${w.stato === "aperto" ? "text-primary" : "text-muted-foreground"}`}>
-                              {w.stato === "aperto" ? (w.canale === "web" ? "Inviato da WhatsApp Web" : "Inviato da WhatsApp") : "Solo preparato"}
+                              {w.stato === "aperto" ? (w.canale === "api" ? "Inviato dal Gestionale (col PDF allegato)" : w.canale === "web" ? "Inviato da WhatsApp Web" : "Inviato da WhatsApp") : "Solo preparato"}
                             </td>
                           </tr>
                         ))}

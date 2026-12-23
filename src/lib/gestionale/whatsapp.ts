@@ -111,6 +111,20 @@ export function testoWhatsApp(
 }
 
 /**
+ * I due pezzi variabili del modello approvato da Meta per l'invio diretto (vedi `whatsapp-diretto.ts`):
+ * che cosa si manda («il preventivo n. 12/2026 del 23/12/2026») e una riga in più col collegamento e il pagamento.
+ * Niente a capo: WhatsApp non li accetta nei parametri di un modello.
+ */
+export function partiPerModello(d: DocumentoWhatsApp, link: string): { cosa: string; riga: string } {
+  const rif = riferimento(d);
+  const una = (t: string) => t.replace(/\s+/g, " ").trim();
+  return {
+    cosa: una(`${NOME[d.tipo].articolo} ${NOME[d.tipo].nome}${rif ? ` ${rif}` : ""}${d.oggetto?.trim() ? ` (${d.oggetto.trim()})` : ""}`),
+    riga: una(`Può scaricarlo anche da qui per ${GIORNI_LINK} giorni: ${link}${d.pagamento?.trim() ? ` — ${d.pagamento.trim()}` : ""}`),
+  };
+}
+
+/**
  * I modi per aprire la chat del destinatario col messaggio già scritto.
  * - app: il protocollo di WhatsApp, lo gestisce il sistema operativo. È l'unico che funziona
  *   sempre, anche dentro l'anteprima: non è una pagina, quindi nessuna regola del browser lo blocca.
@@ -166,9 +180,9 @@ export type InvioWhatsApp = {
   quando: string;
   /** Numero del destinatario, solo cifre col prefisso; null se la chat non è mai stata aperta. */
   numero: string | null;
-  /** `aperto`: WhatsApp è stato aperto col messaggio pronto (l'invio lo conferma la persona). `preparato`: c'è solo il collegamento al PDF. */
+  /** `aperto`: WhatsApp è stato aperto col messaggio pronto (l'invio lo conferma la persona) oppure il messaggio è partito dal Gestionale (canale `api`). `preparato`: c'è solo il collegamento al PDF. */
   stato: "aperto" | "preparato";
-  canale: "app" | "web" | null;
+  canale: "app" | "web" | "api" | null;
 };
 
 /**
@@ -176,7 +190,7 @@ export type InvioWhatsApp = {
  * ad aprire una chat non si ripete, uno rimasto senza apertura compare come «preparato». Dal più recente.
  */
 export function cronologiaWhatsApp(
-  aperture: { creato_il: string; numero: string; canale: "app" | "web"; link_codice: string | null }[],
+  aperture: { creato_il: string; numero: string; canale: "app" | "web" | "api"; link_codice: string | null }[],
   collegamenti: { creato_il: string; codice: string }[],
 ): InvioWhatsApp[] {
   const usati = new Set(aperture.map((a) => a.link_codice).filter(Boolean));

@@ -290,7 +290,7 @@ const writeLocalState = (snap: Record<string, unknown>, draftId?: string | null)
   }
 };
 
-export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode } = {}) => {
+export const DraftTabsBar = ({ secondaryRow, sopraInvia }: { secondaryRow?: React.ReactNode; /** pulsante grande sopra «Invia al Flow» (il Riepilogo) */ sopraInvia?: React.ReactNode } = {}) => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -1312,13 +1312,11 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
           </button>
         </div>
 
-        {/* Seconda riga: tab reparti + Invia al Flow, sempre in linea */}
-        <div className="mx-auto w-full max-w-7xl px-3 sm:px-6 lg:px-8 pb-2 flex items-center gap-2 border-t border-ink/10 pt-2">
-          {/* le schede scorrono di lato quando non ci stanno, così il pulsante non va a capo */}
-          <div className="flex-1 min-w-0 overflow-x-auto">
-            <div className="flex items-center gap-2 w-max">{secondaryRow}</div>
-          </div>
-
+        {/* Seconda riga: a sinistra le schede dei reparti (vanno a capo, mai da scorrere), a destra i due pulsanti grandi uno sull'altro: Riepilogo e Invia al Flow */}
+        <div className="mx-auto w-full max-w-7xl px-3 sm:px-6 lg:px-8 pb-2 flex items-stretch gap-2 border-t border-ink/10 pt-2">
+          <div className="flex-1 min-w-0">{secondaryRow}</div>
+          <div className="shrink-0 flex flex-col gap-1.5 w-36 sm:w-48">
+          {sopraInvia}
 
           <CreateCommessaButton
             label="Invia al Flow"
@@ -1340,10 +1338,12 @@ export const DraftTabsBar = ({ secondaryRow }: { secondaryRow?: React.ReactNode 
               writeLocalState({});
               localStorage.removeItem(ACTIVE_DRAFT_KEY);
             }}
-            triggerClassName="shrink-0 inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-sm text-xs uppercase tracking-wider font-bold shadow-md hover:bg-primary/90 disabled:opacity-40 transition-all"
+            triggerClassName="w-full flex-1 min-h-11 inline-flex items-center justify-center gap-2 px-3 py-2.5 bg-primary text-primary-foreground rounded-sm text-sm uppercase tracking-wider font-bold shadow-md hover:bg-primary/90 disabled:opacity-40 transition-all"
+            wrapperClassName="flex flex-1 w-full"
             hideWarehouseShortcut
             disabled={!activeId || loading}
           />
+          </div>
         </div>
       </div>
 

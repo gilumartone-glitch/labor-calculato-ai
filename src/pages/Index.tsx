@@ -857,15 +857,17 @@ const Index = () => {
       {/* Barra schede progetto + (riga sotto) tab reparti + Storico + Invia al Flow */}
       <DraftTabsBar
         secondaryRow={
-          <nav className="flex items-center gap-1 bg-background border-2 border-dept rounded-sm p-1 overflow-x-auto">
-            {TABS.filter((t) => t.key === "riepilogo" || canDepartment("progettazione", t.key)).map((t) => {
+          <div role="navigation" aria-label="Reparti" className="h-full flex flex-wrap items-center content-center gap-1 bg-background border-2 border-dept rounded-sm p-1">
+            {/* non è un <nav>: sul telefono lo stile generale dei nav li fa scorrere di lato, qui le schede devono andare a capo e vedersi tutte */}
+            {TABS.filter((t) => t.key !== "riepilogo" && canDepartment("progettazione", t.key)).map((t) => {
               const Icon = t.icon;
               const isActive = t.key === activeTab;
               return (
                 <button
                   key={t.key}
                   onClick={() => changeTab(t.key)}
-                  className={`relative shrink-0 inline-flex items-center gap-2 px-2.5 md:px-4 py-2 rounded-sm text-[11px] md:text-xs uppercase tracking-wider font-semibold transition-colors ${
+                  title={t.label}
+                  className={`relative shrink-0 inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-2 rounded-sm text-[11px] md:text-xs uppercase tracking-wider font-semibold transition-colors ${
                     isActive ? "bg-dept text-dept-foreground" : "text-ink/60 hover:text-ink"
                   }`}
                 >
@@ -874,7 +876,17 @@ const Index = () => {
                 </button>
               );
             })}
-          </nav>
+          </div>
+        }
+        sopraInvia={
+          <button
+            type="button"
+            onClick={() => changeTab("riepilogo")}
+            aria-current={activeTab === "riepilogo" ? "page" : undefined}
+            className={`w-full flex-1 min-h-11 inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-sm text-sm uppercase tracking-wider font-bold shadow-md transition-all bg-amber-500 text-ink hover:bg-amber-400 ${activeTab === "riepilogo" ? "ring-2 ring-ink ring-offset-1" : ""}`}
+          >
+            <Sigma className="w-4 h-4" /> Riepilogo
+          </button>
         }
       />
 

@@ -122,6 +122,8 @@ interface CreateCommessaButtonProps {
   getSnapshot?: () => Promise<Snapshot> | Snapshot;
   /** Callback eseguita dopo la creazione effettiva dell'ordine in produzione (es. cleanup draft Progettazione). */
   onAfterSubmit?: () => Promise<void> | void;
+  /** Classe CSS del contenitore del pulsante (per farlo largo quanto la colonna). */
+  wrapperClassName?: string;
   /** Classe CSS custom per il trigger button (sovrascrive lo stile di variant). */
   triggerClassName?: string;
   /** Nasconde il pulsante "Solo magazzino" affiancato. */
@@ -148,6 +150,7 @@ export const CreateCommessaButton = ({
   getSnapshot,
   onAfterSubmit,
   triggerClassName,
+  wrapperClassName,
   hideWarehouseShortcut = false,
   subProjectId = null,
   subProjectName,
@@ -1117,7 +1120,7 @@ export const CreateCommessaButton = ({
 
   return (
     <>
-    <div className="inline-flex items-center gap-2">
+    <div className={wrapperClassName ?? "inline-flex items-center gap-2"}>
       <button
         type="button"
         disabled={disabled}

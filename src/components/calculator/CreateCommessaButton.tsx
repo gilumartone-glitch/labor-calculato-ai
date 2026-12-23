@@ -1280,6 +1280,29 @@ export const CreateCommessaButton = ({
             </div>
           )}
 
+          {/* Nessuna lavorazione da pianificare rilevata: il responsabile generale resta obbligatorio, quindi va potuto scegliere
+              anche qui (prima il campo stava solo dentro la pianificazione e l'invio restava bloccato senza modo di uscirne). */}
+          {!warehouseOnly && activeTasks.filter((t) => PLANNED_DEPTS.includes(t.dept)).length === 0 && (
+            <div className="border-2 border-amber-600/50 bg-amber-50 rounded-sm p-2.5 space-y-2">
+              <div className="font-mono text-[10px] uppercase tracking-widest text-amber-800 font-bold">Nessuna lavorazione da pianificare</div>
+              <p className="text-[12px] text-amber-900">
+                In questa scheda non trovo lavorazioni di reparto (tappezzeria, stampa, costruzione, montaggi…): per questo non compare la pianificazione con date e operatori.
+                Se è una vendita di solo materiale va bene così, oppure chiudi e usa «Solo magazzino». Se invece le lavorazioni ci sono e qui non compaiono, non creare la commessa e segnalalo.
+              </p>
+              <div className="border border-ink/20 rounded-sm p-2 bg-background">
+                <Label className="text-[10px]">Responsabile generale del progetto *</Label>
+                <Select value={generalManager || ""} onValueChange={(v) => patch({ generalManager: v })}>
+                  <SelectTrigger><SelectValue placeholder="Seleziona responsabile generale…" /></SelectTrigger>
+                  <SelectContent>
+                    {profiles.map((o) => (
+                      <SelectItem key={o.id} value={o.id}>{o.display_name ?? o.id.slice(0, 8)}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          )}
+
           {!warehouseOnly && activeTasks.filter((t) => PLANNED_DEPTS.includes(t.dept)).length > 0 && (() => {
             const plannedTasks = activeTasks.filter((t) => PLANNED_DEPTS.includes(t.dept));
             const currentTab = activePlanTab && plannedTasks.some((t) => t.key === activePlanTab)

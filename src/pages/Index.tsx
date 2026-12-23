@@ -704,7 +704,7 @@ const Index = () => {
   });
 
   // Voce "Vendite" calcolata dai carrelli (salesCarts) del draft attivo.
-  const salesSummary = (() => {
+  const riepilogoVendite = (soloSpedizione: boolean) => {
     void workshopTick;
     try {
       const raw = localStorage.getItem(STATE_KEY);
@@ -717,6 +717,8 @@ const Index = () => {
       const vendite: { nome: string; variante: string | null; um: string | null; quantita: number; prezzo: number; categoria: string; indice: number; schede?: SchedaTecnica[] }[] = [];
       let total = 0;
       for (const k of Object.keys(carts)) {
+        // la spedizione ha la sua voce nel riepilogo, non sta fra le vendite
+        if ((k === "spedizione") !== soloSpedizione) continue;
         const list = Array.isArray(carts[k]) ? carts[k] : [];
         for (const [indice, l] of list.entries()) {
           const qty = Number(l?.qty) || 0;
@@ -732,14 +734,16 @@ const Index = () => {
       }
       if (labels.length === 0) return null;
       return {
-        key: "magazzino",
-        label: "Vendite",
+        key: soloSpedizione ? "spedizione" : "magazzino",
+        label: soloSpedizione ? "Spedizione" : "Vendite",
         totals: { materials: total, operations: 0, perimeters: 0, pieces: 0, transports: 0, total },
         details: { materials: labels },
         vendite,
       };
     } catch { return null; }
-  })();
+  };
+  const salesSummary = riepilogoVendite(false);
+  const shippingSummary = riepilogoVendite(true);
 
   const summaryData = (["tappezzeria", "stampa"] as DepartmentKey[]).map((k) => ({
     key: k,
@@ -753,7 +757,7 @@ const Index = () => {
     const s = d.state;
     const hasContent = [s.pieces, s.materials, s.operations, s.perimeters, s.transports].some(rows => rows?.length > 0);
     return hasContent && (d.totals?.total ?? 0) > 0;
-  }).concat(workshopSummaryData as any).concat(salesSummary ? [salesSummary as any] : []);
+  }).concat(workshopSummaryData as any).concat(salesSummary ? [salesSummary as any] : []).concat(shippingSummary ? [shippingSummary as any] : []);
 
   return (
     <div data-dept={activeTab} className="min-h-screen bg-dept-soft/35 transition-colors">

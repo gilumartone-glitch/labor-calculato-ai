@@ -1,4 +1,5 @@
 import { num } from "@/lib/format";
+import { CODICE_TRASPORTO, REPARTO_SPEDIZIONE, eTrasporto } from "./trasporto";
 import type { Catalog, DepartmentState, DepartmentTotals, PieceLine, SubProject } from "@/components/calculator/types";
 import { pieceTotal } from "@/lib/piece";
 import { laboratoryMinimumByPiece } from "@/lib/laboratory-minimum";
@@ -56,7 +57,7 @@ function pesoPezzo(pezzo: PieceLine, listino: Catalog | undefined, cliente: Cust
   } catch { return 0; }
 }
 
-type Voce = { descrizione: string; dettagli: string | null; um: string | null; quantita: number; costo: number; tipo: "lavorazione" | "libera"; schede?: SchedaTecnica[] };
+type Voce = { descrizione: string; dettagli: string | null; um: string | null; quantita: number; costo: number; tipo: "lavorazione" | "libera"; schede?: SchedaTecnica[]; codice?: string };
 
 /** La stessa ripartizione dei pezzi nel riepilogo interno e nel preventivo. */
 export function costiPezziReparto(d: RiepilogoProgetto["departments"][number]): number[] {
@@ -81,7 +82,7 @@ function vociReparto(d: RiepilogoProgetto["departments"][number]): Voce[] {
   // Vendite: una riga per prodotto, con le sue caratteristiche e il prezzo all'unità di misura
   for (const v of d.vendite ?? []) {
     if (!(v.quantita > 0)) continue;
-    voci.push({ descrizione: v.nome.trim() || "Vendita", dettagli: v.variante?.trim() || null, um: v.um?.trim() || null, quantita: v.quantita, costo: v.quantita * (Number(v.prezzo) || 0), tipo: "libera", ...(v.schede?.length ? { schede: v.schede } : {}) });
+    voci.push({ descrizione: v.nome.trim() || "Vendita", dettagli: v.variante?.trim() || null, um: v.um?.trim() || null, quantita: v.quantita, costo: v.quantita * (Number(v.prezzo) || 0), tipo: "libera", ...(v.schede?.length ? { schede: v.schede } : {}), ...(d.key === REPARTO_SPEDIZIONE ? { codice: CODICE_TRASPORTO } : {}) });
   }
   for (const v of d.voci ?? []) {
     if (!(v.quantita > 0) || !(v.prezzo > 0)) continue;
@@ -153,12 +154,12 @@ export function preventivoDaProgettazione(input: RiepilogoProgetto, aliquote: Al
   const scontoFinale = pctSconto(input.sconti?.finale);
   /** Lo sconto delle righe di un reparto: il suo e quello finale insieme. Senza reparto vale solo quello finale. */
   const scontoDi = (reparto?: string) => scontoRiga(reparto ? input.sconti?.reparti?.[reparto] : 0, scontoFinale);
-  const aggiungi = (v: { descrizione: string; dettagli: string | null; prezzo: number; sconto?: number; quantita?: number; um?: string | null; tipo?: "lavorazione" | "libera"; schede?: SchedaTecnica[] }) => {
+  const aggiungi = (v: { descrizione: string; dettagli: string | null; prezzo: number; sconto?: number; quantita?: number; um?: string | null; tipo?: "lavorazione" | "libera"; schede?: SchedaTecnica[]; codice?: string }) => {
     const sconto = v.sconto ?? 0;
     nettoEsatto += v.prezzo * (1 - sconto / 100);
     const quantita = v.quantita && v.quantita > 0 ? v.quantita : 1;
     righe.push({
-      tipo_riga: v.tipo ?? "lavorazione", variante_id: null, codice: null, descrizione: v.descrizione, dettagli: v.dettagli, um: v.um ?? null,
+      tipo_riga: v.tipo ?? "lavorazione", variante_id: null, codice: v.codice ?? null, descrizione: v.descrizione, dettagli: v.dettagli, um: v.um ?? null,
       quantita, prezzo_unitario: quantita === 1 ? arrotonda2(v.prezzo) : arrotonda4(v.prezzo / quantita), sconto_pct: sconto, aliquota_id: aliquotaId,
       ...(v.schede && v.schede.length > 0 ? { schede_tecniche: v.schede } : {}),
     });
@@ -167,18 +168,27 @@ export function preventivoDaProgettazione(input: RiepilogoProgetto, aliquote: Al
     tipo_riga: "nota", variante_id: null, codice: null, descrizione, dettagli: null, um: null, quantita: 0, prezzo_unitario: 0, sconto_pct: 0, aliquota_id: null,
   });
 
-  const reparti = input.departments.filter((d) => d.totals.total > 0);
+  // il trasporto va per ultimo e senza intestazione di reparto: sul documento ha la sua sezione sotto le righe
+  const conTotale = input.departments.filter((d) => d.totals.total > 0);
+  const lavori = conTotale.filter((d) => d.key !== REPARTO_SPEDIZIONE);
+  const reparti = [...lavori, ...conTotale.filter((d) => d.key === REPARTO_SPEDIZIONE)];
+  const coda: (() => void)[] = [];
   for (const d of reparti) {
+    if (d.key === REPARTO_SPEDIZIONE) {
+      const sconto = scontoDi(d.key);
+      coda.push(() => { for (const v of vociReparto(d)) aggiungi({ descrizione: v.descrizione, dettagli: v.dettagli, prezzo: v.costo, sconto, quantita: v.quantita, um: v.um, tipo: v.tipo, codice: CODICE_TRASPORTO }); });
+      continue;
+    }
     // I prezzi del reparto comprendono già il margine.
     const prezzoReparto = d.totals.total;
     const voci = vociReparto(d);
     const sconto = scontoDi(d.key);
-    if (reparti.length > 1 && voci.length > 0) nota(d.label.toUpperCase());
+    if (lavori.length > 1 && voci.length > 0) nota(d.label.toUpperCase());
     let assegnato = 0;
     for (const v of voci) {
       const prezzo = v.costo;
       assegnato += prezzo;
-      aggiungi({ descrizione: v.descrizione, dettagli: v.dettagli, prezzo, sconto, quantita: v.quantita, um: v.um, tipo: v.tipo, schede: v.schede });
+      aggiungi({ descrizione: v.descrizione, dettagli: v.dettagli, prezzo, sconto, quantita: v.quantita, um: v.um, tipo: v.tipo, schede: v.schede, codice: v.codice });
     }
     // quello che il reparto conteggia e che non è una voce elencabile (o tutto il reparto, se non c'è il dettaglio)
     const resto = prezzoReparto - assegnato;
@@ -194,6 +204,8 @@ export function preventivoDaProgettazione(input: RiepilogoProgetto, aliquote: Al
     }
   }
 
+  coda.forEach((f) => f());
+
   // Gli arrotondamenti riga per riga possono spostare il totale di qualche centesimo:
   // la differenza va su una riga a quantità 1 (o, se non ce n'è, su una riga di arrotondamento),
   // così l'imponibile è quello di Progettazione.
@@ -202,7 +214,7 @@ export function preventivoDaProgettazione(input: RiepilogoProgetto, aliquote: Al
   if (scarto !== 0) {
     // il prezzo che, con lo sconto della riga, dà l'importo corretto di `scarto`
     const corretto = (r: RigaBozza) => arrotonda2((importoRiga(r) + scarto) / (1 - r.sconto_pct / 100));
-    const singola = [...righe].reverse().find((r) => r.tipo_riga !== "nota" && r.quantita === 1 && r.sconto_pct < 100
+    const singola = [...righe].reverse().find((r) => r.tipo_riga !== "nota" && !eTrasporto(r) && r.quantita === 1 && r.sconto_pct < 100
       && corretto(r) > 0 && importoRiga({ ...r, prezzo_unitario: corretto(r) }) === arrotonda2(importoRiga(r) + scarto));
     if (singola) singola.prezzo_unitario = corretto(singola);
     else righe.push({ tipo_riga: "libera", variante_id: null, codice: null, descrizione: "Arrotondamento", dettagli: null, um: null, quantita: 1, prezzo_unitario: scarto, sconto_pct: 0, aliquota_id: aliquotaId });

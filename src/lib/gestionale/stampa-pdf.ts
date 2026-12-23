@@ -5,6 +5,7 @@
  */
 import { FONT_PDF, preparaFontPdf } from "./font-pdf";
 import jsPDF from "jspdf";
+import { eTrasporto } from "./trasporto";
 import autoTable from "jspdf-autotable";
 import {
   calcolaTotali, importoRiga, numeroDocumento, testoPercorso,
@@ -331,7 +332,10 @@ export async function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo
   /* ---- Righe ---- */
   const soloQuantita = senzaPrezzi(d.tipo);
   const sconti = d.righe.some((r) => r.tipo_riga !== "nota" && r.sconto_pct > 0);
-  const codici = d.righe.some((r) => t(r.codice));
+  // il trasporto non sta fra le descrizioni: ha la sua sezione sotto le righe
+  const righeCorpo = d.righe.filter((r) => !eTrasporto(r));
+  const trasporti = d.righe.filter(eTrasporto);
+  const codici = righeCorpo.some((r) => t(r.codice));
   const ivaDi = (r: RigaBozza) => {
     const a = d.aliquote.find((x) => x.id === r.aliquota_id);
     return a ? (a.percentuale === 0 ? a.codice : `${quantita(a.percentuale)}%`) : "";
@@ -343,7 +347,7 @@ export async function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo
     // nelle offerte sta solo nei totali, che dicono già imponibile, IVA e totale
     ...(soloQuantita ? [] : ["Prezzo\nunitario", ...(sconti ? ["Sc. %"] : []), "Importo\ntotale", ...(offerta ? [] : ["IVA"])]),
   ];
-  const corpo = d.righe.map((r) => {
+  const corpo = righeCorpo.map((r) => {
     const nota = r.tipo_riga === "nota";
     const descrizione = [t(r.descrizione), ...righeDiTesto(r.dettagli).map((x) => `   ${x}`)].filter(Boolean).join("\n");
     return [
@@ -383,10 +387,30 @@ export async function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo
     didParseCell: (cella) => {
       if (cella.section === "head") cella.cell.styles.halign = colonne[cella.column.index]?.halign ?? "left";
       // le note descrittive si riconoscono dal corsivo
-      if (cella.section === "body" && d.righe[cella.row.index]?.tipo_riga === "nota") cella.cell.styles.fontStyle = "italic";
+      if (cella.section === "body" && righeCorpo[cella.row.index]?.tipo_riga === "nota") cella.cell.styles.fontStyle = "italic";
     },
   });
   y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 5;
+
+  /* ---- Trasporto: la spedizione col corriere, in un riquadro suo sotto le righe ---- */
+  if (trasporti.length > 0) {
+    const largTesto = LARGHEZZA - (soloQuantita ? 6 : 40);
+    const blocchi = trasporti.map((r) => ({
+      testo: [t(r.descrizione), ...righeDiTesto(r.dettagli)].filter(Boolean).flatMap((x) => doc.splitTextToSize(x, largTesto) as string[]),
+      importo: importoRiga(r),
+    }));
+    const alto = 7 + blocchi.reduce((s, b) => s + b.testo.length * 4.2 + 1.5, 0) + 1;
+    spazio(alto + 4);
+    doc.setFillColor(...FONDO); doc.rect(MARGINE, y, LARGHEZZA, alto, "F");
+    stile("bold", 8); doc.text("TRASPORTO", MARGINE + 3, y + 4.6);
+    let yt = y + 9.4;
+    for (const b of blocchi) {
+      b.testo.forEach((riga, i) => { stile(i === 0 ? "bold" : "normal", 9); doc.text(riga, MARGINE + 3, yt + i * 4.2); });
+      if (!soloQuantita) { stile("bold", 9.5); doc.text(euro(b.importo), MARGINE + LARGHEZZA - 3, yt, { align: "right" }); }
+      yt += b.testo.length * 4.2 + 1.5;
+    }
+    y += alto + 5;
+  }
 
   /* ---- Trasporto (DDT e fattura accompagnatoria) ---- */
   if (conTrasporto(d)) {
@@ -435,7 +459,12 @@ export async function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo
     const split = d.esigibilita_iva === "S" && (d.tipo === "fattura" || d.tipo === "nota_credito" || d.tipo === "ordine" || d.tipo === "preventivo");
     const bollo = d.bollo_virtuale && (d.tipo === "fattura" || d.tipo === "nota_credito");
     const daPagare = split ? tot.imponibile : tot.totale;
-    const voci: [string, string, boolean][] = [[offerta ? "Imponibile (IVA esclusa)" : "Imponibile", euro(tot.imponibile), false]];
+    const costoTrasporto = trasporti.reduce((s, r) => s + importoRiga(r), 0);
+    const voci: [string, string, boolean][] = [
+      // col trasporto si dice quanto è la merce e quanto la spedizione, poi l'imponibile che li somma
+      ...(trasporti.length > 0 ? [["Merce e lavorazioni", euro(Math.round((tot.imponibile - costoTrasporto) * 100) / 100), false], ["Trasporto", euro(costoTrasporto), false]] as [string, string, boolean][] : []),
+      [offerta ? "Imponibile (IVA esclusa)" : "Imponibile", euro(tot.imponibile), false],
+    ];
     for (const [id, base] of basi) {
       const a = d.aliquote.find((x) => x.id === id);
       if (!a) continue;

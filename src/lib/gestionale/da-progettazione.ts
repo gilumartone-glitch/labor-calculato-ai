@@ -9,7 +9,7 @@ import type { AliquotaIva, RigaBozza } from "./documenti";
 import { chiavePezzo, dettagliScheda, misureScheda, schedaDaPezzo, type SchedaTecnica } from "./scheda-tecnica";
 import { supabase } from "@/integrations/supabase/client";
 import type { VoceReparto } from "@/lib/falegnameria-preventivo";
-import { confermaDocumento, creaDocumento, importoRiga, salvaBozza, type Anagrafica, type Documento, type Testata } from "./documenti";
+import { confermaDocumento, creaDocumento, importoRiga, numeroDocumento, salvaBozza, trasformaDocumento, type Anagrafica, type Documento, type Testata } from "./documenti";
 import { pctSconto, scontoRiga, type Sconti } from "@/lib/sconti";
 
 /**
@@ -250,6 +250,39 @@ export function testataDaCliente(a: Pick<Anagrafica, "id" | "pagamento" | "esigi
 }
 
 export type PreventivoScheda = Pick<Documento, "id" | "numero" | "anno" | "serie" | "data" | "stato" | "imponibile" | "anagrafica_id"> & { ragione_sociale: string | null };
+/** Preventivo o conferma d'ordine nati da una scheda di Progettazione. */
+export type DocumentoScheda = PreventivoScheda & { tipo: "preventivo" | "ordine" };
+
+/** Preventivi e conferme d'ordine della scheda (non gli annullati), dal più recente. */
+export async function documentiDellaScheda(draftId: string | null): Promise<DocumentoScheda[]> {
+  if (!draftId) return [];
+  const { data, error } = await db.from("gest_documenti")
+    .select("id, tipo, numero, anno, serie, data, stato, imponibile, anagrafica_id, anagrafica:gest_anagrafiche(ragione_sociale)")
+    .eq("design_draft_id", draftId).in("tipo", ["preventivo", "ordine"]).neq("stato", "annullato").order("created_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data as Array<Omit<DocumentoScheda, "ragione_sociale"> & { anagrafica: { ragione_sociale: string } | null }>)
+    .map(({ anagrafica, ...d }) => ({ ...d, imponibile: Number(d.imponibile) || 0, ragione_sociale: anagrafica?.ragione_sociale ?? null }));
+}
+
+/** Quello che conta per la scheda: l'ultimo preventivo e l'ultima conferma d'ordine, preferendo quelli che hanno già il numero. */
+export function documentiCorrenti(docs: DocumentoScheda[]): { preventivo: DocumentoScheda | null; ordine: DocumentoScheda | null } {
+  const ultimo = (tipo: DocumentoScheda["tipo"]) => {
+    const suoi = docs.filter((d) => d.tipo === tipo);
+    return suoi.find((d) => d.stato === "confermato") ?? suoi[0] ?? null;
+  };
+  return { preventivo: ultimo("preventivo"), ordine: ultimo("ordine") };
+}
+
+/** «12/2026 del 23/12/2026»: numero e data insieme, come vanno scritti dappertutto. */
+export const numeroConData = (d: Pick<DocumentoScheda, "numero" | "anno" | "serie" | "data">): string =>
+  d.numero == null ? "" : `${numeroDocumento(d)} del ${d.data.slice(0, 10).split("-").reverse().join("/")}`;
+
+/** Dal preventivo confermato alla conferma d'ordine, che prende subito il numero corrente degli ordini. */
+export async function ordineDaPreventivo(preventivoId: string): Promise<Documento> {
+  const id = await trasformaDocumento(preventivoId, "ordine");
+  try { return await confermaDocumento(id); }
+  catch (e) { throw new Error(`La conferma d'ordine è stata creata in bozza ma non ha preso il numero: ${e instanceof Error ? e.message : String(e)}`); }
+}
 
 /** I preventivi già nati da questa scheda (non quelli annullati), dal più recente. */
 export async function preventiviDellaScheda(draftId: string | null): Promise<PreventivoScheda[]> {
@@ -278,17 +311,18 @@ const testataRichiesta = (r: RichiestaPreventivo): Partial<Testata> => ({
  * (serve il cliente): da lì è un preventivo ufficiale e si può inviare.
  * Se la conferma non riesce il preventivo resta in bozza e l'errore lo dice.
  */
-export async function creaPreventivoDaScheda(r: RichiestaPreventivo, conferma: boolean): Promise<{ id: string; numero: number | null; anno: number | null; serie: string }> {
+export async function creaPreventivoDaScheda(r: RichiestaPreventivo, conferma: boolean, tipo: "preventivo" | "ordine" = "preventivo"): Promise<{ id: string; numero: number | null; anno: number | null; serie: string; data?: string }> {
   if (r.preventivo.righe.length === 0) throw new Error("La scheda non ha ancora costi.");
-  if (conferma && !r.cliente) throw new Error("Per dare il numero al preventivo scegli il cliente.");
-  const id = await creaDocumento("preventivo", { oggetto: r.preventivo.oggetto, design_draft_id: r.draftId });
+  if (conferma && !r.cliente) throw new Error("Per dare il numero scegli il cliente.");
+  // «ordine»: la conferma d'ordine nasce direttamente dalla scheda, senza passare dal preventivo
+  const id = await creaDocumento(tipo, { oggetto: r.preventivo.oggetto, design_draft_id: r.draftId });
   await salvaBozza(id, testataRichiesta(r), r.preventivo.righe, []);
   if (!conferma) return { id, numero: null, anno: null, serie: "" };
   try {
     const d = await confermaDocumento(id);
-    return { id, numero: d.numero, anno: d.anno, serie: d.serie };
+    return { id, numero: d.numero, anno: d.anno, serie: d.serie, data: d.data };
   } catch (e) {
-    throw new Error(`Il preventivo è stato creato in bozza ma non confermato: ${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(`Il documento è stato creato in bozza ma non confermato: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 

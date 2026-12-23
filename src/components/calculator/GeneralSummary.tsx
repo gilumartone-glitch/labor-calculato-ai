@@ -70,7 +70,8 @@ export const GeneralSummary = ({
   /** A sinistra: i conti dei reparti oppure il documento come lo riceve il cliente. */
   const [vista, setVista] = useState<"riepilogo" | "anteprima">("riepilogo");
   const confezioniMancanti = departments.flatMap((d) =>
-    ["tappezzeria", "stampa"].includes(d.key)
+    // il tipo di confezione (fondale, quinta, sipario…) è solo della Tappezzeria
+    d.key === "tappezzeria"
       ? (d.state?.pieces ?? []).filter((p) => !p.confectionType).map((p) => `${d.label}: ${p.productName || "Nuovo pezzo"}`)
       : []);
   const allMaterials = departments.reduce((s, d) => s + d.totals.materials, 0);
@@ -437,6 +438,7 @@ export const GeneralSummary = ({
         <div className="mt-6 pt-6 border-t border-paper/20">
           <CreateCommessaButton
             label="Trasforma in commessa nel Flow"
+            richiedeOrdine
             defaultTitle={schedinaTitle || jobName || ""}
             defaultAmount={total}
             defaultReparto="generale"

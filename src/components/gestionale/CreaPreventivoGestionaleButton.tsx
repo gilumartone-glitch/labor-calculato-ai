@@ -12,9 +12,10 @@ import { eur } from "@/lib/format";
 import { elencoAliquote, leggiCliente, numeroDocumento, type AliquotaIva, type Anagrafica } from "@/lib/gestionale/documenti";
 import { emailCliente } from "@/lib/gestionale/email-documento";
 import {
-  aggiornaBozzaDaScheda, creaPreventivoDaScheda, preventiviDellaScheda, preventivoDaProgettazione,
-  type PreventivoScheda, type RiepilogoProgetto,
+  aggiornaBozzaDaScheda, creaPreventivoDaScheda, documentiDellaScheda, ordineDaPreventivo, preventivoDaProgettazione,
+  type DocumentoScheda, type RiepilogoProgetto,
 } from "@/lib/gestionale/da-progettazione";
+import { ascoltaRichiestaDocumento, avvisaDocumentiScheda, prendiRichiestaDocumento } from "@/lib/apri-documento-cliente";
 import { pdfAnteprimaCliente } from "@/lib/quote-pdf";
 import { AnteprimaPdfDialog } from "./AnteprimaPdf";
 import { SceltaCliente } from "./SceltaCliente";
@@ -48,7 +49,9 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
   const { can } = usePermissions();
   const navigate = useNavigate();
   const [aperto, setAperto] = useState(false);
-  const [dati, setDati] = useState<{ aliquote: AliquotaIva[]; esistenti: PreventivoScheda[]; draftId: string | null; foto: RiepilogoProgetto } | null>(null);
+  const [dati, setDati] = useState<{ aliquote: AliquotaIva[]; esistenti: DocumentoScheda[]; draftId: string | null; foto: RiepilogoProgetto } | null>(null);
+  /** Che cosa nasce dalla scheda: il preventivo, oppure direttamente la conferma d'ordine. */
+  const [tipo, setTipo] = useState<"preventivo" | "ordine">("preventivo");
   const [cliente, setCliente] = useState<Anagrafica | null>(null);
   const [produzione, setProduzione] = useState("");
   const [validita, setValidita] = useState("30");
@@ -58,12 +61,24 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
   /** Il documento si guarda prima di dargli il numero: dopo non si cancella più. */
   const [anteprima, setAnteprima] = useState(false);
 
+  // richiesta arrivata da fuori (barra dei documenti, controllo prima del Flow): la finestra si apre da sola
+  useEffect(() => {
+    const raccogli = () => {
+      const r = prendiRichiestaDocumento();
+      if (!r) return;
+      if (disabled) { toast({ title: "Non si può ancora creare il documento", description: "La scheda non ha costi, oppure manca qualcosa segnalato qui nel Riepilogo.", variant: "destructive" }); return; }
+      setTipo(r.tipo); setAperto(true);
+    };
+    raccogli();
+    return ascoltaRichiestaDocumento(() => setTimeout(raccogli, 0));
+  }, [disabled]);
+
   useEffect(() => {
     if (!aperto) return;
     setDati(null); setCliente(null); setProduzione(""); setOccupato("");
     const draftId = schedaAttiva();
     const foto = riepilogo();
-    Promise.all([elencoAliquote(), preventiviDellaScheda(draftId)])
+    Promise.all([elencoAliquote(), documentiDellaScheda(draftId)])
       .then(([aliquote, esistenti]) => setDati({ aliquote, esistenti, draftId, foto }))
       .catch((e) => { errore(e); setAperto(false); });
     // il cliente messo sulla scheda arriva già scelto (si può comunque cambiare)
@@ -81,26 +96,38 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
 
   const crea = async (conNumero: boolean) => {
     if (!preventivo || !dati) return;
-    if (conNumero && !cliente) { toast({ title: "Scegli il cliente", description: "Per dare il numero al preventivo serve il cliente.", variant: "destructive" }); return; }
+    if (conNumero && !cliente) { toast({ title: "Scegli il cliente", description: "Per dare il numero serve il cliente.", variant: "destructive" }); return; }
+    const nome = tipo === "ordine" ? "Conferma d'ordine" : "Preventivo";
     setOccupato(conNumero ? "numero" : "bozza");
     try {
-      const creato = await creaPreventivoDaScheda(richiesta(), conNumero);
+      const creato = await creaPreventivoDaScheda(richiesta(), conNumero, tipo);
+      avvisaDocumentiScheda();
       if (conNumero) {
         // la scheda prende il nome del cliente col numero del preventivo: così la si ritrova fra le altre
-        if (cliente && dati.draftId) await rinominaSchedaPerCliente({ cliente: cliente.ragione_sociale, preventivo: numeroDocumento(creato) }, dati.draftId);
-        toast({ title: `Preventivo n. ${numeroDocumento(creato)}`, description: mezzo === "niente" ? "Ha preso il numero." : `Ha preso il numero: apro ${MEZZO_LABEL[mezzo]}.` });
+        if (cliente && dati.draftId) await rinominaSchedaPerCliente(tipo === "preventivo" ? { cliente: cliente.ragione_sociale, preventivo: numeroDocumento(creato) } : { cliente: cliente.ragione_sociale }, dati.draftId);
+        toast({ title: `${nome} n. ${numeroDocumento(creato)}`, description: mezzo === "niente" ? "Ha preso il numero." : `Ha preso il numero: apro ${MEZZO_LABEL[mezzo]}.` });
         navigate(mezzo === "niente" ? `/gestionale?doc=${creato.id}` : `/gestionale?doc=${creato.id}&invia=${mezzo}`);
       } else {
-        toast({ title: "Preventivo creato in bozza", description: "Ritoccalo nel Gestionale e conferma per dargli il numero." });
+        toast({ title: `${nome} in bozza`, description: "Ritoccalo nel Gestionale e conferma per dargli il numero." });
         navigate(`/gestionale?doc=${creato.id}`);
       }
     } catch (e) {
       errore(e); setOccupato("");
       // se è rimasto in bozza lo si ritrova subito nell'elenco qui sopra
-      preventiviDellaScheda(dati.draftId).then((esistenti) => setDati((d) => (d ? { ...d, esistenti } : d))).catch(() => undefined);
+      documentiDellaScheda(dati.draftId).then((esistenti) => setDati((d) => (d ? { ...d, esistenti } : d))).catch(() => undefined);
     }
   };
-  const aggiorna = async (p: PreventivoScheda) => {
+  /** Dal preventivo che ha già il numero alla conferma d'ordine, col numero corrente degli ordini. */
+  const inOrdine = async (p: DocumentoScheda) => {
+    setOccupato(p.id);
+    try {
+      const o = await ordineDaPreventivo(p.id);
+      avvisaDocumentiScheda();
+      toast({ title: `Conferma d'ordine n. ${numeroDocumento(o)}`, description: `Nata dal preventivo n. ${numeroDocumento(p)}.` });
+      navigate(`/gestionale?doc=${o.id}`);
+    } catch (e) { errore(e); setOccupato(""); }
+  };
+  const aggiorna = async (p: DocumentoScheda) => {
     if (!preventivo) return;
     setOccupato(p.id);
     try {
@@ -117,7 +144,7 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
       </button>
       <Dialog open={aperto} onOpenChange={(o) => { if (!occupato) setAperto(o); }}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Preventivo al cliente da questo progetto</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{tipo === "ordine" ? "Conferma d'ordine da questo progetto" : "Preventivo al cliente da questo progetto"}</DialogTitle></DialogHeader>
           {!dati || !preventivo ? (
             <div className="grid place-items-center py-10"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
           ) : preventivo.righe.length === 0 ? (
@@ -145,7 +172,7 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
                     {dati.esistenti.map((p) => (
                       <li key={p.id} className="flex flex-wrap items-center gap-2 border border-ink/15 rounded-sm px-2 py-1">
                         <FileText className="w-4 h-4 shrink-0" />
-                        <span>{p.numero == null ? "Preventivo in bozza" : `Preventivo n. ${numeroDocumento(p)}`} del {dataIt(p.data)}</span>
+                        <span>{p.numero == null ? `${p.tipo === "ordine" ? "Conferma d'ordine" : "Preventivo"} in bozza` : `${p.tipo === "ordine" ? "Conferma d'ordine" : "Preventivo"} n. ${numeroDocumento(p)}`} del {dataIt(p.data)}</span>
                         <span className="text-muted-foreground truncate">{p.ragione_sociale ?? "senza cliente"} · {eur(p.imponibile)}</span>
                         {p.imponibile !== preventivo.netto && <Badge variant="outline" className="border-amber-600 text-amber-800">la scheda è cambiata</Badge>}
                         <span className="ml-auto flex gap-1">
@@ -154,16 +181,37 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
                               {occupato === p.id ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-1" />} Aggiorna
                             </Button>
                           )}
+                          {p.tipo === "preventivo" && p.stato === "confermato" && !dati.esistenti.some((x) => x.tipo === "ordine") && (
+                            <Button size="sm" disabled={occupato !== ""} onClick={() => inOrdine(p)} title="Crea la conferma d'ordine da questo preventivo: prende il numero corrente degli ordini">
+                              {occupato === p.id ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Send className="w-4 h-4 mr-1" />} Trasforma in ordine
+                            </Button>
+                          )}
                           <Button size="sm" variant="outline" disabled={occupato !== ""} onClick={() => navigate(`/gestionale?doc=${p.id}`)}>Apri</Button>
                         </span>
                       </li>
                     ))}
                   </ul>
-                  <p className="text-xs text-muted-foreground mt-1">Un preventivo che ha già il numero non si riscrive: se il progetto è cambiato, creane uno nuovo qui sotto.</p>
+                  <p className="text-xs text-muted-foreground mt-1">Un documento che ha già il numero non si riscrive: se il progetto è cambiato, creane uno nuovo qui sotto.</p>
                 </div>
               )}
 
               <div className="grid gap-3">
+                <div>
+                  <Label>Che cosa creare</Label>
+                  <div role="radiogroup" aria-label="Che cosa creare" className="flex flex-wrap gap-2 mt-1">
+                    {(["preventivo", "ordine"] as const).map((t) => (
+                      <Button key={t} type="button" size="sm" role="radio" aria-checked={tipo === t} variant={tipo === t ? "default" : "outline"} onClick={() => setTipo(t)}
+                        onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); setTipo(t === "preventivo" ? "ordine" : "preventivo"); } }}>
+                        {t === "preventivo" ? "Preventivo" : "Direttamente la conferma d'ordine"}
+                      </Button>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {tipo === "ordine"
+                      ? "Salta il preventivo: nasce la conferma d'ordine, col numero corrente degli ordini e la data di oggi. È il documento che serve per mandare il lavoro al Flow."
+                      : "Il preventivo prende il numero corrente dei preventivi e la data di oggi; quando il cliente accetta lo trasformi in conferma d'ordine."} Numero e data si possono correggere dopo, dalla barra Documenti.
+                  </p>
+                </div>
                 <div>
                   <Label>Cliente</Label>
                   <SceltaCliente sceltoId={cliente?.id ?? null} onScegli={(a) => { setCliente(a); if (dati.draftId) { scriviClienteScheda({ id: a.id, nome: a.ragione_sociale }); void rinominaSchedaPerCliente({ cliente: a.ragione_sociale }, dati.draftId); } }}>
@@ -204,7 +252,7 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground -mt-2">
-                «Dai il numero e invia» mostra prima l'anteprima del documento; quando la confermi assegna al preventivo il numero corrente dei preventivi e apre l'invio che hai scelto qui sopra: da quel momento il preventivo non si cancella, al più si annulla.
+                «Dai il numero e invia» mostra prima l'anteprima del documento; quando la confermi assegna il numero corrente ({tipo === "ordine" ? "degli ordini" : "dei preventivi"}) e apre l'invio che hai scelto qui sopra: da quel momento il documento non si cancella, al più si annulla.
                 «Crea in bozza» lo lascia senza numero, da ritoccare nel Gestionale.
               </p>
             </div>
@@ -213,7 +261,7 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
       </Dialog>
       {anteprima && dati && (
         <AnteprimaPdfDialog
-          titolo="Anteprima del preventivo (non ha ancora il numero)"
+          titolo="Anteprima del documento (non ha ancora il numero)"
           nomeFile="Preventivo-anteprima.pdf"
           creaPdf={async () => (await pdfAnteprimaCliente(dati.foto, dati.aliquote, cliente)).byte}
           etichetta={mezzo === "niente" ? "Va bene: dai il numero" : "Va bene: dai il numero e invia"}

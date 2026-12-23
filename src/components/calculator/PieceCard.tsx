@@ -677,7 +677,8 @@ export const PieceCard = ({ index, line, catalog, dept, customerType, labCatalog
 
       {!collapsed && (
       <>
-      {(isTappezzeria || isStampa) && (
+      {/* solo in Tappezzeria: nel Laboratorio (stampa) il tipo di confezione non c'entra */}
+      {isTappezzeria && (
         <div className="mb-4">
           <label htmlFor={`confection-${line.id}`} className="label-cap block mb-1">Tipo di confezione</label>
           <select

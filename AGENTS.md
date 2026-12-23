@@ -140,6 +140,12 @@
 - Gli accessori seguono il calcolo, non il listino: nastro sulle giunzioni e/o sul perimetro, collante a consumo sui m² utili, profili sul perimetro; senza la misura della confezione non si inventano i pezzi (il risultato è `null`).
 - Le righe finiscono in `salesCarts.pavimenti` della scheda di Progettazione, quindi nel Riepilogo come Vendite, nel preventivo del Gestionale e nella commessa, come per il Tappeto danza. Scorciatoia: `/pavimentazioni`.
 
+### Progettazione — preventivo, ordine e Flow
+- Sotto l'intestazione c'è la barra «Documenti» (`DocumentiScheda`): il preventivo e la conferma d'ordine nati dalla scheda (`gest_documenti.design_draft_id`), col numero del Gestionale — preso in ordine, da solo, alla conferma — e SEMPRE la data («12/2026 del 23/12/2026», `numeroConData`). I campi a mano «Passepartout» non ci sono più; i numeri scritti allora restano visibili sulle schede vecchie. I numeri veri finiscono da soli in `passepartoutQuote`/`passepartoutOrder` della scheda, quindi in `pp_preventivo`/`pp_ordine` della commessa.
+- Numero e data di un preventivo o di una conferma d'ordine confermati si correggono dalla barra («Cambia» → funzione `gest_cambia_numero_documento`: mai su fatture, note di credito, DDT; numero non doppio; il numeratore sale e non scende).
+- Per mandare un lavoro al Flow da Progettazione serve la conferma d'ordine col numero (`richiedeOrdine` su `CreateCommessaButton`: barra, Riepilogo, lancio del singolo prodotto). Se manca, una finestra propone: trasformare il preventivo in ordine (`ordineDaPreventivo`), creare direttamente l'ordine (la finestra del Riepilogo, `CreaPreventivoGestionaleButton`, con la scelta «Preventivo / Direttamente la conferma d'ordine»; si apre anche da fuori con `chiediDocumentoCliente`), oppure scrivere numero e data di un ordine fatto fuori dal Gestionale.
+- Il «Tipo di confezione» (fondale, quinta, sipario…) è solo della Tappezzeria: nel Laboratorio (stampa) non si chiede e non blocca il preventivo.
+
 ### Progettazione — barra dei reparti
 - Sotto le schede progetto: a sinistra le schede dei reparti, che vanno a capo e non si scorrono mai di lato (per questo sono un `div role="navigation"` e non un `<nav>`, che sul telefono ha lo scorrimento forzato in `index.css`); a destra, uno sull'altro, i due pulsanti grandi e colorati «Riepilogo» (prop `sopraInvia` di `DraftTabsBar`) e «Invia al Flow». Il Riepilogo non sta più fra le schede. Chi aggiunge un reparto controlla che a 1280 px stia tutto in vista.
 

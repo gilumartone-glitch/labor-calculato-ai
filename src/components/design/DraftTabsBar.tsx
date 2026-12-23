@@ -1340,6 +1340,7 @@ export const DraftTabsBar = ({ secondaryRow, sopraInvia }: { secondaryRow?: Reac
             }}
             triggerClassName="w-full flex-1 min-h-11 inline-flex items-center justify-center gap-2 px-3 py-2.5 bg-primary text-primary-foreground rounded-sm text-sm uppercase tracking-wider font-bold shadow-md hover:bg-primary/90 disabled:opacity-40 transition-all"
             wrapperClassName="flex flex-1 w-full"
+            richiedeOrdine
             hideWarehouseShortcut
             disabled={!activeId || loading}
           />

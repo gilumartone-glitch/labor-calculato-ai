@@ -29,6 +29,8 @@ import Montaggi from "./Montaggi";
 import MagazzinoCalc from "./MagazzinoCalc";
 import { Stampa3dView } from "@/components/calculator/Stampa3dView";
 import { SpedizioneView } from "@/components/calculator/SpedizioneView";
+import { DocumentiScheda } from "@/components/gestionale/DocumentiScheda";
+import { ascoltaRichiestaDocumento } from "@/lib/apri-documento-cliente";
 import { HubLink } from "@/components/HubLink";
 import { DraftTabsBar } from "@/components/design/DraftTabsBar";
 import { NotificationsBell } from "@/components/produzione/NotificationsBell";
@@ -142,6 +144,9 @@ const Index = () => {
     if (k === "stampa") next.delete("tab"); else next.set("tab", k);
     setSearchParams(next, { replace: true });
   };
+
+  // «Crea preventivo / ordine» chiesto dalla barra dei documenti o dal controllo prima del Flow: la finestra sta nel Riepilogo
+  useEffect(() => ascoltaRichiestaDocumento(() => changeTab("riepilogo")), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Carica lo stato iniziale da localStorage STATE_KEY.
    *  La persistenza per-scheda (e la sync cloud) è gestita da DraftTabsBar,
@@ -830,33 +835,11 @@ const Index = () => {
         </div>
       </header>
 
-      {/* Riferimenti gestionale Passepartout */}
-      <div className="mx-auto w-full max-w-7xl px-3 sm:px-6 lg:px-8 pt-3">
-        <div className="flex flex-wrap items-center gap-3 border-2 border-primary bg-primary/10 rounded-sm px-4 py-3">
-          <span className="font-display text-base font-semibold text-ink">Passepartout</span>
-          <label className="flex items-center gap-2 text-sm font-medium">
-            N. preventivo
-            <input
-              value={ppQuote}
-              onChange={(e) => setPpQuote(e.target.value)}
-              placeholder="es. 2026/145"
-              className="h-10 w-44 rounded-sm border-2 border-input bg-background px-3 text-base"
-            />
-          </label>
-          <label className="flex items-center gap-2 text-sm font-medium">
-            N. ordine
-            <input
-              value={ppOrder}
-              onChange={(e) => setPpOrder(e.target.value)}
-              placeholder="es. OC 2026/88"
-              className="h-10 w-44 rounded-sm border-2 border-input bg-background px-3 text-base"
-            />
-          </label>
-          {!ppQuote && !ppOrder && (
-            <span className="text-sm font-semibold text-destructive">Da inserire</span>
-          )}
-        </div>
-      </div>
+      {/* Preventivo e conferma d'ordine della scheda, coi numeri del Gestionale e la data */}
+      <DocumentiScheda
+        vecchi={{ preventivo: ppQuote, ordine: ppOrder }}
+        onNumeri={(n) => { if (n.preventivo && n.preventivo !== ppQuote) setPpQuote(n.preventivo); if (n.ordine && n.ordine !== ppOrder) setPpOrder(n.ordine); }}
+      />
 
       {/* Barra schede progetto + (riga sotto) tab reparti + Storico + Invia al Flow */}
       <DraftTabsBar
@@ -939,6 +922,7 @@ const Index = () => {
                         <CreateCommessaButton
                           ppQuote={ppQuote}
                           ppOrder={ppOrder}
+                          richiedeOrdine
                           label={`Lancia solo "${sp.name}" nel Flow`}
                           defaultTitle={`${(typeof window !== "undefined" ? localStorage.getItem("officina:active-draft-name") : "") || jobName || ""}${sp.name ? " · " + sp.name : ""}`}
                           defaultAmount={summaryData.reduce((s, d) => s + (d.totals?.total ?? 0), 0)}

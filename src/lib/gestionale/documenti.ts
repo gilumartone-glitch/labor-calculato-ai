@@ -499,6 +499,11 @@ export async function annullaDocumento(id: string, motivo: string | null): Promi
   esito(await db.rpc("gest_annulla_documento", { _documento_id: id, _motivo: motivo }));
 }
 
+/** Corregge numero e data di un preventivo o di una conferma d'ordine già confermati (mai le fatture). L'anno è quello della data. */
+export async function cambiaNumeroData(id: string, numero: number, data: string): Promise<Documento> {
+  return normalizzaDocumento(esito<Documento>(await db.rpc("gest_cambia_numero_documento", { _documento_id: id, _numero: numero, _data: data })));
+}
+
 /** Crea una nuova bozza dal documento confermato e ne restituisce l'id. */
 export async function trasformaDocumento(origineId: string, tipo: TipoDocumento): Promise<string> {
   return esito<string>(await db.rpc("gest_deriva_documento", { _origine_id: origineId, _tipo: tipo }));

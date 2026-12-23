@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { leggiClienteScheda } from "@/lib/scheda-cliente";
 import { SceltaDestinazione, type SceltaLuogo } from "@/components/gestionale/SceltaDestinazione";
 import { comeLuogo, controllaDestinazione, salvaDestinazione } from "@/lib/gestionale/destinazioni";
 import { Workflow, Loader2, PackageCheck } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { documentiCorrenti, documentiDellaScheda, numeroConData, ordineDaPreventivo, type DocumentoScheda } from "@/lib/gestionale/da-progettazione";
+import { numeroDocumento } from "@/lib/gestionale/documenti";
+import { avvisaDocumentiScheda, chiediDocumentoCliente, schedaAttivaId } from "@/lib/apri-documento-cliente";
 import {
   Dialog,
   DialogContent,
@@ -122,6 +125,8 @@ interface CreateCommessaButtonProps {
   getSnapshot?: () => Promise<Snapshot> | Snapshot;
   /** Callback eseguita dopo la creazione effettiva dell'ordine in produzione (es. cleanup draft Progettazione). */
   onAfterSubmit?: () => Promise<void> | void;
+  /** Progettazione: prima di mandare al Flow serve la conferma d'ordine della scheda (o il numero di un ordine fatto fuori dal Gestionale). */
+  richiedeOrdine?: boolean;
   /** Classe CSS del contenitore del pulsante (per farlo largo quanto la colonna). */
   wrapperClassName?: string;
   /** Classe CSS custom per il trigger button (sovrascrive lo stile di variant). */
@@ -151,6 +156,7 @@ export const CreateCommessaButton = ({
   onAfterSubmit,
   triggerClassName,
   wrapperClassName,
+  richiedeOrdine = false,
   hideWarehouseShortcut = false,
   subProjectId = null,
   subProjectName,
@@ -363,7 +369,7 @@ export const CreateCommessaButton = ({
       setMontaggiActive(hasMontaggiContentForActiveDraft());
       {
         const ds = readDesignState() as { passepartoutOrder?: string; passepartoutQuote?: string };
-        const ppNum = (ppOrder || ds.passepartoutOrder || "").trim() || (ppQuote || ds.passepartoutQuote || "").trim();
+        const ppNum = ordineVerificato.current || (ppOrder || ds.passepartoutOrder || "").trim() || (ppQuote || ds.passepartoutQuote || "").trim();
         if (ppNum) setForm((f) => ({ ...f, refType: "OC", refNumber: ppNum }));
       }
       {
@@ -1113,6 +1119,33 @@ export const CreateCommessaButton = ({
     }
   };
 
+  /** Numero (con data) dell'ordine con cui si sta lanciando: quello del Gestionale, o quello scritto a mano. */
+  const ordineVerificato = useRef("");
+  const [senzaOrdine, setSenzaOrdine] = useState<{ docs: DocumentoScheda[]; occupato: boolean } | null>(null);
+  const [ordineAMano, setOrdineAMano] = useState("");
+  const apriLancio = () => { patch({ warehouseOnly: false, ...resetLaunchFilters() }); handleOpenChange(true); };
+  const controllaOrdine = async () => {
+    let docs: DocumentoScheda[] = [];
+    try { docs = await documentiDellaScheda(schedaAttivaId()); } catch { /* senza accesso al Gestionale: si chiede il numero a mano */ }
+    const { ordine } = documentiCorrenti(docs);
+    if (ordine?.stato === "confermato") { ordineVerificato.current = numeroConData(ordine); apriLancio(); return; }
+    setOrdineAMano((ppOrder || String((readDesignState() as { passepartoutOrder?: string }).passepartoutOrder ?? "")).trim());
+    setSenzaOrdine({ docs, occupato: false });
+  };
+  const ordineDalPreventivo = async (preventivoId: string) => {
+    setSenzaOrdine((s) => (s ? { ...s, occupato: true } : s));
+    try {
+      const o = await ordineDaPreventivo(preventivoId);
+      avvisaDocumentiScheda();
+      toast.success(`Conferma d'ordine n. ${numeroDocumento(o)} creata`);
+      ordineVerificato.current = numeroConData({ numero: o.numero, anno: o.anno, serie: o.serie, data: o.data });
+      setSenzaOrdine(null); apriLancio();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e));
+      avvisaDocumentiScheda(); setSenzaOrdine(null);
+    }
+  };
+
   const triggerClass =
     variant === "primary"
       ? "inline-flex items-center gap-1.5 px-3 py-2 bg-primary text-primary-foreground rounded-sm text-xs uppercase tracking-wider font-semibold hover:bg-primary/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
@@ -1126,7 +1159,7 @@ export const CreateCommessaButton = ({
         disabled={disabled}
         className={triggerClassName ?? triggerClass}
         title={label}
-        onClick={() => { patch({ warehouseOnly: false, ...resetLaunchFilters() }); handleOpenChange(true); }}
+        onClick={() => { if (richiedeOrdine) void controllaOrdine(); else apriLancio(); }}
       >
         <Workflow className={variant === "primary" ? "w-3.5 h-3.5" : "w-3 h-3"} />
         {label}
@@ -1549,6 +1582,48 @@ export const CreateCommessaButton = ({
       onConfirm={onWarehouseConfirm}
       saving={saving}
     />
+    {/* Prima del Flow: serve la conferma d'ordine della scheda */}
+    <Dialog open={!!senzaOrdine} onOpenChange={(o) => { if (!o && !senzaOrdine?.occupato) setSenzaOrdine(null); }}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader><DialogTitle>Prima serve la conferma d'ordine</DialogTitle></DialogHeader>
+        {senzaOrdine && (() => {
+          const { preventivo, ordine } = documentiCorrenti(senzaOrdine.docs);
+          return (
+            <div className="grid gap-3 text-sm">
+              <p>Al Flow va un lavoro ordinato: questa scheda non ha ancora una conferma d'ordine col numero.</p>
+              {ordine && ordine.stato === "bozza" && (
+                <Button autoFocus variant="default" onClick={() => navigate(`/gestionale?doc=${ordine.id}`)}>Apri la conferma d'ordine in bozza e confermala</Button>
+              )}
+              {!ordine && preventivo?.stato === "confermato" && (
+                <Button autoFocus disabled={senzaOrdine.occupato} onClick={() => void ordineDalPreventivo(preventivo.id)}>
+                  Trasforma in ordine il preventivo n. {numeroDocumento(preventivo)} e continua
+                </Button>
+              )}
+              {!ordine && (
+                <Button autoFocus={preventivo?.stato !== "confermato"} variant={preventivo?.stato === "confermato" ? "outline" : "default"} disabled={senzaOrdine.occupato}
+                  onClick={() => { setSenzaOrdine(null); chiediDocumentoCliente("ordine"); }}>
+                  Crea direttamente la conferma d'ordine (numero automatico)
+                </Button>
+              )}
+              {!ordine && !preventivo && (
+                <Button variant="outline" disabled={senzaOrdine.occupato} onClick={() => { setSenzaOrdine(null); chiediDocumentoCliente("preventivo"); }}>Crea prima il preventivo</Button>
+              )}
+              <form className="grid gap-1.5 border-t border-ink/15 pt-3" onSubmit={(e) => {
+                e.preventDefault();
+                if (!ordineAMano.trim()) { toast.error("Scrivi numero e data dell'ordine"); return; }
+                ordineVerificato.current = ordineAMano.trim(); setSenzaOrdine(null); apriLancio();
+              }}>
+                <Label htmlFor="ordine-a-mano">Ordine fatto fuori dal Gestionale (Passepartout): numero e data</Label>
+                <div className="flex gap-2">
+                  <Input id="ordine-a-mano" value={ordineAMano} onChange={(e) => setOrdineAMano(e.target.value)} placeholder="es. 88/2026 del 20/12/2026" />
+                  <Button type="submit" variant="outline" disabled={senzaOrdine.occupato}>Continua</Button>
+                </div>
+              </form>
+            </div>
+          );
+        })()}
+      </DialogContent>
+    </Dialog>
     </>
   );
 };

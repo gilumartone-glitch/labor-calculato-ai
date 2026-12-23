@@ -16,7 +16,12 @@ const initial: PieceLine = {
 };
 afterEach(cleanup);
 
-it.each(["tappezzeria", "stampa"])("richiede una scelta esplicita di confezione nel reparto %s e la conserva", (dept) => {
+it("nel Laboratorio (stampa) il tipo di confezione non c'è: è solo della Tappezzeria", () => {
+  render(<PieceCard index={0} line={{ ...initial, perimeters: [] }} catalog={catalog} dept="stampa" onRemove={() => {}} onChange={() => {}} />);
+  expect(screen.queryByLabelText("Tipo di confezione")).toBeNull();
+});
+
+it.each(["tappezzeria"])("richiede una scelta esplicita di confezione nel reparto %s e la conserva", (dept) => {
   let saved: PieceLine = { ...initial, perimeters: [] };
   const Editor = () => {
     const [line, setLine] = useState<PieceLine>(saved);

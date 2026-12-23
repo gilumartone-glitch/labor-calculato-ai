@@ -91,7 +91,8 @@ export const extractMaterialsFromSnapshot = (snap: any): SnapshotMaterial[] => {
     {};
   for (const cartKey of Object.keys(carts || {})) {
     // La stampa 3D si produce in laboratorio: non è un prodotto da verificare a magazzino.
-    if (cartKey === "stampa3d") continue;
+    // né la stampa 3D né la spedizione sono materiale da prelevare a magazzino
+    if (cartKey === "stampa3d" || cartKey === "spedizione") continue;
     const lines = Array.isArray(carts[cartKey]) ? carts[cartKey] : [];
     for (const l of lines) {
       const name: string = String(l?.name ?? "").trim();

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { leggiSconti, type Sconti } from "@/lib/sconti";
 import { motion, AnimatePresence } from "framer-motion";
-import { Calculator, Scissors, Printer, Hammer, Wrench, Sigma, Users, User, RotateCcw, Warehouse, Box } from "lucide-react";
+import { Calculator, Scissors, Printer, Hammer, Wrench, Sigma, Users, User, RotateCcw, Warehouse, Box, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { useSearchParams } from "react-router-dom";
 import { DepartmentView } from "@/components/calculator/DepartmentView";
@@ -28,6 +28,7 @@ import Falegnameria from "./Falegnameria";
 import Montaggi from "./Montaggi";
 import MagazzinoCalc from "./MagazzinoCalc";
 import { Stampa3dView } from "@/components/calculator/Stampa3dView";
+import { SpedizioneView } from "@/components/calculator/SpedizioneView";
 import { HubLink } from "@/components/HubLink";
 import { DraftTabsBar } from "@/components/design/DraftTabsBar";
 import { NotificationsBell } from "@/components/produzione/NotificationsBell";
@@ -38,7 +39,7 @@ import { getProductWorks } from "@/components/calculator/types";
 import { withoutSalesLine } from "@/lib/sales-cart";
 import { schedaConFoto, type SchedaTecnica } from "@/lib/gestionale/scheda-tecnica";
 
-type TabKey = DepartmentKey | "magazzino" | "stampa3d" | "montaggi" | "riepilogo";
+type TabKey = DepartmentKey | "magazzino" | "stampa3d" | "montaggi" | "spedizione" | "riepilogo";
 
 const TABS: {
   key: TabKey;
@@ -90,6 +91,13 @@ const TABS: {
     template: { url: "", name: "" },
   },
   {
+    key: "spedizione",
+    label: "Spedizione",
+    icon: Truck,
+    description: "Prezzi di Arco e TNT da destinazione, peso e misure; la spedizione si aggiunge al prezzo.",
+    template: { url: "", name: "" },
+  },
+  {
     key: "riepilogo",
     label: "Riepilogo",
     icon: Sigma,
@@ -118,13 +126,13 @@ const Index = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = (() => {
     const t = searchParams.get("tab") as TabKey | null;
-    const valid: TabKey[] = ["tappezzeria", "stampa", "falegnameria", "magazzino", "stampa3d", "montaggi", "riepilogo"];
+    const valid: TabKey[] = ["tappezzeria", "stampa", "falegnameria", "magazzino", "stampa3d", "montaggi", "spedizione", "riepilogo"];
     return t && valid.includes(t) ? t : "stampa";
   })();
   const [activeTab, setActiveTab] = useState<TabKey>(initialTab);
   useEffect(() => {
     const t = searchParams.get("tab") as TabKey | null;
-    const valid: TabKey[] = ["tappezzeria", "stampa", "falegnameria", "magazzino", "stampa3d", "montaggi", "riepilogo"];
+    const valid: TabKey[] = ["tappezzeria", "stampa", "falegnameria", "magazzino", "stampa3d", "montaggi", "spedizione", "riepilogo"];
     if (t && valid.includes(t) && t !== activeTab) setActiveTab(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
@@ -879,7 +887,7 @@ const Index = () => {
         {activeTab !== "riepilogo" && !canDepartment("progettazione", activeTab, "write") && <p className="mb-4 text-muted-foreground">Reparto in sola lettura</p>}
         {/* Barra prodotti finiti (sub-progetti): raggruppa le lavorazioni dei reparti
             per prodotto finito all'interno dello stesso progetto madre. */}
-        {activeTab !== "riepilogo" && activeTab !== "magazzino" && activeTab !== "stampa3d" && (
+        {activeTab !== "riepilogo" && activeTab !== "magazzino" && activeTab !== "stampa3d" && activeTab !== "spedizione" && (
           <div className="mb-4">
             <SubProjectBar
               subProjects={subProjects}
@@ -995,6 +1003,8 @@ const Index = () => {
               <MagazzinoCalc scopeKey={`${(typeof window !== "undefined" ? localStorage.getItem("officina:active-draft") : "") || "default"}::${activeSubProjectId ?? "_none"}`} />
             ) : activeTab === "stampa3d" ? (
               <Stampa3dView />
+            ) : activeTab === "spedizione" ? (
+              <SpedizioneView />
             ) : activeTab === "montaggi" ? (
               <Montaggi embedded />
             ) : (

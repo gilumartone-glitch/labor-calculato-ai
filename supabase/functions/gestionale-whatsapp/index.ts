@@ -90,6 +90,19 @@ async function leggiImpostazione(admin: Db): Promise<Impostazione> {
   } catch { return { modello: "", lingua: "it" }; }
 }
 
+/**
+ * Il profilo di messaggistica di Telnyx da cui parte il numero. Per un numero che non è di Telnyx (il nostro, in
+ * coexistence) va indicato a ogni invio: senza, Telnyx risponde «10004 Invalid source number».
+ * Si prende quello col nome che parla di WhatsApp; se non c'è, il primo. Si crea nel portale di Telnyx e va assegnato al numero.
+ */
+async function profiloMessaggi(chiave: string): Promise<string> {
+  const elenco = (await telnyx(chiave, "GET", "/messaging_profiles?page[size]=50"))?.data;
+  const profili: Dati[] = Array.isArray(elenco) ? elenco.filter((p: Dati) => typeof p?.id === "string" && p.enabled !== false) : [];
+  const scelto = profili.find((p) => /whatsapp/i.test(String(p.name ?? ""))) ?? profili[0];
+  if (!scelto) throw new Errore("Su Telnyx manca il profilo di messaggistica del numero: si crea in Messaging e si assegna al numero WhatsApp.", 409);
+  return scelto.id;
+}
+
 /** Una riga per i parametri di un modello: WhatsApp non accetta a capo, tabulazioni o più di quattro spazi di fila. */
 const inRiga = (t: unknown, max: number) => String(t ?? "").replace(/[\r\n\t]+/g, " ").replace(/ {2,}/g, " ").trim().slice(0, max);
 
@@ -162,7 +175,7 @@ Deno.serve(async (req) => {
           }
         : { type: "document", document: { ...documento, caption: String(corpo.testo ?? "").trim().slice(0, 1000) } };
 
-      const risposta = await telnyx(chiave, "POST", "/messages/whatsapp", { from: MITTENTE, to: `+${numero}`, whatsapp_message: messaggio });
+      const risposta = await telnyx(chiave, "POST", "/messages/whatsapp", { from: MITTENTE, to: `+${numero}`, messaging_profile_id: await profiloMessaggi(chiave), whatsapp_message: messaggio });
       const id = String(risposta?.data?.id ?? "");
       const statoInvio = String(risposta?.data?.to?.[0]?.status ?? "queued");
 

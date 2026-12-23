@@ -3,7 +3,7 @@ import { AutofatturaDialog } from "./AutofatturaDialog";
 import { FatturaMexalDialog, RigaFatturaMexal, SceltaPeriodo } from "./FattureMexal";
 import { fattureDaMexal, nelPeriodo, type FatturaDaMexal, type Periodo } from "@/lib/gestionale/prima-nota-storica";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Workflow, MessageCircle, ArrowLeft, Plus, Loader2, Trash2, Check, Ban, ArrowRight, ChevronDown, ChevronsUpDown, Save, ArrowUp, ArrowDown, UserPlus, FileCode2, Printer, Search, Mail, MailCheck, PencilRuler, Hammer } from "lucide-react";
+import { Workflow, MessageCircle, ArrowLeft, Plus, Loader2, Trash2, Check, Ban, ArrowRight, ChevronDown, ChevronsUpDown, Save, ArrowUp, ArrowDown, UserPlus, FileCode2, Printer, Search, Mail, MailCheck, PencilRuler, Hammer , Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -20,7 +20,7 @@ import { descriviVariante, type Articolo, type Variante } from "@/lib/gestionale
 import {
   TIPI_DOCUMENTO, TIPO_LABEL, TIPO_LABEL_PLURALE, TIPO_RIGA_LABEL, TRASFORMAZIONI, isPassivo,
   annullaDocumento, calcolaTotali, confermaDocumento, creaDocumento, documentiCollegati, elencoDocumenti,
-  chiudiImpegno, famigliaDocumenti, filtraDocumenti, generaScadenze, importoRiga, leggiDocumento, muoveMagazzino, percorsoDocumento, rigaVuota, salvaBozza, sommaPezze, testoPercorso, titoloDocumento, trasformaDocumento,
+  chiudiImpegno, famigliaDocumenti, filtraDocumenti, generaScadenze, importoRiga, leggiDocumento, muoveMagazzino, percorsoDocumento, rigaVuota, salvaBozza, modificaConfermato, sommaPezze, testoPercorso, titoloDocumento, trasformaDocumento,
   type AliquotaIva, type Anagrafica, type Documento, type NodoPercorso, type PassoPercorso, type PezzaRiga, type RiepilogoIva, type RigaBozza, type Testata,
   type TipoDocumento, type TipoRiga,
 } from "@/lib/gestionale/documenti";
@@ -230,6 +230,8 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   const [famiglia, setFamiglia] = useState<Map<string, NodoPercorso>>(new Map());
   const [modificato, setModificato] = useState(false);
   const [occupato, setOccupato] = useState(false);
+  /** Si sta modificando un documento che ha già il numero. */
+  const [inModifica, setInModifica] = useState(false);
   const [nuovaAnagrafica, setNuovaAnagrafica] = useState(false);
   const [fatturaElettronica, setFatturaElettronica] = useState(false);
   const [autofattura, setAutofattura] = useState(false);
@@ -292,6 +294,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
       setIva(i);
       setCollegati(c);
       setModificato(false);
+      setInModifica(false);
     } catch (e) { errore(e); } finally { setLoading(false); }
   }, [documentoId]);
 
@@ -407,7 +410,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   /** Torna alla scheda di Progettazione da cui è nato il preventivo, per modificarla. */
   const apriProgettazione = async () => {
     if (!documento?.design_draft_id) return;
-    if (modificato) { toast({ title: "Salva prima la bozza", description: "Ci sono modifiche non salvate su questo preventivo.", variant: "destructive" }); return; }
+    if (modificato) { toast({ title: "Salva prima le modifiche", description: "Ci sono modifiche non salvate su questo documento.", variant: "destructive" }); return; }
     setOccupato(true);
     try {
       const scheda = await schedaProgettazione(documento.design_draft_id);
@@ -419,7 +422,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
         title: `Apro «${scheda.nome}» in Progettazione`,
         description: documento.stato === "bozza"
           ? "Dopo le modifiche: Riepilogo generale › Preventivo al cliente › Aggiorna, e questa bozza prende i valori nuovi."
-          : "Questo preventivo ha già il numero e non si riscrive: dopo le modifiche, da Preventivo al cliente ne crei uno nuovo.",
+          : "Dopo le modifiche: Riepilogo generale › Preventivo al cliente › Aggiorna, e questo documento prende i valori nuovi tenendo il suo numero.",
       });
       navigate(`/preventivi?draft=${documento.design_draft_id}`);
     } catch (e) { errore(e); } finally { setOccupato(false); }
@@ -477,7 +480,9 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
     setRiga(i, { pezze, ...(somma > 0 ? { quantita: somma } : {}) });
   };
   const bozza = documento.stato === "bozza";
-  const modificabile = bozza && puoScrivere;
+  /** Preventivo o conferma d'ordine col numero: si può riaprire e modificare, restando lo stesso documento. */
+  const correggibile = puoScrivere && documento.stato === "confermato" && (documento.tipo === "preventivo" || documento.tipo === "ordine");
+  const modificabile = puoScrivere && (bozza || (correggibile && inModifica));
   const scelte = anagrafiche.filter((a) => (passivo ? a.is_fornitore : a.is_cliente) || a.id === testata.anagrafica_id);
   const anagrafica = anagrafiche.find((a) => a.id === testata.anagrafica_id) ?? null;
   const intestatario = documento.intestatario ?? anagrafica;
@@ -546,7 +551,13 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
     }
     setOccupato(true);
     try {
-      await salvaBozza(documento.id, testata, righe, idEsistenti);
+      if (bozza) await salvaBozza(documento.id, testata, righe, idEsistenti);
+      else {
+        // ha già il numero: resta lo stesso documento, la data e il numero non si toccano da qui
+        const { data: _data, ...campi } = testata;
+        await modificaConfermato(documento.id, campi, righe);
+        toast({ title: "Modifiche salvate", description: `${titoloDocumento(documento)}: è lo stesso documento, aggiornato.` });
+      }
       await carica();
       return true;
     } catch (e) { errore(e); return false; } finally { setOccupato(false); }
@@ -616,12 +627,25 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
           <Badge variant={STATO_VARIANT[documento.stato]}>{documento.stato}</Badge>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {modificabile && (
+          {modificabile && bozza && (
             <>
               <Button size="sm" variant="outline" data-f10 disabled={occupato || !modificato} onClick={() => salva()}>
                 {occupato ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Save className="w-4 h-4 mr-1" />}Salva bozza
               </Button>
               <Button size="sm" data-f10 disabled={occupato} onClick={conferma}><Check className="w-4 h-4 mr-1" /> Conferma</Button>
+            </>
+          )}
+          {correggibile && !inModifica && (
+            <Button size="sm" disabled={occupato} onClick={() => setInModifica(true)} title="Modifica questo documento: note, righe, prezzi. Resta lo stesso, con lo stesso numero">
+              <Pencil className="w-4 h-4 mr-1" /> Modifica
+            </Button>
+          )}
+          {correggibile && inModifica && (
+            <>
+              <Button size="sm" data-f10 disabled={occupato || !modificato} onClick={() => salva()}>
+                {occupato ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Save className="w-4 h-4 mr-1" />}Salva modifiche
+              </Button>
+              <Button size="sm" variant="outline" disabled={occupato} onClick={() => void carica()}>Annulla modifiche</Button>
             </>
           )}
           {documento.design_draft_id && (documento.tipo === "preventivo" || documento.tipo === "ordine") && (
@@ -804,11 +828,11 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           <div>
             <Label>Data</Label>
-            <Input type="date" value={testata.data} disabled={!modificabile} onChange={(e) => e.target.value && setT("data", e.target.value)} />
+            <Input type="date" value={testata.data} disabled={!modificabile || !bozza} title={bozza ? undefined : "Numero e data si correggono da Progettazione, barra Documenti › Cambia"} onChange={(e) => e.target.value && setT("data", e.target.value)} />
           </div>
           <div className="md:col-span-2">
             <Label>{passivo ? "Fornitore" : "Cliente"}</Label>
-            {bozza ? (
+            {modificabile || bozza ? (
               <div className="flex gap-2">
                 <AnagraficaPicker anagrafiche={scelte} valore={testata.anagrafica_id} disabled={!modificabile} onSelect={scegliAnagrafica} />
                 {modificabile && (

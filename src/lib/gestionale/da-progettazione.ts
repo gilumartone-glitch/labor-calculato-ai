@@ -9,7 +9,7 @@ import type { AliquotaIva, RigaBozza } from "./documenti";
 import { chiavePezzo, dettagliScheda, misureScheda, schedaDaPezzo, type SchedaTecnica } from "./scheda-tecnica";
 import { supabase } from "@/integrations/supabase/client";
 import type { VoceReparto } from "@/lib/falegnameria-preventivo";
-import { confermaDocumento, creaDocumento, importoRiga, numeroDocumento, salvaBozza, trasformaDocumento, type Anagrafica, type Documento, type Testata } from "./documenti";
+import { confermaDocumento, creaDocumento, importoRiga, modificaConfermato, numeroDocumento, salvaBozza, trasformaDocumento, type Anagrafica, type Documento, type Testata } from "./documenti";
 import { pctSconto, scontoRiga, type Sconti } from "@/lib/sconti";
 
 /**
@@ -326,12 +326,21 @@ export async function creaPreventivoDaScheda(r: RichiestaPreventivo, conferma: b
   }
 }
 
-/** Riporta su una bozza già creata i valori di adesso della scheda (righe e, se scelto, cliente). */
+/**
+ * Riporta sul documento già creato i valori di adesso della scheda (righe e, se scelto, cliente).
+ * Vale per la bozza e anche per il preventivo o la conferma d'ordine che hanno già il numero: resta lo stesso documento.
+ */
 export async function aggiornaBozzaDaScheda(documentoId: string, r: RichiestaPreventivo): Promise<void> {
   if (r.preventivo.righe.length === 0) throw new Error("La scheda non ha ancora costi.");
   const { data: doc, error } = await db.from("gest_documenti").select("stato").eq("id", documentoId).single();
   if (error) throw new Error(error.message);
-  if (doc.stato !== "bozza") throw new Error("Questo preventivo ha già il numero: non si riscrive. Creane uno nuovo.");
+  if (doc.stato === "confermato") {
+    // dalla scheda arrivano le righe e l'oggetto; cliente, pagamento, note e il resto restano quelli scritti sul documento
+    // (si cambiano dal Gestionale, con «Modifica»)
+    await modificaConfermato(documentoId, { oggetto: r.preventivo.oggetto, ...(r.produzione.trim() ? { produzione: r.produzione.trim() } : {}) }, r.preventivo.righe);
+    return;
+  }
+  if (doc.stato !== "bozza") throw new Error("Questo documento è annullato: non si riscrive.");
   const { data: righe, error: e2 } = await db.from("gest_documenti_righe").select("id").eq("documento_id", documentoId);
   if (e2) throw new Error(e2.message);
   await salvaBozza(documentoId, testataRichiesta(r), r.preventivo.righe, (righe as { id: string }[]).map((x) => x.id));

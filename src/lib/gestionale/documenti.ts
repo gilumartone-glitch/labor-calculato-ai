@@ -499,6 +499,15 @@ export async function annullaDocumento(id: string, motivo: string | null): Promi
   esito(await db.rpc("gest_annulla_documento", { _documento_id: id, _motivo: motivo }));
 }
 
+/**
+ * Riscrive testata e righe di un preventivo o di una conferma d'ordine che hanno già il numero: il documento resta
+ * quello (numero, anno, data). Si rifiuta se ne è già nato un altro documento, e su fatture, DDT e documenti dei fornitori.
+ */
+export async function modificaConfermato(id: string, testata: Partial<Testata>, righe: RigaBozza[]): Promise<Documento> {
+  const elenco = righe.map(({ pezze: _pezze, ...r }) => r);
+  return normalizzaDocumento(esito<Documento>(await db.rpc("gest_modifica_documento", { _documento_id: id, _testata: testata, _righe: elenco })));
+}
+
 /** Corregge numero e data di un preventivo o di una conferma d'ordine già confermati (mai le fatture). L'anno è quello della data. */
 export async function cambiaNumeroData(id: string, numero: number, data: string): Promise<Documento> {
   return normalizzaDocumento(esito<Documento>(await db.rpc("gest_cambia_numero_documento", { _documento_id: id, _numero: numero, _data: data })));

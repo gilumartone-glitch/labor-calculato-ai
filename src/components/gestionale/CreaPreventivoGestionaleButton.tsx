@@ -132,7 +132,8 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
     setOccupato(p.id);
     try {
       await aggiornaBozzaDaScheda(p.id, { ...richiesta(), cliente: cliente ?? null });
-      toast({ title: "Bozza aggiornata", description: "Le righe ora riportano i valori della scheda." });
+      avvisaDocumentiScheda();
+      toast({ title: p.numero == null ? "Bozza aggiornata" : `Documento n. ${numeroDocumento(p)} aggiornato`, description: "Le righe ora riportano i valori della scheda." });
       navigate(`/gestionale?doc=${p.id}`);
     } catch (e) { errore(e); setOccupato(""); }
   };
@@ -176,8 +177,8 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
                         <span className="text-muted-foreground truncate">{p.ragione_sociale ?? "senza cliente"} · {eur(p.imponibile)}</span>
                         {p.imponibile !== preventivo.netto && <Badge variant="outline" className="border-amber-600 text-amber-800">la scheda è cambiata</Badge>}
                         <span className="ml-auto flex gap-1">
-                          {p.stato === "bozza" && (
-                            <Button size="sm" variant="outline" disabled={occupato !== ""} onClick={() => aggiorna(p)} title="Riscrive le righe della bozza con i valori di adesso">
+                          {(p.stato === "bozza" || p.stato === "confermato") && (
+                            <Button size="sm" variant={p.imponibile !== preventivo.netto ? "default" : "outline"} disabled={occupato !== ""} onClick={() => aggiorna(p)} title="Riscrive le righe di questo documento con i valori di adesso: resta lo stesso, col suo numero">
                               {occupato === p.id ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-1" />} Aggiorna
                             </Button>
                           )}
@@ -191,7 +192,7 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
                       </li>
                     ))}
                   </ul>
-                  <p className="text-xs text-muted-foreground mt-1">Un documento che ha già il numero non si riscrive: se il progetto è cambiato, creane uno nuovo qui sotto.</p>
+                  <p className="text-xs text-muted-foreground mt-1">Se il progetto è cambiato, «Aggiorna» riscrive quel documento: resta lo stesso, col suo numero. Qui sotto ne crei un altro solo se ti serve un duplicato.</p>
                 </div>
               )}
 

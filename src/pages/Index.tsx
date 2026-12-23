@@ -757,7 +757,7 @@ const Index = () => {
     const s = d.state;
     const hasContent = [s.pieces, s.materials, s.operations, s.perimeters, s.transports].some(rows => rows?.length > 0);
     return hasContent && (d.totals?.total ?? 0) > 0;
-  }).concat(workshopSummaryData as any).concat(salesSummary ? [salesSummary as any] : []).concat(shippingSummary ? [shippingSummary as any] : []);
+  }).concat(workshopSummaryData as any).concat(salesSummary ? [salesSummary as any] : []).concat(shippingSummary ? [shippingSummary as never] : []);
 
   return (
     <div data-dept={activeTab} className="min-h-screen bg-dept-soft/35 transition-colors">

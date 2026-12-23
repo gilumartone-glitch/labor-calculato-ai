@@ -47,6 +47,8 @@ export const ARCO = {
   dirittoFisso: 3,        // 02) per singola spedizione
   pesoMinimoPiccoloCollo: 8,   // 08) colli sotto i 10 kg
   altezzaNonSovrapponibileCm: 201, supplementoNonSovrapponibile: 0.4,   // 07) e 35)
+  /** Deciso dal titolare (23/12/2026): il listino è del 2024, a tutte le sue voci si aggiunge il 15%. */
+  aumentoListino: 0.15,
 };
 /** 35) Fuori misura, sulla lunghezza del collo più lungo: maggiorazione sulla tariffa base e importo fisso. */
 export function fuoriMisuraArco(lunghezzaCm: number): { pct: number; fisso: number; alCosto: boolean } {
@@ -68,13 +70,15 @@ const SCAGLIONI_TNT: [number, number, number][] = [
 ];
 export const TNT = {
   kgPerMetroCubo: 250,
+  /** Deciso dal titolare (23/12/2026): con TNT non si spediscono colli più lunghi di 200 cm. */
+  lunghezzaMaxCm: 200,
   ogni50Kg: [19.55, 25.42] as [number, number],     // oltre 100 e fino a 1000 kg
   ogni500Kg: 205.39,                                // oltre 1000 kg
   sudIsole: new Set("RC CS CZ KR VV PA AG CL CT EN ME RG SR TP CA NU OR SS SU".split(" ")),
 };
 
 /* ----------------------------- calcolo ------------------------------- */
-export type Misure = { colli: number; pesoRealeKg: number; volumeM3: number; lunghezzaMaxCm: number; altezzaMaxCm: number; pesoArcoKg: number };
+export type Misure = { colli: number; pesoRealeKg: number; volumeM3: number; lunghezzaMaxCm: number; altezzaMaxCm: number; /** il lato più lungo in assoluto, altezza compresa */ latoMaxCm: number; pesoArcoKg: number };
 
 /** Somma i colli: peso vero, volume, il lato più lungo e l'altezza più alta. Le righe vuote non contano. */
 export function misuraColli(colli: Collo[]): Misure {
@@ -89,7 +93,7 @@ export function misuraColli(colli: Collo[]): Misure {
     // Arco, 08): un collo sotto i 10 kg vale almeno 8 kg
     pesoArco += q * (c.pesoKg < 10 ? Math.max(c.pesoKg, ARCO.pesoMinimoPiccoloCollo) : c.pesoKg);
   }
-  return { colli: n, pesoRealeKg: cent(peso), volumeM3: Math.round(volume * 1000) / 1000, lunghezzaMaxCm: lungo, altezzaMaxCm: alto, pesoArcoKg: cent(pesoArco) };
+  return { colli: n, pesoRealeKg: cent(peso), volumeM3: Math.round(volume * 1000) / 1000, lunghezzaMaxCm: lungo, altezzaMaxCm: alto, latoMaxCm: Math.max(lungo, alto), pesoArcoKg: cent(pesoArco) };
 }
 
 export type Voce = { nome: string; importo: number };
@@ -122,10 +126,14 @@ export function preventivoArco(m: Misure, provincia: string, carburantePct = 0):
   if (fm.pct > 0) voci.push({ nome: `Fuori misura (collo lungo ${m.lunghezzaMaxCm} cm): +${fm.pct * 100}% della tariffa${fm.fisso ? ` + ${fm.fisso} €` : ""}`, importo: cent(base * fm.pct + fm.fisso) });
   if (fm.alCosto) avvisi.push("Oltre 750 cm di lunghezza Arco fattura «al costo»: questo è il minimo, chiedi la quotazione.");
   if (m.altezzaMaxCm >= ARCO.altezzaNonSovrapponibileCm) voci.push({ nome: `Altezza da 201 cm (non sovrapponibile): +40% della tariffa`, importo: cent(base * ARCO.supplementoNonSovrapponibile) });
-  carburante(voci, somma(voci), carburantePct);
+  const trasporto = somma(voci);
   voci.push({ nome: "Diritto fisso per spedizione", importo: ARCO.dirittoFisso });
+  const aumento = cent(somma(voci) * ARCO.aumentoListino);
+  voci.push({ nome: `Aumento sul listino 2024: +${ARCO.aumentoListino * 100}%`, importo: aumento });
+  // il carburante si paga sul trasporto (aumento compreso), non sul diritto fisso
+  carburante(voci, cent(trasporto * (1 + ARCO.aumentoListino)), carburantePct);
   if (tassabile === ARCO.minimoKg && m.pesoArcoKg < ARCO.minimoKg && volumetrico < ARCO.minimoKg) avvisi.push("Arco fattura almeno 100 kg: sotto quel peso il prezzo non scende.");
-  avvisi.push("Listino Arco valido fino al 31/12/2024 (dal 2025 con adeguamento ISTAT): controlla che le tariffe siano ancora queste.");
+  avvisi.push("Listino Arco del 2024 con il 15% in più: quando arriva il listino nuovo va aggiornato.");
   avvisi.push("Non compresi: ZTL e centri storici (+50%), sponda idraulica (15 €), preavviso telefonico (3 €), consegna al piano, località disagiate e isole minori.");
   return { corriere: "arco", disponibile: true, pesoTassabileKg: Math.round(tassabile * 10) / 10, voci, costo: somma(voci), avvisi };
 }
@@ -135,6 +143,7 @@ export function preventivoTnt(m: Misure, provincia: string, carburantePct = 0): 
   if (!(m.colli > 0)) return VUOTO("tnt", "Scrivi almeno un collo con il suo peso.");
   if (!sigla) return VUOTO("tnt", "Scegli la provincia di destinazione.");
   if (sigla === "SM") return VUOTO("tnt", "San Marino non è nel listino nazionale TNT.");
+  if (m.latoMaxCm > TNT.lunghezzaMaxCm) return VUOTO("tnt", `Un collo è lungo ${m.latoMaxCm} cm: con TNT non si spediscono colli più lunghi di ${TNT.lunghezzaMaxCm} cm.`);
   const z = TNT.sudIsole.has(sigla) ? 1 : 0;
   const tassabile = Math.max(m.pesoRealeKg, m.volumeM3 * TNT.kgPerMetroCubo);
   const fino100 = (kg: number) => (SCAGLIONI_TNT.find(([fino]) => kg <= fino) ?? SCAGLIONI_TNT[SCAGLIONI_TNT.length - 1])[1 + z];
@@ -152,7 +161,6 @@ export function preventivoTnt(m: Misure, provincia: string, carburantePct = 0): 
   }
   carburante(voci, somma(voci), carburantePct);
   const avvisi = ["Non compresi: servizi accessori e supplementi per isole minori, Venezia e Livigno."];
-  if (m.lunghezzaMaxCm > 240) avvisi.push(`Un collo è lungo ${m.lunghezzaMaxCm} cm: il listino TNT non dice i limiti di misura né i supplementi per i colli fuori misura, chiedi conferma prima di proporlo.`);
   return { corriere: "tnt", disponibile: true, pesoTassabileKg: Math.round(tassabile * 10) / 10, voci, costo: somma(voci), avvisi };
 }
 

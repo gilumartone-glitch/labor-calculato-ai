@@ -112,6 +112,8 @@ export const SpedizioneView = () => {
   const arco = useMemo(() => preventivoArco(misure, provincia, num(s.carburanteArco)), [misure, provincia, s.carburanteArco]);
   const tnt = useMemo(() => preventivoTnt(misure, provincia, num(s.carburanteTnt)), [misure, provincia, s.carburanteTnt]);
   const scelto: Preventivo | null = s.corriere === "arco" ? arco : s.corriere === "tnt" ? tnt : null;
+  // il corriere scelto non può più fare questa spedizione (per esempio TNT con un collo oltre i 200 cm): la scelta si toglie
+  useEffect(() => { if (s.corriere && misure.colli > 0 && provincia && scelto && !scelto.disponibile) setS((x) => ({ ...x, corriere: "", prezzoAMano: "" })); }, [s.corriere, scelto, misure.colli, provincia]);
   const calcolato = scelto?.disponibile ? prezzoCliente(scelto.costo, num(s.ricarico)) : 0;
   const prezzo = scelto?.disponibile ? (num(s.prezzoAMano) > 0 ? Math.round(num(s.prezzoAMano) * 100) / 100 : calcolato) : 0;
   const destinazione = s.destinazione.trim() || [s.cap, s.citta, provincia ? `(${provincia})` : ""].filter(Boolean).join(" ");

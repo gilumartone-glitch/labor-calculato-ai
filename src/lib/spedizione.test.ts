@@ -33,9 +33,9 @@ describe("spedizione: i listini dei due corrieri", () => {
   it("Arco: minimo 100 kg, tariffa per provincia, diritto fisso", () => {
     const leggero = preventivoArco(misuraColli([collo(25)]), "RM");
     expect(leggero.pesoTassabileKg).toBe(100);
-    expect(leggero.costo).toBe(21.1);                 // 18,10 + 3,00
-    expect(preventivoArco(misuraColli([collo(250)]), "NA").costo).toBe(36);     // 13,20 × 2,5 + 3
-    expect(preventivoArco(misuraColli([collo(250)]), "MI").costo).toBe(52);     // 19,60 × 2,5 + 3
+    expect(leggero.costo).toBe(24.27);                // (18,10 + 3,00) + 15%
+    expect(preventivoArco(misuraColli([collo(250)]), "NA").costo).toBe(41.4);   // (13,20 × 2,5 + 3) + 15%
+    expect(preventivoArco(misuraColli([collo(250)]), "MI").costo).toBe(59.8);   // (19,60 × 2,5 + 3) + 15%
   });
   it("Arco: volume a 300 kg/m³ e piccoli colli da almeno 8 kg", () => {
     const m = misuraColli([collo(30, 200, 100, 100)]);   // 2 m³ = 600 kg
@@ -47,16 +47,24 @@ describe("spedizione: i listini dei due corrieri", () => {
     expect(fuoriMisuraArco(300)).toEqual({ pct: 0.5, fisso: 0, alCosto: false });
     expect(fuoriMisuraArco(350)).toEqual({ pct: 1, fisso: 50, alCosto: false });
     expect(fuoriMisuraArco(800).alCosto).toBe(true);
-    // rotolo lungo 3 m da 40 kg per Roma: 18,10 + 50% (9,05) + 3,00
-    expect(preventivoArco(misuraColli([collo(40, 300, 30, 30)]), "RM").costo).toBe(30.15);
+    // rotolo lungo 3 m da 40 kg per Roma: (18,10 + 50% (9,05) + 3,00) + 15%
+    expect(preventivoArco(misuraColli([collo(40, 300, 30, 30)]), "RM").costo).toBe(34.67);
     // cassa alta 210 cm: +40%
     expect(preventivoArco(misuraColli([collo(40, 100, 50, 210)]), "RM").voci.some((v) => v.nome.includes("+40%"))).toBe(true);
   });
   it("il carburante è una percentuale sul trasporto; il diritto fisso Arco resta fuori", () => {
     const a = preventivoArco(misuraColli([collo(100)]), "RM", 10);
-    expect(a.costo).toBe(22.91);        // 18,10 + 1,81 + 3,00
+    expect(a.costo).toBe(26.35);        // 21,10 + 15% (3,17) + carburante 10% di 20,82 (2,08)
     expect(preventivoTnt(misuraColli([collo(4, 20, 20, 20)]), "RM", 10).costo).toBe(10.7);   // 9,73 + 0,97
     expect(euro(a.voci)).toBe(a.costo);
+  });
+  it("TNT: niente colli più lunghi di 200 cm", () => {
+    expect(preventivoTnt(misuraColli([collo(20, 200, 20, 20)]), "RM").disponibile).toBe(true);
+    const lungo = preventivoTnt(misuraColli([collo(20, 201, 20, 20)]), "RM");
+    expect(lungo.disponibile).toBe(false);
+    expect(lungo.avvisi[0]).toContain("200 cm");
+    expect(preventivoTnt(misuraColli([collo(20, 50, 50, 210)]), "RM").disponibile).toBe(false);   // anche in altezza
+    expect(preventivoArco(misuraColli([collo(20, 201, 20, 20)]), "RM").disponibile).toBe(true);
   });
   it("senza provincia o senza colli non si inventa un prezzo", () => {
     expect(preventivoArco(misuraColli([collo(10)]), "").disponibile).toBe(false);

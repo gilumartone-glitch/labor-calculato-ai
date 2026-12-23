@@ -533,6 +533,20 @@
       "when": 1798021150307,
       "tag": "0075_gestionale_cambia_numero_data",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1798029860989,
+      "tag": "0076_gestionale_modifica_confermati",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798029869431,
+      "tag": "0077_gestionale_whatsapp_diretto",
+      "breakpoints": true
     }
   ]
 }

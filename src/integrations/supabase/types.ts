@@ -2907,6 +2907,7 @@ export type Database = {
           documento_id: string
           id: number
           link_codice: string | null
+          messaggio_id: string | null
           numero: string
         }
         ComputedFields: never
@@ -2917,6 +2918,7 @@ export type Database = {
           documento_id: string
           id?: never
           link_codice?: string | null
+          messaggio_id?: string | null
           numero: string
         }
         Update: {
@@ -2926,6 +2928,7 @@ export type Database = {
           documento_id?: string
           id?: never
           link_codice?: string | null
+          messaggio_id?: string | null
           numero?: string
         }
         Relationships: [
@@ -5018,6 +5021,62 @@ export type Database = {
         Returns: undefined
       }
       gest_importa_rate_mexal: { Args: { _rate: Json }; Returns: number }
+      gest_modifica_documento: {
+        Args: { _documento_id: string; _righe: Json; _testata: Json }
+        Returns: {
+          accompagnatoria: boolean
+          anagrafica_id: string | null
+          anno: number | null
+          annullato_il: string | null
+          aspetto_beni: string | null
+          bollo_virtuale: boolean
+          causale_trasporto: string | null
+          cig: string | null
+          colli: number | null
+          condizione_pagamento_id: string | null
+          confermato_da: string | null
+          confermato_il: string | null
+          consegna_prevista: string | null
+          created_at: string
+          creato_da: string | null
+          cup: string | null
+          data: string
+          data_esterna: string | null
+          design_draft_id: string | null
+          destinazione: string | null
+          esigibilita_iva: string
+          id: string
+          impegno_chiuso_il: string | null
+          imponibile: number
+          imposta: number
+          intestatario: Json | null
+          motivo_annullamento: string | null
+          note: string | null
+          note_interne: string | null
+          numero: number | null
+          oggetto: string | null
+          ordine_cliente_tipo: string | null
+          origine_id: string | null
+          pagamento: string | null
+          peso_kg: number | null
+          porto: string | null
+          produzione: string | null
+          riferimento_esterno: string | null
+          serie: string
+          stato: string
+          tipo: string
+          totale: number
+          updated_at: string
+          validita_giorni: number | null
+          vettore: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "gest_documenti"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       gest_movimenta_documento: {
         Args: { _documento_id: string }
         Returns: undefined

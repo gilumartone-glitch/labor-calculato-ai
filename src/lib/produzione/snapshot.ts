@@ -191,7 +191,11 @@ export const inferProdDeptsFromSnapshot = (snap: ProdSnapshot | null): ProdDept[
     (anySnap?.state?.salesCarts && typeof anySnap.state.salesCarts === "object") ? anySnap.state.salesCarts :
     (anySnap?.designState?.salesCarts && typeof anySnap.designState.salesCarts === "object") ? anySnap.designState.salesCarts :
     {};
-  const hasSalesLines = Object.keys(carts).some((k) => Array.isArray(carts[k]) && carts[k].length > 0);
+  // Il Riepilogo generale non porta i carrelli: porta le vendite già elencate sul reparto «Vendite» (`vendite`).
+  // Valgono allo stesso modo: senza questo una scheda di sola vendita non generava nessuna lavorazione da pianificare.
+  const venditeNelRiepilogo = Array.isArray(anySnap?.departments)
+    && anySnap.departments.some((d: any) => Array.isArray(d?.vendite) && d.vendite.length > 0);
+  const hasSalesLines = venditeNelRiepilogo || Object.keys(carts).some((k) => Array.isArray(carts[k]) && carts[k].length > 0);
   const result = new Set<ProdDept>();
   for (const d of depts) {
     const baseKey = d.key.toLowerCase();

@@ -1263,6 +1263,49 @@ export type Database = {
         }
         Relationships: []
       }
+      gest_attributi: {
+        Row: {
+          archiviato_il: string | null
+          categorie: string[]
+          codice: string
+          created_at: string
+          id: string
+          nome: string
+          ordine: number
+          tipo: string
+          unita: string | null
+          updated_at: string
+          valori: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          archiviato_il?: string | null
+          categorie?: string[]
+          codice: string
+          created_at?: string
+          id?: string
+          nome: string
+          ordine?: number
+          tipo?: string
+          unita?: string | null
+          updated_at?: string
+          valori?: string[]
+        }
+        Update: {
+          archiviato_il?: string | null
+          categorie?: string[]
+          codice?: string
+          created_at?: string
+          id?: string
+          nome?: string
+          ordine?: number
+          tipo?: string
+          unita?: string | null
+          updated_at?: string
+          valori?: string[]
+        }
+        Relationships: []
+      }
       gest_autofatture: {
         Row: {
           anno: number
@@ -2871,6 +2914,7 @@ export type Database = {
           altezza_cm: number | null
           archiviato_il: string | null
           articolo_id: string
+          attributi: NonNullable<Json>
           certificato_rif: string | null
           classe_reazione: string | null
           codice: string
@@ -2894,6 +2938,7 @@ export type Database = {
           altezza_cm?: number | null
           archiviato_il?: string | null
           articolo_id: string
+          attributi?: NonNullable<Json>
           certificato_rif?: string | null
           classe_reazione?: string | null
           codice: string
@@ -2916,6 +2961,7 @@ export type Database = {
           altezza_cm?: number | null
           archiviato_il?: string | null
           articolo_id?: string
+          attributi?: NonNullable<Json>
           certificato_rif?: string | null
           classe_reazione?: string | null
           codice?: string

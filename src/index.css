@@ -369,3 +369,14 @@ body[data-gestionale-aperto] [role="alertdialog"] :focus-visible {
 [data-gestionale] tbody tr:focus-within,
 [data-gestionale] [data-elenco]:focus-visible { background-color: hsl(var(--dept-soft)); }
 [data-gestionale] .gest-area thead th { color: hsl(var(--dept)); }
+
+/* Pulsanti affiancati dentro un'area: prendono a turno tre tinte (quella dell'area e due vicine), così due vicini non sono mai uguali.
+   Quelli col bordo (non scelti) hanno la tinta chiara, quelli pieni (scelti, o l'azione principale) la tinta piena. */
+[data-gestionale] .gest-area button[class*="border-input"]:not([role]):nth-of-type(3n+1) { background-color: hsl(var(--t1)); border-color: hsl(var(--b1)); }
+[data-gestionale] .gest-area button[class*="border-input"]:not([role]):nth-of-type(3n+2) { background-color: hsl(var(--t2)); border-color: hsl(var(--b2)); }
+[data-gestionale] .gest-area button[class*="border-input"]:not([role]):nth-of-type(3n)   { background-color: hsl(var(--t3)); border-color: hsl(var(--b3)); }
+[data-gestionale] .gest-area button[class*="bg-primary"]:not([role]):nth-of-type(3n+1) { background-color: hsl(var(--g1)); }
+[data-gestionale] .gest-area button[class*="bg-primary"]:not([role]):nth-of-type(3n+2) { background-color: hsl(var(--g2)); }
+[data-gestionale] .gest-area button[class*="bg-primary"]:not([role]):nth-of-type(3n)   { background-color: hsl(var(--g3)); }
+[data-gestionale] .gest-area button[class*="border-input"]:not([role]):hover,
+[data-gestionale] .gest-area button[class*="bg-primary"]:not([role]):hover { filter: brightness(0.94); }

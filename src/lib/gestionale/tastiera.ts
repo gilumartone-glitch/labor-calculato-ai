@@ -161,11 +161,13 @@ export function gestisciTasto(e: KeyboardEvent, radice: HTMLElement): boolean {
     return true;
   };
 
+  /** Le aree nell'ordine dei loro tasti (data-macro="1"…), non in quello in cui stanno nella pagina: le Impostazioni sono in alto ma restano F4. */
+  const areeInOrdine = () => visibili("[data-macro]").map((el, i) => ({ el, n: Number(el.dataset.macro) || i + 1 })).sort((a, b) => a.n - b.n).map((x) => x.el);
   // F1…F4 le aree, Maiusc+F1…F9 le schede dell'area aperta
   const funzione = /^F([1-9])$/.exec(e.key);
   if (funzione && !e.ctrlKey && !e.altKey && !e.metaKey) {
     const n = Number(funzione[1]);
-    const aree = visibili("[data-macro]");
+    const aree = areeInOrdine();
     if (e.shiftKey) {
       if (!inFinestra) apri(visibili('[role="tablist"] [role="tab"]')[n - 1]);
       return fatto();
@@ -180,7 +182,7 @@ export function gestisciTasto(e: KeyboardEvent, radice: HTMLElement): boolean {
   // Alt+numero: prima le aree, poi le schede. Con Alt alcune tastiere cambiano il carattere (sul Mac Alt+2 è «™»): si guarda il tasto fisico
   const cifra = /^[1-9]$/.test(e.key) ? e.key : /^(Digit|Numpad)[1-9]$/.test(e.code) ? e.code.slice(-1) : null;
   if (e.altKey && !e.ctrlKey && cifra && !inFinestra) {
-    return apri([...visibili("[data-macro]"), ...visibili('[role="tablist"] [role="tab"]')][Number(cifra) - 1]) ? fatto() : false;
+    return apri([...areeInOrdine(), ...visibili('[role="tablist"] [role="tab"]')][Number(cifra) - 1]) ? fatto() : false;
   }
 
   // F5 e F7 si fermano sempre: nel browser ricaricherebbero la pagina o aprirebbero altro

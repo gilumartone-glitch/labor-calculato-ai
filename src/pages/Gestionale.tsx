@@ -62,13 +62,20 @@ const ANNO_BASE_CONTABILITA = 2026;
 
 /** Le aree del Gestionale e le schede di ciascuna. In Impostazioni sta tutto quello che serve per configurarlo. */
 /** Ogni area ha il suo colore: si riconosce a colpo d'occhio dove si è (pulsante dell'area, schede, fascia del titolo, bordo, riga e campo selezionati). */
-const COLORE_AREA: Record<string, { pieno: string; tenue: string }> = {
-  contabilita: { pieno: "152 62% 26%", tenue: "152 42% 92%" },   // verde
-  magazzino: { pieno: "26 88% 40%", tenue: "32 80% 92%" },       // arancio
-  documenti: { pieno: "214 78% 38%", tenue: "214 70% 93%" },     // blu
-  impostazioni: { pieno: "272 40% 38%", tenue: "272 40% 94%" },  // viola
+const COLORE_AREA: Record<string, { pieno: string; tenue: string; tinte: [number, number, number] }> = {
+  contabilita: { pieno: "152 62% 26%", tenue: "152 42% 92%", tinte: [152, 196, 84] },    // verde
+  magazzino: { pieno: "26 88% 40%", tenue: "32 80% 92%", tinte: [26, 350, 50] },         // arancio
+  documenti: { pieno: "214 78% 38%", tenue: "214 70% 93%", tinte: [214, 268, 172] },     // blu
+  impostazioni: { pieno: "272 40% 38%", tenue: "272 40% 94%", tinte: [272, 325, 225] },  // viola
 };
-const stileArea = (codice: string) => ({ "--dept": COLORE_AREA[codice].pieno, "--dept-soft": COLORE_AREA[codice].tenue, "--dept-foreground": "0 0% 100%" }) as React.CSSProperties;
+/** Le variabili di colore di un'area. Le tre tinte (quella dell'area e due vicine) servono ai pulsanti affiancati: due vicini non sono mai uguali (vedi index.css). */
+const variabiliArea = (codice: string): Record<string, string> => {
+  const c = COLORE_AREA[codice];
+  const v: Record<string, string> = { "--dept": c.pieno, "--dept-soft": c.tenue, "--dept-foreground": "0 0% 100%", "--primary": c.pieno, "--primary-foreground": "0 0% 100%", "--ring": c.pieno };
+  c.tinte.forEach((h, i) => { v[`--g${i + 1}`] = i === 0 ? c.pieno : `${h} 62% 34%`; v[`--t${i + 1}`] = `${h} 72% 86%`; v[`--b${i + 1}`] = `${h} 55% 42%`; });
+  return v;
+};
+const stileArea = (codice: string) => variabiliArea(codice) as React.CSSProperties;
 const MACRO: { codice: string; nome: string; icona: typeof Boxes; schede: { valore: string; nome: string }[] }[] = [
   { codice: "contabilita", nome: "Contabilità", icona: Landmark, schede: [{ valore: "banche", nome: "Banche" }, { valore: "scadenzario", nome: "Scadenzario" }, { valore: "estratto-conto", nome: "Estratto conto" }, { valore: "prima-nota", nome: "Prima nota" }, { valore: "registri-iva", nome: "Registri IVA" }] },
   { codice: "magazzino", nome: "Magazzino", icona: Warehouse, schede: [{ valore: "articoli", nome: "Articoli e varianti" }, { valore: "pezze", nome: "Bagni e pezze" }, { valore: "movimenti", nome: "Movimenti" }, { valore: "inventario", nome: "Inventario" }] },
@@ -512,10 +519,10 @@ const Gestionale = () => {
   ultimaScheda.current[macroAttiva.codice] = tab;
   // il colore dell'area vale anche per le finestre, che si aprono fuori dalla pagina
   useEffect(() => {
-    const c = COLORE_AREA[macroAttiva.codice]; const b = document.body;
-    b.style.setProperty("--dept", c.pieno); b.style.setProperty("--dept-soft", c.tenue); b.style.setProperty("--dept-foreground", "0 0% 100%");
+    const v = variabiliArea(macroAttiva.codice); const b = document.body;
+    for (const [k, x] of Object.entries(v)) b.style.setProperty(k, x);
     b.dataset.gestionaleAperto = "1";
-    return () => { b.style.removeProperty("--dept"); b.style.removeProperty("--dept-soft"); b.style.removeProperty("--dept-foreground"); delete b.dataset.gestionaleAperto; };
+    return () => { for (const k of Object.keys(v)) b.style.removeProperty(k); delete b.dataset.gestionaleAperto; };
   }, [macroAttiva.codice]);
   const schedaAttiva = macroAttiva.schede.find((x) => x.valore === tab);
   const [datiAzienda, setDatiAzienda] = useState(false);
@@ -712,6 +719,18 @@ const Gestionale = () => {
             <DatabaseBackup className="w-4 h-4 mr-1" /> Copia di sicurezza{giorniCopia != null && giorniCopia > 7 ? ` · ${giorniCopia} giorni fa` : ""}
           </Button>
           <Button size="sm" variant="outline" onClick={() => setDatiAzienda(true)}><Building2 className="w-4 h-4 mr-1" /> Dati azienda</Button>
+          {(() => {
+            const i = macro.findIndex((m) => m.codice === "impostazioni"); const m = macro[i];
+            if (!m) return null;
+            const attiva = macroAttiva.codice === "impostazioni";
+            return (
+              <button type="button" data-macro={i + 1} aria-pressed={attiva} style={stileArea("impostazioni")}
+                onClick={() => setTab(ultimaScheda.current[m.codice] ?? m.schede[0].valore)}
+                className={`inline-flex items-center gap-1.5 h-9 rounded-sm border-2 border-dept px-3 text-sm font-semibold transition-colors ${attiva ? "bg-dept text-dept-foreground" : "bg-dept-soft/60 text-dept hover:bg-dept-soft"}`}>
+                <Settings className="w-4 h-4" /> Impostazioni <kbd className={`font-mono text-[10px] border rounded-sm px-1 ${attiva ? "border-white/50" : "border-dept/50"}`}>F{i + 1}</kbd>
+              </button>
+            );
+          })()}
         </div>
       </header>
 
@@ -722,12 +741,14 @@ const Gestionale = () => {
         ) : (
           <Tabs value={tab} onValueChange={setTab}>
             {/* Le aree; sotto, le schede dell'area aperta */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mb-3" aria-label="Aree del Gestionale">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3" aria-label="Aree del Gestionale">
               {macro.map((m, i) => {
+                // le Impostazioni stanno in alto, accanto a «Dati azienda»
+                if (m.codice === "impostazioni") return null;
                 const attiva = m.codice === macroAttiva.codice;
                 return (
                   <button
-                    key={m.codice} type="button" data-macro aria-pressed={attiva}
+                    key={m.codice} type="button" data-macro={i + 1} aria-pressed={attiva}
                     onClick={() => setTab(ultimaScheda.current[m.codice] ?? m.schede[0].valore)}
                     style={stileArea(m.codice)}
                     className={`flex items-center gap-3 rounded-sm border-2 border-l-8 border-dept px-4 py-3 text-left transition-colors ${attiva ? "bg-dept text-dept-foreground shadow-md" : "bg-dept-soft/60 hover:bg-dept-soft"}`}

@@ -1269,11 +1269,15 @@ export type Database = {
           categorie: string[]
           codice: string
           created_at: string
+          dipende_da: string | null
+          dipende_valori: string[]
           id: string
           nome: string
           ordine: number
+          ruolo: string | null
           tipo: string
           unita: string | null
+          unita_ammesse: string[]
           updated_at: string
           valori: string[]
         }
@@ -1283,11 +1287,15 @@ export type Database = {
           categorie?: string[]
           codice: string
           created_at?: string
+          dipende_da?: string | null
+          dipende_valori?: string[]
           id?: string
           nome: string
           ordine?: number
+          ruolo?: string | null
           tipo?: string
           unita?: string | null
+          unita_ammesse?: string[]
           updated_at?: string
           valori?: string[]
         }
@@ -1296,15 +1304,78 @@ export type Database = {
           categorie?: string[]
           codice?: string
           created_at?: string
+          dipende_da?: string | null
+          dipende_valori?: string[]
           id?: string
           nome?: string
           ordine?: number
+          ruolo?: string | null
           tipo?: string
           unita?: string | null
+          unita_ammesse?: string[]
           updated_at?: string
           valori?: string[]
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "gest_attributi_dipende_da_fkey"
+            columns: ["dipende_da"]
+            isOneToOne: false
+            referencedRelation: "gest_attributi"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gest_attributi_valori: {
+        Row: {
+          archiviato_il: string | null
+          attributo_id: string
+          chiave: string
+          created_at: string
+          etichetta: string
+          id: string
+          numero: number | null
+          numero2: number | null
+          ordine: number
+          unita: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          archiviato_il?: string | null
+          attributo_id: string
+          chiave: string
+          created_at?: string
+          etichetta: string
+          id?: string
+          numero?: number | null
+          numero2?: number | null
+          ordine?: number
+          unita?: string | null
+          updated_at?: string
+        }
+        Update: {
+          archiviato_il?: string | null
+          attributo_id?: string
+          chiave?: string
+          created_at?: string
+          etichetta?: string
+          id?: string
+          numero?: number | null
+          numero2?: number | null
+          ordine?: number
+          unita?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gest_attributi_valori_attributo_id_fkey"
+            columns: ["attributo_id"]
+            isOneToOne: false
+            referencedRelation: "gest_attributi"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       gest_autofatture: {
         Row: {

@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Boxes, Building2, Plus, Loader2, Scissors, Undo2, Archive, Flame, QrCode, DatabaseBackup, Landmark, Warehouse, FileText, Settings } from "lucide-react";
+import { ArrowLeft, Boxes, Building2, Pencil, Plus, Loader2, Scissors, Undo2, Archive, Flame, QrCode, DatabaseBackup, Landmark, Warehouse, FileText, Settings } from "lucide-react";
 import { usePermissions } from "@/hooks/usePermissions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +28,7 @@ import { BankBalances } from "@/components/contabilita/BankBalances";
 import { canViewBankAccounts } from "@/lib/bank-management";
 import { useAuth } from "@/hooks/useAuth";
 import { gestisciTasto } from "@/lib/gestionale/tastiera";
+import { ModificaMassivaDialog } from "@/components/gestionale/ModificaMassivaDialog";
 import { FORMATI_ETICHETTE, creaPdfEtichette, type FormatoEtichette } from "@/lib/gestionale/etichette-pdf";
 import { trovaPezza } from "@/lib/gestionale/api";
 import { DatiAziendaDialog } from "@/components/gestionale/FatturaElettronica";
@@ -573,6 +574,8 @@ const Gestionale = () => {
   const [cercaArticoli, setCercaArticoli] = useState("");
   const [articoliScelti, setArticoliScelti] = useState<Set<string>>(new Set());
   const [archiviaScelti, setArchiviaScelti] = useState<"no" | "chiedi" | string>("no");
+  const [massiva, setMassiva] = useState(false);
+  const articoliSpuntati = useMemo(() => articoli.filter((x) => articoliScelti.has(x.id)), [articoli, articoliScelti]);
   const [varianteDi, setVarianteDi] = useState<Articolo | null>(null);
   const [repartiDi, setRepartiDi] = useState<Articolo | null>(null);
   const [inBloccoDi, setInBloccoDi] = useState<Articolo | null>(null);
@@ -886,6 +889,7 @@ const Gestionale = () => {
                   <Input data-cerca className="max-w-xs mr-auto" placeholder="Cerca per codice, nome o colore" value={cercaArticoli} onChange={(e) => setCercaArticoli(e.target.value)} />
                   <span className="text-sm text-muted-foreground">{articoliMostrati.length} di {articoli.length} articoli</span>
                   {articoliMostrati.length > 0 && <Button size="sm" variant="ghost" onClick={() => setArticoliScelti(articoliMostrati.every((a) => articoliScelti.has(a.id)) ? new Set() : new Set(articoliMostrati.map((a) => a.id)))}>{articoliMostrati.every((a) => articoliScelti.has(a.id)) ? "Togli le spunte" : "Spunta tutti quelli mostrati"}</Button>}
+                  {articoliScelti.size > 0 && <Button size="sm" onClick={() => setMassiva(true)}><Pencil className="w-4 h-4 mr-1" /> Modifica {articoliScelti.size} spuntati</Button>}
                   {articoliScelti.size > 0 && (archiviaScelti === "no"
                     ? <Button size="sm" variant="outline" onClick={() => setArchiviaScelti("chiedi")}><Archive className="w-4 h-4 mr-1" /> Archivia {articoliScelti.size} spuntati</Button>
                     : archiviaScelti === "chiedi"
@@ -1145,6 +1149,7 @@ const Gestionale = () => {
         ))}
       </footer>
 
+      <ModificaMassivaDialog articoli={articoliSpuntati} varianti={varianti} open={massiva} onClose={() => setMassiva(false)} onSaved={caricaAnagrafiche} />
       <ArticoloDialog open={articoloDialog} onOpenChange={setArticoloDialog} onSaved={caricaAnagrafiche} />
       <RepartiDialog articolo={repartiDi} onClose={() => setRepartiDi(null)} onSaved={caricaAnagrafiche} />
       <VariantiInBloccoDialog articolo={inBloccoDi} varianti={varianti} onClose={() => setInBloccoDi(null)} onSaved={caricaAnagrafiche} />

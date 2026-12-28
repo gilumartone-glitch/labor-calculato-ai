@@ -126,3 +126,37 @@ export function varantiDaCambiare(
   }
   return esito;
 }
+
+/** Che cosa fare dei reparti di più articoli insieme. */
+export type ModoReparti = "lascia" | "aggiungi" | "togli" | "imposta";
+export type RichiestaMassiva = { modoReparti: ModoReparti; reparti: Reparto[]; campi: CampiInBlocco; soloVuoti: boolean };
+export type PianoMassivo = {
+  /** Gli articoli a cui cambiano davvero i reparti, con prima e dopo. */
+  reparti: { id: string; nome: string; prima: Reparto[]; dopo: Reparto[] }[];
+  /** Le varianti a cui cambia davvero qualcosa. */
+  varianti: { id: string; codice: string; articolo_id: string; patch: CampiInBlocco }[];
+  /** In quanti articoli stanno quelle varianti. */
+  articoliConVarianti: number;
+};
+
+/**
+ * Modifica di più articoli insieme: prepara che cosa cambierebbe, senza scrivere niente.
+ * Fa le stesse cose che si fanno su un articolo solo (reparti, e i valori di «Tutte le varianti»),
+ * e lascia fuori quello che resterebbe uguale: così la conferma mostra i numeri veri.
+ */
+export function pianoMassivo(articoli: Articolo[], varianti: Variante[], r: RichiestaMassiva): PianoMassivo {
+  const piano: PianoMassivo = { reparti: [], varianti: [], articoliConVarianti: 0 };
+  const scelti = REPARTI.filter((x) => r.reparti.includes(x));
+  for (const a of articoli) {
+    if (a.archiviato_il) continue;
+    const prima = REPARTI.filter((x) => (a.reparti ?? []).includes(x));
+    const dopo = r.modoReparti === "aggiungi" ? REPARTI.filter((x) => prima.includes(x) || scelti.includes(x))
+      : r.modoReparti === "togli" ? prima.filter((x) => !scelti.includes(x))
+      : r.modoReparti === "imposta" ? scelti : prima;
+    if (dopo.join(",") !== prima.join(",")) piano.reparti.push({ id: a.id, nome: a.nome, prima, dopo });
+    const sue = varantiDaCambiare(varianti, a.id, r.campi, r.soloVuoti);
+    if (sue.length > 0) piano.articoliConVarianti += 1;
+    for (const v of sue) piano.varianti.push({ ...v, articolo_id: a.id });
+  }
+  return piano;
+}

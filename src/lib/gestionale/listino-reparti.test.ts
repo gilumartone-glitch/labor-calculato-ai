@@ -149,3 +149,33 @@ describe("varantiDaCambiare", () => {
     expect(varantiDaCambiare(varianti, "a1", { altezza_cm: 0, prezzo_um: null }, false)).toEqual([]);
   });
 });
+
+describe("modifica di più articoli insieme", () => {
+  const art = (id: string, reparti: string[], extra: Record<string, unknown> = {}) => ({ id, codice: id, nome: `Articolo ${id}`, categoria: "tessuto", um: "m", note: null, reparti, archiviato_il: null, ...extra }) as never;
+  const va = (id: string, articolo_id: string, extra: Record<string, unknown> = {}) => ({ id, articolo_id, codice: id, colore: null, altezza_cm: null, spessore_mm: null, prezzo_um: null, costo_um: null, archiviato_il: null, ...extra }) as never;
+  const base = { modoReparti: "lascia" as const, reparti: [], campi: {}, soloVuoti: true };
+  it("senza richieste non cambia niente", async () => {
+    const { pianoMassivo } = await import("./listino-reparti");
+    expect(pianoMassivo([art("A", ["tessuti"])], [va("v1", "A")], base)).toEqual({ reparti: [], varianti: [], articoliConVarianti: 0 });
+  });
+  it("aggiunge, toglie e imposta i reparti, e salta chi resterebbe uguale", async () => {
+    const { pianoMassivo } = await import("./listino-reparti");
+    const articoli = [art("A", ["tessuti"]), art("B", ["danza", "tessuti"]), art("C", [])];
+    const agg = pianoMassivo(articoli, [], { ...base, modoReparti: "aggiungi", reparti: ["danza"] as never });
+    expect(agg.reparti.map((x) => [x.id, x.dopo.join("+")])).toEqual([["A", "danza+tessuti"], ["C", "danza"]]);
+    const tol = pianoMassivo(articoli, [], { ...base, modoReparti: "togli", reparti: ["tessuti"] as never });
+    expect(tol.reparti.map((x) => [x.id, x.dopo.join("+")])).toEqual([["A", ""], ["B", "danza"]]);
+    const imp = pianoMassivo(articoli, [], { ...base, modoReparti: "imposta", reparti: ["tessuti"] as never });
+    expect(imp.reparti.map((x) => x.id)).toEqual(["B", "C"]);
+  });
+  it("sulle varianti riempie solo i vuoti, o sovrascrive se lo si chiede; archiviati esclusi", async () => {
+    const { pianoMassivo } = await import("./listino-reparti");
+    const articoli = [art("A", []), art("B", []), art("Z", [], { archiviato_il: "2026-01-01" })];
+    const varianti = [va("a1", "A"), va("a2", "A", { prezzo_um: 9 }), va("b1", "B", { prezzo_um: 12 }), va("z1", "Z"), va("b2", "B", { archiviato_il: "2026-01-01" })];
+    const vuoti = pianoMassivo(articoli, varianti, { ...base, campi: { prezzo_um: 12 } });
+    expect(vuoti.varianti.map((v) => v.id)).toEqual(["a1"]);
+    expect(vuoti.articoliConVarianti).toBe(1);
+    const tutti = pianoMassivo(articoli, varianti, { ...base, campi: { prezzo_um: 12 }, soloVuoti: false });
+    expect(tutti.varianti.map((v) => v.id)).toEqual(["a1", "a2"]);
+  });
+});

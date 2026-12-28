@@ -78,11 +78,12 @@ const InventarioTab = ({ articoli, varianti }: { articoli: Articolo[]; varianti:
     const gruppi = new Map<string, { id: string; nome: string; categoria: Categoria; um: string; giacenza: number; valore: number | null; righe: RigaInventario[] }>();
     for (const r of visibili) {
       const id = articoloDi.get(r.variante_id) ?? r.articolo;
-      const g = gruppi.get(id) ?? { id, nome: r.articolo, categoria: r.categoria, um: r.um, giacenza: 0, valore: null, righe: [] };
+      const g = gruppi.get(id) ?? { id, nome: r.articolo || "(articolo archiviato)", categoria: r.categoria, um: r.um, giacenza: 0, valore: null, righe: [] };
       g.giacenza += r.giacenza; if (r.valore != null) g.valore = (g.valore ?? 0) + r.valore; g.righe.push(r);
       gruppi.set(id, g);
     }
-    return [...gruppi.values()].sort((a, b) => a.nome.localeCompare(b.nome, "it"));
+    // quelli il cui articolo è stato archiviato (resta solo la variante) vanno in fondo
+    return [...gruppi.values()].sort((a, b) => Number(a.nome.startsWith("(")) - Number(b.nome.startsWith("(")) || a.nome.localeCompare(b.nome, "it"));
   }, [visibili, varianti]);
   const [aperti, setAperti] = useState<Set<string>>(new Set());
   const [varianteAperta, setVarianteAperta] = useState<Set<string>>(new Set());

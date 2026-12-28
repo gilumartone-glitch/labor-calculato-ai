@@ -103,10 +103,10 @@ export type Movimento = {
 };
 
 /** Descrizione leggibile di una variante: "nero · h 140 cm · 350 g/m² · ignifugo". */
-/** Nome e unità degli attributi creati dall'azienda: li ricorda chi li carica, così ogni descrizione di variante li scrive per esteso. */
-let ATTRIBUTI_NOTI: Map<string, { nome: string; unita: string | null; ordine: number }> = new Map();
-export const ricordaAttributi = (lista: { codice: string; nome: string; unita: string | null; ordine: number }[]): void => {
-  ATTRIBUTI_NOTI = new Map(lista.map((a) => [a.codice, { nome: a.nome, unita: a.unita, ordine: a.ordine }]));
+/** Gli attributi dell'azienda e le scritte dei loro valori: li ricorda chi li carica (vedi `registroAttributi`), così ogni descrizione di variante li scrive per esteso. */
+let ATTRIBUTI_NOTI: Map<string, { nome: string; ordine: number; conRuolo: boolean; etichette: Record<string, string> }> = new Map();
+export const ricordaAttributi = (lista: { codice: string; nome: string; ordine: number; conRuolo: boolean; etichette: Record<string, string> }[]): void => {
+  ATTRIBUTI_NOTI = new Map(lista.map((a) => [a.codice, a]));
 };
 
 export const descriviVariante = (v: Variante): string => {
@@ -120,9 +120,11 @@ export const descriviVariante = (v: Variante): string => {
   if (v.ignifugo) parti.push(v.classe_reazione ? `ignifugo ${v.classe_reazione}` : "ignifugo");
   const extra = v.attributi ?? {};
   for (const k of Object.keys(extra).sort((x, y) => (ATTRIBUTI_NOTI.get(x)?.ordine ?? 999) - (ATTRIBUTI_NOTI.get(y)?.ordine ?? 999) || x.localeCompare(y))) {
-    const val = extra[k]; const a = ATTRIBUTI_NOTI.get(k);
-    if (val == null || val === "" || val === false) continue;
-    parti.push(val === true ? (a?.nome ?? k).toLowerCase() : `${a?.nome ?? k}: ${typeof val === "number" ? String(val).replace(".", ",") : val}${a?.unita ? ` ${a.unita}` : ""}`);
+    const a = ATTRIBUTI_NOTI.get(k); const val = extra[k];
+    // quelli che il programma legge come colore, altezza… sono già scritti sopra, dalle colonne di sempre
+    if (val == null || val === "" || val === false || a?.conRuolo) continue;
+    const scritta = typeof val === "string" ? a?.etichette[val] ?? val : val === true ? "sì" : String(val).replace(".", ",");
+    parti.push(`${a?.nome ?? k}: ${scritta}`);
   }
   return parti.join(" · ");
 };

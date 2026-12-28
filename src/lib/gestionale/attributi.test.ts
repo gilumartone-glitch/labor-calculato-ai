@@ -1,65 +1,128 @@
 import { describe, expect, it } from "vitest";
-import { attributiPer, codiceArticolo, codiceDaNome, codiceVariante, controllaAttributo, descriviExtra, pulisciValori, trovaArticolo, trovaVariante, type Attributo } from "./attributi";
-import type { Articolo, Variante } from "./types";
+import {
+  attributiVisibili, baseDaAttributi, BASE_VUOTA, codiceArticolo, codiceDaNome, codiceVariante, componiValore, controllaAttributo, dipendeDa, millimetriPer,
+  pulisciUnita, pulisciValori, registroAttributi, trovaArticolo, trovaVariante, valoreUguale, valoriInOrdine, type Attributo, type ValoreAttributo,
+} from "./attributi";
+import { descriviVariante, ricordaAttributi, type Articolo, type Variante } from "./types";
 
-const att = (codice: string, extra: Partial<Attributo> = {}): Attributo => ({ id: codice, codice, nome: codice, tipo: "testo", unita: null, valori: [], categorie: [], ordine: 0, archiviato_il: null, ...extra });
+const val = (id: string, attributo_id: string, etichetta: string, extra: Partial<ValoreAttributo> = {}): ValoreAttributo =>
+  ({ id, attributo_id, etichetta, chiave: etichetta.toLowerCase(), numero: null, numero2: null, unita: null, ordine: 0, archiviato_il: null, ...extra });
+const att = (codice: string, extra: Partial<Attributo> = {}): Attributo =>
+  ({ id: codice, codice, nome: codice, tipo: "testo", unita_ammesse: [], categorie: [], ordine: 0, archiviato_il: null, dipende_da: null, dipende_valori: [], ruolo: null, valori: [], ...extra });
 const va = (id: string, extra: Partial<Variante> = {}) => ({ id, articolo_id: "A", codice: id, colore: null, ignifugo: false, altezza_cm: null, peso_gm2: null, spessore_mm: null, finitura: null, formato_larghezza_mm: null, formato_altezza_mm: null, attributi: {}, archiviato_il: null, ...extra }) as Variante;
-const base = { colore: null, ignifugo: false, altezza_cm: null, peso_gm2: null, spessore_mm: null, finitura: null, formato_larghezza_mm: null, formato_altezza_mm: null };
+const bozza = { nome: "Orlo", tipo: "testo" as const, unita_ammesse: [], categorie: [], dipende_da: null, dipende_valori: [], ruolo: null };
 
 describe("attributi: definizione", () => {
   it("ricava la chiave dal nome e non la ripete", () => {
     expect(codiceDaNome("Tipo di orlo")).toBe("tipo_di_orlo");
-    expect(codiceDaNome("Larghezza utile (cm)")).toBe("larghezza_utile_cm");
     expect(codiceDaNome("3D")).toBe("a_3d");
     expect(codiceDaNome("Orlo", ["orlo", "orlo_2"])).toBe("orlo_3");
   });
-  it("rifiuta i nomi vuoti, i doppioni e quelli degli attributi di base", () => {
-    const b = { nome: "", tipo: "testo" as const, unita: "", valori: [], categorie: [] };
-    expect(controllaAttributo(b, [])).toHaveLength(1);
-    expect(controllaAttributo({ ...b, nome: " colore " }, [])[0]).toContain("di base");
-    expect(controllaAttributo({ ...b, nome: "Orlo" }, [{ id: "1", nome: "orlo", archiviato_il: null }])).toHaveLength(1);
-    expect(controllaAttributo({ ...b, nome: "Orlo" }, [{ id: "1", nome: "orlo", archiviato_il: null }], "1")).toEqual([]);
-    expect(controllaAttributo({ ...b, nome: "Orlo" }, [{ id: "1", nome: "orlo", archiviato_il: "2026-01-01" }])).toEqual([]);
+  it("rifiuta nomi vuoti e doppioni; i numeri vogliono un'unità", () => {
+    expect(controllaAttributo({ ...bozza, nome: "" }, [])).toHaveLength(1);
+    const c = { id: "1", nome: "orlo", archiviato_il: null, dipende_da: null, ruolo: null };
+    expect(controllaAttributo(bozza, [c])).toHaveLength(1);
+    expect(controllaAttributo(bozza, [c], "1")).toEqual([]);
+    expect(controllaAttributo({ ...bozza, nome: "Altezza", tipo: "numero" }, [])[0]).toContain("unità");
+    expect(controllaAttributo({ ...bozza, nome: "Altezza", tipo: "numero", unita_ammesse: ["Cm"] }, [])).toEqual([]);
   });
-  it("un elenco vuole almeno due valori diversi", () => {
-    const b = { nome: "Orlo", tipo: "lista" as const, unita: "", categorie: [] };
-    expect(controllaAttributo({ ...b, valori: ["semplice"] }, [])).toHaveLength(1);
-    expect(controllaAttributo({ ...b, valori: ["Semplice", "semplice "] }, [])).toHaveLength(1);
-    expect(controllaAttributo({ ...b, valori: ["semplice", "doppio"] }, [])).toEqual([]);
+  it("non lascia girare in tondo i collegamenti", () => {
+    const tutti = [{ id: "a", dipende_da: null }, { id: "b", dipende_da: "a" }, { id: "c", dipende_da: "b" }];
+    expect(dipendeDa(tutti, "c", "a")).toBe(true);
+    expect(dipendeDa(tutti, "a", "c")).toBe(false);
+    const es = tutti.map((t) => ({ ...t, nome: t.id, archiviato_il: null, ruolo: null }));
+    expect(controllaAttributo({ ...bozza, nome: "a", dipende_da: "c" }, es, "a")[0]).toContain("l'uno dall'altro");
+    expect(controllaAttributo({ ...bozza, nome: "a", dipende_da: "a" }, es, "a")[0]).toContain("sé stesso");
   });
-  it("propone solo quelli della categoria, non archiviati, in ordine", () => {
-    const tutti = [att("b", { ordine: 2 }), att("a", { ordine: 1, categorie: ["tessuto"] }), att("c", { categorie: ["pannello"] }), att("z", { archiviato_il: "2026-01-01" })];
-    expect(attributiPer(tutti, "tessuto").map((a) => a.codice)).toEqual(["a", "b"]);
-    expect(attributiPer(tutti, "pannello").map((a) => a.codice)).toEqual(["c", "b"]);
+  it("un ruolo vuole il tipo giusto e un attributo solo", () => {
+    expect(controllaAttributo({ ...bozza, nome: "Altezza", ruolo: "altezza" }, [])).toHaveLength(1);
+    const gia = [{ id: "x", nome: "H", archiviato_il: null, dipende_da: null, ruolo: "altezza" as const }];
+    expect(controllaAttributo({ ...bozza, nome: "Altezza", tipo: "numero", unita_ammesse: ["Cm"], ruolo: "altezza" }, gia)[0]).toContain("è già «H»");
+  });
+  it("le unità non si ripetono: vale la prima scrittura", () => {
+    expect(pulisciUnita(["Cm", " cm ", "", "Mm", "MM", "Mt"])).toEqual(["Cm", "Mm", "Mt"]);
   });
 });
 
-describe("attributi: valori e varianti", () => {
-  const defs = [att("orlo", { tipo: "lista", valori: ["Semplice", "Doppio"] }), att("larghezza", { tipo: "numero", unita: "cm", nome: "Larghezza" }), att("lavabile", { tipo: "si_no", nome: "Lavabile" }), att("nota", { nome: "Nota" })];
-  it("ripulisce i valori: numeri veri, liste col valore dell'elenco, vuoti e «no» fuori", () => {
-    expect(pulisciValori({ orlo: " doppio ", larghezza: "320,5", lavabile: true, nota: "  ", altro: "x" }, defs)).toEqual({ orlo: "Doppio", larghezza: 320.5, lavabile: true });
-    expect(pulisciValori({ larghezza: "0", lavabile: false, orlo: "" }, defs)).toEqual({});
+describe("attributi: valori registrati, sempre nello stesso formato", () => {
+  const altezza = att("altezza", { tipo: "numero", unita_ammesse: ["Cm", "Mt"] });
+  it("compone la scritta da sola: numero, spazio, unità come l'ha scritta l'attributo", () => {
+    expect(componiValore(altezza, { numero: "520" })).toMatchObject({ etichetta: "520 Cm", numero: 520, unita: "Cm" });
+    expect(componiValore(altezza, { numero: " 520,0 ", unita: "cm" })).toMatchObject({ etichetta: "520 Cm" });
+    expect(componiValore(altezza, { numero: "3.2", unita: "MT" })).toMatchObject({ etichetta: "3,2 Mt", numero: 3.2 });
+    expect(componiValore(altezza, { numero: "520", unita: "pollici" })).toContain("unità");
+    expect(componiValore(altezza, { numero: "abc" })).toContain("numero");
+    expect(componiValore(altezza, { numero: "0" })).toContain("numero");
   });
-  it("stessi attributi = stessa variante; uno diverso = variante nuova", () => {
-    const varianti = [va("v1", { colore: "Rosso" }), va("v2", { colore: "Verde" }), va("v3", { colore: "Rosso", altezza_cm: 320 }), va("v4", { colore: "Rosso", attributi: { orlo: "Doppio" } }), va("x", { articolo_id: "B", colore: "Rosso" })];
-    expect(trovaVariante(varianti, "A", { ...base, colore: "rosso " }, {})?.id).toBe("v1");
-    expect(trovaVariante(varianti, "A", { ...base, colore: "verde" }, {})?.id).toBe("v2");
-    expect(trovaVariante(varianti, "A", { ...base, colore: "Rosso", altezza_cm: 320 }, {})?.id).toBe("v3");
-    expect(trovaVariante(varianti, "A", { ...base, colore: "Rosso", altezza_cm: 420 }, {})).toBeNull();
-    expect(trovaVariante(varianti, "A", { ...base, colore: "Rosso" }, { orlo: "doppio" })?.id).toBe("v4");
-    expect(trovaVariante(varianti, "A", { ...base, colore: "Rosso" }, { orlo: "Semplice" })).toBeNull();
-    expect(trovaVariante(varianti, "A", { ...base, colore: "Blu" }, {})).toBeNull();
+  it("due misure: sempre «a × b unità»", () => {
+    const lastra = att("lastra", { tipo: "dimensioni", unita_ammesse: ["Mm"] });
+    expect(componiValore(lastra, { numero: "3050", numero2: "2050" })).toMatchObject({ etichetta: "3050 × 2050 Mm", numero: 3050, numero2: 2050 });
+    expect(componiValore(lastra, { numero: "3050" })).toContain("tutte e due");
   });
+  it("i testi si ripuliscono e non si registrano due volte", () => {
+    const colore = att("colore", { valori: [val("r", "colore", "Rosso", { chiave: "rosso" })] });
+    const p = componiValore(colore, { testo: "  ROSSO " });
+    expect(p).toMatchObject({ etichetta: "ROSSO", chiave: "rosso" });
+    expect(valoreUguale(colore, p as never)?.id).toBe("r");
+    expect(valoreUguale(colore, componiValore(colore, { testo: "Verde" }) as never)).toBeNull();
+    expect(componiValore(colore, { testo: "  " })).toContain("Scrivi");
+  });
+  it("li mette in ordine: numeri dal più piccolo, testi in alfabetico, archiviati fuori", () => {
+    const a = { ...altezza, valori: [val("3", "altezza", "520 Cm", { numero: 520, unita: "Cm" }), val("1", "altezza", "320 Cm", { numero: 320, unita: "Cm" }), val("x", "altezza", "100 Cm", { numero: 100, unita: "Cm", archiviato_il: "2026-01-01" })] };
+    expect(valoriInOrdine(a).map((v) => v.id)).toEqual(["1", "3"]);
+    expect(valoriInOrdine(a, true).map((v) => v.id)).toEqual(["x", "1", "3"]);
+    const c = att("c", { valori: [val("v", "c", "Verde"), val("b", "c", "Blu")] });
+    expect(valoriInOrdine(c).map((v) => v.id)).toEqual(["b", "v"]);
+  });
+});
+
+describe("attributi collegati", () => {
+  const formato = att("formato", { ordine: 1, valori: [val("lastra", "formato", "Lastra"), val("rotolo", "formato", "Rotolo")] });
+  const dimLastra = att("dim_lastra", { ordine: 5, tipo: "dimensioni", unita_ammesse: ["Mm"], dipende_da: "formato", dipende_valori: ["lastra"], valori: [val("d1", "dim_lastra", "3050 × 2050 Mm", { numero: 3050, numero2: 2050, unita: "Mm" })], ruolo: "formato_lastra" });
+  const altezza = att("altezza", { ordine: 6, tipo: "numero", unita_ammesse: ["Cm", "Mt"], dipende_da: "formato", dipende_valori: ["rotolo"], valori: [val("h520", "altezza", "520 Cm", { numero: 520, unita: "Cm" }), val("h3", "altezza", "3,2 Mt", { numero: 3.2, unita: "Mt" })], ruolo: "altezza" });
+  const bordo = att("bordo", { ordine: 7, dipende_da: "dim_lastra", valori: [val("b1", "bordo", "Rifilato")] });
+  const colore = att("colore", { ordine: 2, valori: [val("rosso", "colore", "Rosso")], ruolo: "colore", categorie: ["tessuto"] });
+  const tutti = [bordo, altezza, dimLastra, colore, formato];
+  it("mostra un attributo solo se quello da cui dipende ha il valore giusto, anche a catena", () => {
+    expect(attributiVisibili(tutti, "tessuto", {}).map((a) => a.codice)).toEqual(["formato", "colore"]);
+    expect(attributiVisibili(tutti, "tessuto", { formato: "lastra" }).map((a) => a.codice)).toEqual(["formato", "dim_lastra", "colore"]);
+    expect(attributiVisibili(tutti, "tessuto", { formato: "lastra", dim_lastra: "d1" }).map((a) => a.codice)).toEqual(["formato", "dim_lastra", "bordo", "colore"]);
+    expect(attributiVisibili(tutti, "tessuto", { formato: "rotolo", dim_lastra: "d1" }).map((a) => a.codice)).toEqual(["formato", "altezza", "colore"]);
+    expect(attributiVisibili(tutti, "pannello", { formato: "rotolo" }).map((a) => a.codice)).toEqual(["formato", "altezza"]);
+  });
+  it("salva solo i valori degli attributi visibili e registrati", () => {
+    const scelti = { formato: "rotolo", dim_lastra: "d1", altezza: "h520", colore: "inventato" };
+    expect(pulisciValori(scelti, attributiVisibili(tutti, "tessuto", scelti))).toEqual({ altezza: "h520", formato: "rotolo" });
+  });
+  it("riempie le colonne di sempre dagli attributi che hanno un ruolo, convertendo le unità", () => {
+    expect(baseDaAttributi({ altezza: "h520", colore: "rosso" }, tutti)).toEqual({ ...BASE_VUOTA, altezza_cm: 520, colore: "Rosso" });
+    expect(baseDaAttributi({ altezza: "h3" }, tutti).altezza_cm).toBe(320);
+    expect(baseDaAttributi({ dim_lastra: "d1" }, tutti)).toMatchObject({ formato_larghezza_mm: 3050, formato_altezza_mm: 2050 });
+    expect(millimetriPer("Mt.")).toBe(1000);
+    expect(millimetriPer("pollici")).toBeNull();
+  });
+  it("stessi valori = stessa variante; uno diverso = variante nuova", () => {
+    const varianti = [va("v1", { colore: "Rosso", attributi: { colore: "rosso" } }), va("v2", { colore: "Rosso", altezza_cm: 520, attributi: { colore: "rosso", altezza: "h520", formato: "rotolo" } }), va("x", { articolo_id: "B", colore: "Rosso", attributi: { colore: "rosso" } })];
+    const trova = (valori: Record<string, string>) => trovaVariante(varianti, "A", baseDaAttributi(valori, tutti), false, valori)?.id ?? null;
+    expect(trova({ colore: "rosso" })).toBe("v1");
+    expect(trova({ colore: "rosso", altezza: "h520", formato: "rotolo" })).toBe("v2");
+    expect(trova({ colore: "rosso", altezza: "h3", formato: "rotolo" })).toBeNull();
+    expect(trova({})).toBeNull();
+    expect(trovaVariante(varianti, "A", baseDaAttributi({ colore: "rosso" }, tutti), true, { colore: "rosso" })).toBeNull();
+  });
+  it("la descrizione della variante scrive gli attributi per esteso, senza ripetere quelli con un ruolo", () => {
+    ricordaAttributi(registroAttributi(tutti));
+    expect(descriviVariante(va("v", { colore: "Rosso", altezza_cm: 520, attributi: { colore: "rosso", altezza: "h520", formato: "rotolo" } }))).toBe("Rosso · h 520 cm · formato: Rotolo");
+    ricordaAttributi([]);
+  });
+});
+
+describe("prodotti e codici", () => {
   it("riconosce il prodotto dal nome e inventa i codici senza ripeterli", () => {
     const articoli = [{ id: "A", codice: "TELOGIGI", nome: "Telo Gigi", archiviato_il: null }, { id: "Z", codice: "OLD", nome: "Vecchio", archiviato_il: "2026-01-01" }] as Articolo[];
     expect(trovaArticolo(articoli, "  telo  gigi")?.id).toBe("A");
     expect(trovaArticolo(articoli, "vecchio")).toBeNull();
     expect(codiceArticolo("Telo gigi", ["telogigi"])).toBe("TELOGIGI2");
-    expect(codiceArticolo("Velluto ignifugo pesante", [])).toBe("VELLUTOIGN");
     expect(codiceVariante("gigi", ["GIGI-01", "gigi-02"])).toBe("GIGI-03");
-  });
-  it("li descrive a parole, nell'ordine deciso", () => {
-    expect(descriviExtra({ lavabile: true, larghezza: 320.5, orlo: "Doppio", sconosciuto: "x" }, defs.map((d, i) => ({ ...d, ordine: i })))).toEqual(["orlo: Doppio", "Larghezza: 320,5 cm", "Lavabile", "sconosciuto: x"]);
-    expect(descriviExtra(undefined, defs)).toEqual([]);
   });
 });

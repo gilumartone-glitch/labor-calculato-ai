@@ -6,12 +6,14 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
 import { creaArticolo, creaVariante } from "@/lib/gestionale/api";
-import { attributiPer, codiceArticolo, codiceVariante, piatto, pulisciValori, trovaArticolo, trovaVariante, type Attributo, type CombinazioneBase } from "@/lib/gestionale/attributi";
+import { Plus } from "lucide-react";
+import { attributiVisibili, baseDaAttributi, codiceArticolo, codiceVariante, piatto, pulisciValori, trovaArticolo, trovaVariante, valoriInOrdine, type Attributo } from "@/lib/gestionale/attributi";
+import { NuovoValoreAttributo } from "./NuovoValoreAttributo";
 import { CATEGORIA_LABEL, REPARTI, REPARTO_LABEL, descriviVariante, numeroOppureNull, type Articolo, type Categoria, type Reparto, type UnitaMisura, type Variante } from "@/lib/gestionale/types";
 
 const UM_DEFAULT: Record<Categoria, UnitaMisura> = { tessuto: "m", pannello: "pz", altro: "pz" };
 const UM_NOME: Record<string, string> = { m: "metro", m2: "m²", pz: "pezzo" };
-const BASE_VUOTA = { colore: "", ignifugo: false, classe: "", certificato: "", altezza: "", peso: "", spessore: "", finitura: "", formatoL: "", formatoH: "", costo: "", prezzo: "" };
+const BASE_VUOTA = { ignifugo: false, classe: "", certificato: "", costo: "", prezzo: "" };
 const selectCls = "h-10 w-full rounded-sm border border-input bg-background px-3 text-sm";
 
 /**
@@ -19,28 +21,33 @@ const selectCls = "h-10 w-full rounded-sm border border-input bg-background px-3
  * quello che si inserisce è una sua variante — nuova se gli attributi sono diversi, quella di prima se sono gli stessi.
  * Con `articoloFisso` il nome è bloccato («+ Variante» sulla scheda di un articolo).
  */
-export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, attributi, onClose, onSaved }: {
+export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, attributi, onClose, onSaved, onAttributi }: {
   open: boolean; articoloFisso: Articolo | null; articoli: Articolo[]; varianti: Variante[]; attributi: Attributo[];
   onClose: () => void; onSaved: () => void | Promise<void>;
+  /** ricarica gli attributi dopo che se n'è registrato un valore al volo */
+  onAttributi: () => void | Promise<void>;
 }) => {
   const [nome, setNome] = useState("");
   const [categoria, setCategoria] = useState<Categoria>("tessuto");
   const [um, setUm] = useState<UnitaMisura>("m");
   const [reparti, setReparti] = useState<Reparto[]>([]);
   const [f, setF] = useState(BASE_VUOTA);
-  const [extra, setExtra] = useState<Record<string, string | boolean>>({});
+  /** per ogni attributo (codice) l'id del valore registrato scelto */
+  const [extra, setExtra] = useState<Record<string, string>>({});
+  /** l'attributo di cui si sta registrando un valore al volo */
+  const [registra, setRegistra] = useState<string | null>(null);
   const [proposteAperte, setProposteAperte] = useState(false);
   const [attiva, setAttiva] = useState(0);
   const [saving, setSaving] = useState(false);
   /** le varianti create in questa finestra, finché l'elenco della pagina non si ricarica */
   const [appena, setAppena] = useState<Variante[]>([]);
   const [articoloAppena, setArticoloAppena] = useState<Articolo | null>(null);
-  const primoCampo = useRef<HTMLInputElement>(null);
+  const primoCampo = useRef<HTMLSelectElement>(null);
   const set = (k: keyof typeof BASE_VUOTA, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
 
   useEffect(() => {
     if (!open) return;
-    setNome(articoloFisso?.nome ?? ""); setCategoria("tessuto"); setUm("m"); setReparti([]); setF(BASE_VUOTA); setExtra({}); setAppena([]); setArticoloAppena(null); setProposteAperte(false);
+    setNome(articoloFisso?.nome ?? ""); setCategoria("tessuto"); setUm("m"); setReparti([]); setF(BASE_VUOTA); setExtra({}); setAppena([]); setArticoloAppena(null); setProposteAperte(false); setRegistra(null);
   }, [open, articoloFisso]);
 
   const tutteLeVarianti = useMemo(() => [...varianti, ...appena.filter((x) => !varianti.some((v) => v.id === x.id))], [varianti, appena]);
@@ -48,18 +55,12 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
   const articolo = articoloFisso ?? trovaArticolo(tuttiGliArticoli, nome);
   const cat = articolo?.categoria ?? categoria;
   const unita = articolo?.um ?? um;
-  const tessuto = cat === "tessuto"; const pannello = cat === "pannello";
-  const miei = useMemo(() => attributiPer(attributi, cat), [attributi, cat]);
+  const miei = useMemo(() => attributiVisibili(attributi, cat, extra), [attributi, cat, extra]);
   const sue = articolo ? tutteLeVarianti.filter((v) => v.articolo_id === articolo.id && !v.archiviato_il) : [];
-
-  const base: CombinazioneBase = {
-    colore: f.colore.replace(/\s+/g, " ").trim() || null, ignifugo: f.ignifugo,
-    altezza_cm: tessuto ? numeroOppureNull(f.altezza) : null, peso_gm2: tessuto ? numeroOppureNull(f.peso) : null,
-    spessore_mm: pannello ? numeroOppureNull(f.spessore) : null, finitura: pannello ? f.finitura.trim() || null : null,
-    formato_larghezza_mm: pannello ? numeroOppureNull(f.formatoL) : null, formato_altezza_mm: pannello ? numeroOppureNull(f.formatoH) : null,
-  };
   const valoriExtra = pulisciValori(extra, miei);
-  const giaPresente = articolo ? trovaVariante(tutteLeVarianti, articolo.id, base, valoriExtra) : null;
+  // le colonne di sempre (colore, altezza…) si riempiono dagli attributi che per il programma le rappresentano
+  const base = baseDaAttributi(valoriExtra, miei);
+  const giaPresente = articolo ? trovaVariante(tutteLeVarianti, articolo.id, base, f.ignifugo, valoriExtra) : null;
 
   const proposte = useMemo(() => {
     const n = piatto(nome);
@@ -79,7 +80,7 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
         setArticoloAppena(a); nuovoArticolo = true;
       }
       const v = await creaVariante({
-        articolo_id: a.id, codice: codiceVariante(a.codice, tutteLeVarianti.map((x) => x.codice)), ...base,
+        articolo_id: a.id, codice: codiceVariante(a.codice, tutteLeVarianti.map((x) => x.codice)), ...base, ignifugo: f.ignifugo,
         classe_reazione: f.ignifugo ? f.classe.trim() || null : null, certificato_rif: f.ignifugo ? f.certificato.trim() || null : null,
         costo_um: numeroOppureNull(f.costo), prezzo_um: numeroOppureNull(f.prezzo), attributi: valoriExtra,
       });
@@ -87,7 +88,8 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
       const quante = sue.length + 1;
       toast({ title: nuovoArticolo ? `Prodotto «${a.nome}» creato` : `Nuova variante di «${a.nome}»`, description: `${v.codice}${descriviVariante(v) ? ` — ${descriviVariante(v)}` : ""}. ${nuovoArticolo ? "È la sua prima variante." : `Ora le varianti sono ${quante}.`}` });
       await onSaved();
-      if (ancora) { setF((p) => ({ ...BASE_VUOTA, costo: p.costo, prezzo: p.prezzo, classe: p.classe, certificato: p.certificato, ignifugo: p.ignifugo, altezza: p.altezza, peso: p.peso, spessore: p.spessore, finitura: p.finitura, formatoL: p.formatoL, formatoH: p.formatoH })); setTimeout(() => primoCampo.current?.focus(), 50); }
+      // per la prossima variante restano nome, prezzi e valori scelti: di solito ne cambia uno solo
+      if (ancora) setTimeout(() => primoCampo.current?.focus(), 50);
       else onClose();
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
@@ -158,27 +160,23 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
 
           <fieldset className="border-t-2 border-dept pt-3 grid gap-3">
             <legend className="font-semibold text-dept pr-2">Attributi</legend>
+            {miei.length === 0 && <p className="text-sm text-muted-foreground">Non ci sono ancora attributi per questi prodotti: si creano in Magazzino › Attributi. Il prodotto si può salvare lo stesso.</p>}
             <div className="grid grid-cols-2 gap-3">
-              <div><Label htmlFor="np-colore">Colore</Label><Input id="np-colore" ref={primoCampo} value={f.colore} onChange={(e) => set("colore", e.target.value)} /></div>
-              {tessuto && <div><Label htmlFor="np-h">Altezza (cm)</Label><Input id="np-h" inputMode="decimal" value={f.altezza} onChange={(e) => set("altezza", e.target.value)} /></div>}
-              {tessuto && <div><Label htmlFor="np-peso">Peso (g/m²)</Label><Input id="np-peso" inputMode="decimal" value={f.peso} onChange={(e) => set("peso", e.target.value)} /></div>}
-              {pannello && <div><Label htmlFor="np-sp">Spessore (mm)</Label><Input id="np-sp" inputMode="decimal" value={f.spessore} onChange={(e) => set("spessore", e.target.value)} /></div>}
-              {pannello && <div><Label htmlFor="np-fin">Finitura</Label><Input id="np-fin" value={f.finitura} onChange={(e) => set("finitura", e.target.value)} /></div>}
-              {pannello && <div><Label htmlFor="np-fl">Formato lastra · larghezza (mm)</Label><Input id="np-fl" inputMode="numeric" value={f.formatoL} onChange={(e) => set("formatoL", e.target.value)} /></div>}
-              {pannello && <div><Label htmlFor="np-fh">Formato lastra · altezza (mm)</Label><Input id="np-fh" inputMode="numeric" value={f.formatoH} onChange={(e) => set("formatoH", e.target.value)} /></div>}
-              {miei.map((a) => (
-                <div key={a.id}>
-                  {a.tipo === "si_no" ? (
-                    <label className="flex items-center gap-2 text-sm h-full pt-6"><input type="checkbox" checked={extra[a.codice] === true} onChange={(e) => setExtra((p) => ({ ...p, [a.codice]: e.target.checked }))} /> {a.nome}</label>
-                  ) : (
-                    <>
-                      <Label htmlFor={`np-x-${a.codice}`}>{a.nome}{a.unita ? ` (${a.unita})` : ""}</Label>
-                      {a.tipo === "lista" ? (
-                        <select id={`np-x-${a.codice}`} className={selectCls} value={String(extra[a.codice] ?? "")} onChange={(e) => setExtra((p) => ({ ...p, [a.codice]: e.target.value }))}>
-                          <option value="">—</option>{a.valori.map((v) => <option key={v} value={v}>{v}</option>)}
-                        </select>
-                      ) : <Input id={`np-x-${a.codice}`} inputMode={a.tipo === "numero" ? "decimal" : undefined} value={String(extra[a.codice] ?? "")} onChange={(e) => setExtra((p) => ({ ...p, [a.codice]: e.target.value }))} />}
-                    </>
+              {miei.map((a, i) => (
+                <div key={a.id} className={registra === a.codice ? "col-span-2" : ""}>
+                  <Label htmlFor={`np-x-${a.codice}`}>{a.nome}{a.dipende_da ? <span className="text-xs text-muted-foreground font-normal"> · collegato</span> : null}</Label>
+                  <div className="flex gap-1">
+                    <select id={`np-x-${a.codice}`} ref={i === 0 ? primoCampo : undefined} className={selectCls} value={extra[a.codice] ?? ""} onChange={(e) => setExtra((p) => ({ ...p, [a.codice]: e.target.value }))}>
+                      <option value="">—</option>
+                      {valoriInOrdine(a).map((v) => <option key={v.id} value={v.id}>{v.etichetta}</option>)}
+                    </select>
+                    <Button type="button" variant="outline" size="icon" className="shrink-0" title={`Registra un valore nuovo di ${a.nome}`} aria-label={`Registra un valore nuovo di ${a.nome}`} onClick={() => setRegistra(registra === a.codice ? null : a.codice)}><Plus className="w-4 h-4" /></Button>
+                  </div>
+                  {registra === a.codice && (
+                    <div className="mt-1">
+                      <NuovoValoreAttributo attributo={a} onAnnulla={() => setRegistra(null)}
+                        onFatto={async (v) => { await onAttributi(); setExtra((p) => ({ ...p, [a.codice]: v.id })); setRegistra(null); }} />
+                    </div>
                   )}
                 </div>
               ))}

@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { codiceDaNome, type Attributo, type AttributoBozza } from "./attributi";
+import { codiceDaNome, pulisciUnita, type Attributo, type AttributoBozza, type ValoreAttributo, type ValorePronto } from "./attributi";
 import type {
   Articolo, Variante, NuovoArticolo, NuovaVariante, GiacenzaVariante, GiacenzaBagno,
   PezzaGiacenza, Movimento,
@@ -101,29 +101,51 @@ export async function creaVariante(dati: NuovaVariante): Promise<Variante> {
   return normalizzaVariante(esito<Variante>(await db.from("gest_varianti").insert(riga).select("*").single()));
 }
 
-/** Gli attributi creati dall'azienda. null = il modulo non è ancora attivo sul server. */
+/** Gli attributi dell'azienda, ognuno con i suoi valori registrati. null = il modulo non è ancora attivo sul server. */
 export async function elencoAttributi(): Promise<Attributo[] | null> {
-  const { data, error } = await db.from("gest_attributi").select("*").order("ordine").order("nome");
-  if (error) return null;
-  return (data as Attributo[]).map((a) => ({ ...a, valori: a.valori ?? [], categorie: a.categorie ?? [], ordine: Number(a.ordine) || 0 }));
-}
-export async function creaAttributo(a: AttributoBozza, presi: string[], ordine: number): Promise<void> {
-  esito(await db.from("gest_attributi").insert({
-    codice: codiceDaNome(a.nome, presi), nome: a.nome.trim(), tipo: a.tipo, unita: a.tipo === "numero" ? a.unita.trim() || null : null,
-    valori: a.tipo === "lista" ? a.valori.map((v) => v.trim()).filter(Boolean) : [], categorie: a.categorie, ordine,
+  const [a, v] = await Promise.all([
+    db.from("gest_attributi").select("*").order("ordine").order("nome"),
+    db.from("gest_attributi_valori").select("id, attributo_id, etichetta, chiave, numero, numero2, unita, ordine, archiviato_il").order("ordine").limit(5000),
+  ]);
+  if (a.error || v.error) return null;
+  const valori = (v.data as ValoreAttributo[]).map((x) => ({ ...x, numero: numNull(x.numero), numero2: numNull(x.numero2), ordine: Number(x.ordine) || 0 }));
+  return (a.data as Attributo[]).map((x) => ({
+    ...x, unita_ammesse: x.unita_ammesse ?? [], categorie: x.categorie ?? [], dipende_valori: x.dipende_valori ?? [], ordine: Number(x.ordine) || 0,
+    valori: valori.filter((y) => y.attributo_id === x.id),
   }));
 }
-/** Di un attributo esistente si cambiano nome, unità, valori dell'elenco e categorie: chiave e tipo no, le varianti li usano. */
-export async function aggiornaAttributo(id: string, a: AttributoBozza): Promise<void> {
-  esito(await db.from("gest_attributi").update({
-    nome: a.nome.trim(), unita: a.tipo === "numero" ? a.unita.trim() || null : null,
-    valori: a.tipo === "lista" ? a.valori.map((v) => v.trim()).filter(Boolean) : [], categorie: a.categorie,
-  }).eq("id", id));
+const campiAttributo = (a: AttributoBozza) => ({
+  nome: a.nome.replace(/\s+/g, " ").trim(), unita_ammesse: a.tipo === "testo" ? [] : pulisciUnita(a.unita_ammesse), categorie: a.categorie,
+  dipende_da: a.dipende_da || null, dipende_valori: a.dipende_da ? a.dipende_valori : [], ruolo: a.ruolo || null,
+});
+export async function creaAttributo(a: AttributoBozza, presi: string[], ordine: number): Promise<string> {
+  const riga = esito<{ id: string }>(await db.from("gest_attributi").insert({ codice: codiceDaNome(a.nome, presi), tipo: a.tipo, ordine, ...campiAttributo(a) }).select("id").single());
+  return riga.id;
 }
-/** Archiviato non si propone più sui prodotti nuovi; i valori già scritti sulle varianti restano. */
+/** Di un attributo esistente si cambia tutto tranne la chiave e il tipo: le varianti e i valori registrati li usano. */
+export async function aggiornaAttributo(id: string, a: AttributoBozza): Promise<void> {
+  esito(await db.from("gest_attributi").update(campiAttributo(a)).eq("id", id));
+}
+export async function ordinaAttributo(id: string, ordine: number): Promise<void> {
+  esito(await db.from("gest_attributi").update({ ordine }).eq("id", id));
+}
+/** Archiviato non si propone più sui prodotti nuovi; i valori già scelti sulle varianti restano. */
 export async function archiviaAttributo(id: string, archivia = true): Promise<void> {
   esito(await db.from("gest_attributi").update({ archiviato_il: archivia ? new Date().toISOString() : null }).eq("id", id));
 }
+/** Registra un valore nuovo di un attributo e lo restituisce. La scritta arriva già composta da `componiValore`. */
+export async function creaValoreAttributo(attributoId: string, v: ValorePronto): Promise<ValoreAttributo> {
+  const r = esito<ValoreAttributo>(await db.from("gest_attributi_valori").insert({ attributo_id: attributoId, ...v }).select("id, attributo_id, etichetta, chiave, numero, numero2, unita, ordine, archiviato_il").single());
+  return { ...r, numero: numNull(r.numero), numero2: numNull(r.numero2), ordine: Number(r.ordine) || 0 };
+}
+/** Corregge un valore registrato: le varianti che lo usano mostrano subito la scritta nuova. */
+export async function aggiornaValoreAttributo(id: string, v: ValorePronto): Promise<void> {
+  esito(await db.from("gest_attributi_valori").update(v).eq("id", id));
+}
+export async function archiviaValoreAttributo(id: string, archivia = true): Promise<void> {
+  esito(await db.from("gest_attributi_valori").update({ archiviato_il: archivia ? new Date().toISOString() : null }).eq("id", id));
+}
+
 
 /** Archiviazione: il record resta nel database e nello storico, ma esce dagli elenchi. */
 export async function archiviaArticolo(id: string): Promise<void> {
@@ -219,4 +241,8 @@ export async function elencoMovimenti(limite = 200): Promise<Movimento[]> {
 
 export async function stornaMovimento(movimentoId: number, nota?: string): Promise<void> {
   esito(await db.rpc("gest_storna_movimento", { _movimento_id: movimentoId, _nota: nota ?? null }));
+}
+/** Aggiunge un'unità di misura a quelle dell'attributo (da un prodotto, mentre si registra un valore). */
+export async function impostaUnitaAttributo(id: string, unita: string[]): Promise<void> {
+  esito(await db.from("gest_attributi").update({ unita_ammesse: pulisciUnita(unita) }).eq("id", id));
 }

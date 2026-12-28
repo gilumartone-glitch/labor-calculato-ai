@@ -31,7 +31,7 @@ import { gestisciTasto } from "@/lib/gestionale/tastiera";
 import { ModificaMassivaDialog } from "@/components/gestionale/ModificaMassivaDialog";
 import { AttributiTab } from "@/components/gestionale/AttributiTab";
 import { NuovoProdottoDialog } from "@/components/gestionale/NuovoProdottoDialog";
-import type { Attributo } from "@/lib/gestionale/attributi";
+import { registroAttributi, type Attributo } from "@/lib/gestionale/attributi";
 import { FORMATI_ETICHETTE, creaPdfEtichette, type FormatoEtichette } from "@/lib/gestionale/etichette-pdf";
 import { trovaPezza } from "@/lib/gestionale/api";
 import { DatiAziendaDialog } from "@/components/gestionale/FatturaElettronica";
@@ -407,7 +407,7 @@ const Gestionale = () => {
   const [massiva, setMassiva] = useState(false);
   // gli attributi creati dall'azienda (Magazzino › Attributi): null finché il modulo non è attivo sul server
   const [attributi, setAttributi] = useState<Attributo[] | null>(null);
-  const caricaAttributi = useCallback(async () => { const l = await elencoAttributi(); ricordaAttributi(l ?? []); setAttributi(l); }, []);
+  const caricaAttributi = useCallback(async () => { const l = await elencoAttributi(); ricordaAttributi(registroAttributi(l ?? [])); setAttributi(l); }, []);
   useEffect(() => { void caricaAttributi(); }, [caricaAttributi]);
   const [nuovoProdotto, setNuovoProdotto] = useState(false);
   const articoliSpuntati = useMemo(() => articoli.filter((x) => articoliScelti.has(x.id)), [articoli, articoliScelti]);
@@ -987,7 +987,7 @@ const Gestionale = () => {
 
       <ModificaMassivaDialog articoli={articoliSpuntati} varianti={varianti} open={massiva} onClose={() => setMassiva(false)} onSaved={caricaAnagrafiche} />
       <NuovoProdottoDialog open={nuovoProdotto || varianteDi !== null} articoloFisso={varianteDi} articoli={articoli} varianti={varianti} attributi={attributi ?? []}
-        onClose={() => { setNuovoProdotto(false); setVarianteDi(null); }} onSaved={caricaAnagrafiche} />
+        onClose={() => { setNuovoProdotto(false); setVarianteDi(null); }} onSaved={caricaAnagrafiche} onAttributi={caricaAttributi} />
       <RepartiDialog articolo={repartiDi} onClose={() => setRepartiDi(null)} onSaved={caricaAnagrafiche} />
       <VariantiInBloccoDialog articolo={inBloccoDi} varianti={varianti} onClose={() => setInBloccoDi(null)} onSaved={caricaAnagrafiche} />
       <CaricoDialog variante={varianteCorrente} open={caricoDialog} onOpenChange={setCaricoDialog} onSaved={dopoMovimento} />

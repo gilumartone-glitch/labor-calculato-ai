@@ -1,4 +1,6 @@
 import { askText } from "@/lib/ask-text";
+import { FattureDaAssociare } from "./FattureDaAssociare";
+import { fattureDaAssociare } from "@/lib/gestionale/sdi";
 import { SceltaVariante } from "./SceltaVariante";
 import { AutofatturaDialog } from "./AutofatturaDialog";
 import { FatturaMexalDialog, RigaFatturaMexal, SceltaPeriodo } from "./FattureMexal";
@@ -1199,6 +1201,10 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
 }) => {
   const [tipo, setTipo] = useState<TipoDocumento>("preventivo");
   /** l'ultimo tipo guardato in ogni famiglia: tornando in Entrata o in Uscita si ritrova quello */
+  // Entrata › «Da associare»: le fatture arrivate di fornitori che hanno DDT senza fattura
+  const [vistaAssociare, setVistaAssociare] = useState(false);
+  const [quanteDaAssociare, setQuanteDaAssociare] = useState(0);
+  useEffect(() => { void fattureDaAssociare().then((l) => setQuanteDaAssociare(l?.length ?? 0)).catch(() => undefined); }, []);
   const ultimoPerFamiglia = useRef<{ entrata: TipoDocumento; uscita: TipoDocumento }>({ entrata: "bolla_carico", uscita: "preventivo" });
   ultimoPerFamiglia.current[isPassivo(tipo) ? "entrata" : "uscita"] = tipo;
   const [documenti, setDocumenti] = useState<Documento[]>([]);
@@ -1290,7 +1296,7 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
               const attiva = isPassivo(tipo) === passivi;
               return (
                 <button key={titolo} type="button" aria-pressed={attiva}
-                  onClick={() => { if (!attiva) setTipo(ultimoPerFamiglia.current[passivi ? "entrata" : "uscita"]); }}
+                  onClick={() => { setVistaAssociare(false); if (!attiva) setTipo(ultimoPerFamiglia.current[passivi ? "entrata" : "uscita"]); }}
                   className={`flex items-center gap-3 rounded-sm border-2 border-l-8 border-dept px-4 py-3 text-left transition-colors ${attiva ? "bg-dept text-dept-foreground shadow-md" : "bg-dept-soft/60 hover:bg-dept-soft"}`}>
                   <Icona className={`w-7 h-7 shrink-0 ${attiva ? "" : "text-dept"}`} />
                   <span><span className="block font-display text-xl font-semibold uppercase tracking-wide leading-tight">{titolo}</span><span className={`block text-xs ${attiva ? "text-white/80" : "text-muted-foreground"}`}>{sotto} · {TIPI_DOCUMENTO.filter((t) => isPassivo(t) === passivi).map((t) => (t === "bolla_carico" ? "DDT in entrata" : TIPO_LABEL_PLURALE[t])).join(", ")}</span></span>
@@ -1300,17 +1306,24 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
           </div>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Tipo di documento">
             {TIPI_DOCUMENTO.filter((t) => isPassivo(t) === isPassivo(tipo)).map((t) => (
-              <Button key={t} size="sm" variant={tipo === t ? "default" : "outline"} onClick={() => setTipo(t)}>{t === "bolla_carico" ? "DDT in entrata" : TIPO_LABEL_PLURALE[t]}</Button>
+              <Button key={t} size="sm" variant={tipo === t && !vistaAssociare ? "default" : "outline"} onClick={() => { setVistaAssociare(false); setTipo(t); }}>{t === "bolla_carico" ? "DDT in entrata" : TIPO_LABEL_PLURALE[t]}</Button>
             ))}
+            {isPassivo(tipo) && (
+              <Button size="sm" variant={vistaAssociare ? "default" : "outline"} onClick={() => setVistaAssociare(true)} className={!vistaAssociare && quanteDaAssociare > 0 ? "border-2 border-amber-600" : ""}>
+                Da associare{quanteDaAssociare > 0 ? ` (${quanteDaAssociare})` : ""}
+              </Button>
+            )}
           </div>
         </div>
-        {puoScrivere && (
+        {puoScrivere && !vistaAssociare && (
           <Button size="sm" data-nuovo disabled={creando} onClick={nuovo}>
             {creando ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Plus className="w-4 h-4 mr-1" />}Nuovo: {TIPO_LABEL[tipo]}
           </Button>
         )}
       </div>
 
+      {vistaAssociare && <FattureDaAssociare puoScrivere={puoScrivere} onCambiato={setQuanteDaAssociare} onApriDocumento={(id) => { setVistaAssociare(false); setTipo("fattura_fornitore"); setAperto(id); }} />}
+      <div className={vistaAssociare ? "hidden" : "space-y-4"}>
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative">
           <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -1370,6 +1383,7 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
           </Table>
         </div>
       )}
+      </div>
     </div>
   );
 };

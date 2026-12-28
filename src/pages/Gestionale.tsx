@@ -389,6 +389,7 @@ const Gestionale = () => {
       if (!e) return;
       if (e.importate > 0) toast({ title: `${e.importate} ${e.importate === 1 ? "fattura arrivata" : "fatture arrivate"} dallo SDI`, description: "Sono in archivio: Impostazioni › Importa da Mexal." });
       if (e.registrate > 0) toast({ title: `${e.registrate} ${e.registrate === 1 ? "fattura fornitore registrata" : "fatture fornitori registrate"}`, description: "Con le scadenze nello Scadenzario e in Contabilità." });
+      if (e.daAssociare > 0) toast({ title: `${e.daAssociare} ${e.daAssociare === 1 ? "fattura arrivata: il fornitore ha DDT da associare" : "fatture arrivate di fornitori con DDT da associare"}`, description: "Documenti › Entrata › «Da associare»: scegli i DDT che la fattura copre.", variant: "destructive", duration: 20000 });
       if (e.daControllare > 0) toast({ title: `${e.daControllare} ${e.daControllare === 1 ? "fattura fornitore da controllare" : "fatture fornitori da controllare"}`, description: "Non si è registrata da sola: Impostazioni › Importa da Mexal, riquadro «Da controllare».", variant: "destructive" });
       if (e.nonLeggibili > 0) toast({ title: `${e.nonLeggibili} file arrivati dallo SDI non leggibili`, description: "Restano registrati: avvisa chi segue il programma.", variant: "destructive" });
     }).catch(() => { arrivoFatto.current = false; });

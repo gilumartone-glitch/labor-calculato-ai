@@ -142,8 +142,8 @@ export async function automaticoSdi(attivo?: boolean): Promise<boolean | null> {
   if (error) { if (attivo !== undefined) throw new Error(error.message); return null; }
   return data === true;
 }
-export type EsitoArrivo = { lette: number; importate: number; giaPresenti: number; nonLeggibili: number; registrate: number; daControllare: number };
-export type EsitoRegistrazione = { esito: "registrata" | "da_controllare" | "ignorata" | "fuori_periodo"; documento_id?: string | null; motivo?: string | null; avviso?: string | null; gia?: boolean };
+export type EsitoArrivo = { lette: number; importate: number; giaPresenti: number; nonLeggibili: number; registrate: number; daControllare: number; daAssociare: number };
+export type EsitoRegistrazione = { esito: "registrata" | "da_controllare" | "ignorata" | "fuori_periodo" | "da_associare"; documento_id?: string | null; motivo?: string | null; avviso?: string | null; gia?: boolean };
 /** Registra come fattura fornitore (documento confermato, scadenze, voce in Contabilità) una fattura ricevuta che è in archivio.
  *  Decide tutto il database: senza `forza` registra solo quelle arrivate dallo SDI dal giorno di avvio. */
 export async function registraFatturaRicevuta(storicaId: string, fileSdi: string | null, forza = false): Promise<EsitoRegistrazione> {
@@ -152,9 +152,10 @@ export async function registraFatturaRicevuta(storicaId: string, fileSdi: string
   return data as EsitoRegistrazione;
 }
 /** Somma gli esiti di più registrazioni: contano solo quelle fatte adesso, non quelle già a posto da prima. */
-export function contaRegistrazioni(esiti: EsitoRegistrazione[]): { registrate: number; daControllare: number } {
+export function contaRegistrazioni(esiti: EsitoRegistrazione[]): { registrate: number; daControllare: number; daAssociare: number } {
   const nuovi = esiti.filter((e) => !e.gia);
-  return { registrate: nuovi.filter((e) => e.esito === "registrata").length, daControllare: nuovi.filter((e) => e.esito === "da_controllare").length };
+  const quante = (x: EsitoRegistrazione["esito"]) => nuovi.filter((e) => e.esito === x).length;
+  return { registrate: quante("registrata"), daControllare: quante("da_controllare"), daAssociare: quante("da_associare") };
 }
 /** Mette in archivio le fatture che il server ha scaricato da solo. Si chiama all'apertura del Gestionale: se non c'è niente in arrivo non fa nulla. */
 export async function archiviaInArrivo(
@@ -163,7 +164,7 @@ export async function archiviaInArrivo(
 ): Promise<EsitoArrivo | null> {
   const { data, error } = await db.from("gest_sdi_ricevute").select("id, nome_file, contenuto").is("archiviata_il", null).order("scaricata_il").limit(40);
   if (error || !data || data.length === 0 || !azienda.partita_iva.trim()) return null;
-  const esito: EsitoArrivo = { lette: data.length, importate: 0, giaPresenti: 0, nonLeggibili: 0, registrate: 0, daControllare: 0 };
+  const esito: EsitoArrivo = { lette: data.length, importate: 0, giaPresenti: 0, nonLeggibili: 0, registrate: 0, daControllare: 0, daAssociare: 0 };
   const buoni: string[] = []; const rotti: string[] = []; const fatture = [];
   const ricevute: { chiave: string; file: string }[] = [];
   for (const r of data as { id: string; nome_file: string; contenuto: string }[]) {
@@ -224,4 +225,31 @@ export async function ricevuteDaControllare(): Promise<RicevutaDaControllare[] |
 export async function chiudiRicevuta(storicaId: string): Promise<void> {
   const { error } = await db.rpc("gest_fattura_ricevuta_chiudi", { _storica_id: storicaId });
   if (error) throw new Error(error.message);
+}
+
+export type FatturaDaAssociare = { storica_id: string; motivo: string | null; creato_il: string; numero: string; data: string; controparte: string; totale: number; imponibile: number };
+/** Le fatture dei fornitori arrivate che aspettano di essere associate ai DDT in entrata. null = funzione non attiva sul server. */
+export async function fattureDaAssociare(): Promise<FatturaDaAssociare[] | null> {
+  const { data, error } = await db.from("gest_fatture_ricevute_registrate").select("storica_id, motivo, creato_il").eq("esito", "da_associare").is("chiusa_il", null).order("creato_il", { ascending: false }).limit(300);
+  if (error) return null;
+  const righe = (data ?? []) as { storica_id: string; motivo: string | null; creato_il: string }[];
+  if (righe.length === 0) return [];
+  const { data: fatture, error: e2 } = await db.from("gest_fatture_storiche").select("id, numero, data, controparte, totale, imponibile").in("id", righe.map((r) => r.storica_id));
+  if (e2) throw new Error(e2.message);
+  const perId = new Map(((fatture ?? []) as { id: string; numero: string; data: string; controparte: string; totale: number; imponibile: number }[]).map((f) => [f.id, f]));
+  return righe.flatMap((r) => { const f = perId.get(r.storica_id); return f ? [{ ...r, numero: f.numero, data: f.data, controparte: f.controparte, totale: Number(f.totale), imponibile: Number(f.imponibile) }] : []; });
+}
+export type DdtDaAssociare = { id: string; numero: number | null; anno: number | null; data: string; riferimento_esterno: string | null; data_esterna: string | null; oggetto: string | null; imponibile: number; totale: number; righe: number };
+/** I DDT in entrata del fornitore di quella fattura che non hanno ancora la loro fattura. */
+export async function ddtDaAssociare(storicaId: string): Promise<DdtDaAssociare[]> {
+  const { data, error } = await db.rpc("gest_ddt_da_associare", { _storica_id: storicaId });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as DdtDaAssociare[]).map((d) => ({ ...d, imponibile: Number(d.imponibile), totale: Number(d.totale), righe: Number(d.righe) }));
+}
+export type EsitoAssociazione = { esito: "registrata"; documento_id: string; numero: number; anno: number; avviso: string | null } | { esito: "totale_diverso"; totale_ddt: number; totale_fattura: number };
+/** Associa la fattura ai DDT scelti: nasce la fattura fornitore con le loro righe. Se i totali non coincidono non scrive niente, a meno di `forza`. */
+export async function associaFatturaDdt(storicaId: string, ddtIds: string[], forza = false): Promise<EsitoAssociazione> {
+  const { data, error } = await db.rpc("gest_associa_fattura_ddt", { _storica_id: storicaId, _ddt_ids: ddtIds, _forza: forza });
+  if (error) throw new Error(error.message);
+  return data as EsitoAssociazione;
 }

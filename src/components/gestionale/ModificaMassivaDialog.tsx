@@ -73,7 +73,7 @@ export const ModificaMassivaDialog = ({ articoli, varianti, open, onClose, onSav
   return (
     <Dialog open onOpenChange={(a) => { if (!a && !lavoro) onClose(); }}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader><DialogTitle>{passo === "prepara" ? `Modifica ${articoli.length} articoli spuntati` : "Conferma la modifica"}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{passo === "prepara" ? `Modifica in massa: ${articoli.length} articoli` : "Conferma la modifica"}</DialogTitle></DialogHeader>
 
         {passo === "prepara" ? (
           <div className="space-y-5">

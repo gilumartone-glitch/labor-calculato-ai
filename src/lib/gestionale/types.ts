@@ -1,6 +1,11 @@
 export type Categoria = "tessuto" | "pannello" | "altro";
-/** I reparti di Vendite che possono usare un articolo del listino. */
-export type Reparto = "danza" | "pavimenti" | "ignifugo" | "stampa" | "tessuti" | "nastri";
+/**
+ * I reparti del listino. Li gestisce l'operatore (Magazzino › Reparti, tabella gest_reparti): questi sei sono quelli
+ * di partenza, e sono gli unici ad avere una pagina in Vendite. L'elenco e i nomi si aggiornano sul posto quando
+ * arrivano dal server (`ricordaReparti`), così chi li importa vede sempre quelli veri.
+ */
+export type Reparto = string;
+export type RepartoScheda = { codice: string; nome: string; sigla: string; ordine: number; archiviato_il: string | null };
 export const REPARTI: Reparto[] = ["danza", "pavimenti", "ignifugo", "stampa", "tessuti", "nastri"];
 export const REPARTO_LABEL: Record<Reparto, string> = {
   danza: "Tappeto danza",
@@ -9,6 +14,14 @@ export const REPARTO_LABEL: Record<Reparto, string> = {
   stampa: "Prodotti stampa",
   tessuti: "Tessuti",
   nastri: "Nastri",
+};
+/** Le lettere con cui comincia il codice dei prodotti di un reparto. */
+export const REPARTO_SIGLA: Record<Reparto, string> = { danza: "TAP", pavimenti: "PAV", ignifugo: "VER", stampa: "PRO", tessuti: "TES", nastri: "NAS" };
+export const ricordaReparti = (lista: RepartoScheda[]): void => {
+  if (lista.length === 0) return;
+  const attivi = lista.filter((r) => !r.archiviato_il).sort((a, b) => a.ordine - b.ordine || a.nome.localeCompare(b.nome, "it"));
+  REPARTI.splice(0, REPARTI.length, ...attivi.map((r) => r.codice));
+  for (const r of lista) { REPARTO_LABEL[r.codice] = r.nome; REPARTO_SIGLA[r.codice] = r.sigla; }
 };
 export type UnitaMisura = "m" | "m2" | "pz";
 
@@ -48,6 +61,8 @@ export type Variante = {
   prezzo_um: number | null;
   /** I valori degli attributi creati dall'azienda (Magazzino › Attributi), per chiave. Manca finché la colonna non esiste. */
   attributi?: Record<string, string | number | boolean>;
+  /** Il codice con cui lo vende il fornitore: serve a riconoscerlo quando si carica la merce. Manca finché la colonna non esiste. */
+  codice_fornitore?: string | null;
   inventory_item_id: string | null;
   note: string | null;
   archiviato_il: string | null;

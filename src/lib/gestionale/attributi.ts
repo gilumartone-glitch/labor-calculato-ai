@@ -241,3 +241,49 @@ export function codiceVariante(codiceArticoloBase: string, presi: Iterable<strin
 export function registroAttributi(attributi: Attributo[]): { codice: string; nome: string; ordine: number; conRuolo: boolean; etichette: Record<string, string> }[] {
   return attributi.map((a) => ({ codice: a.codice, nome: a.nome, ordine: a.ordine, conRuolo: a.ruolo != null, etichette: Object.fromEntries(a.valori.map((v) => [v.id, v.etichetta])) }));
 }
+
+const lettere = (t: string | null | undefined, quante: number): string => piatto(t).replace(/[^a-z0-9]/g, "").slice(0, quante).toUpperCase();
+
+/** Le tre lettere del prodotto: l'iniziale di ogni parola (Tela Sceno Leggera → TSL); con due parole, due lettere dalla prima e una dalla seconda; con una sola, le prime tre. */
+export function sigleProdotto(nome: string): string {
+  const parole = piatto(nome).split(/[^a-z0-9]+/).filter(Boolean);
+  if (parole.length === 0) return "";
+  if (parole.length === 1) return parole[0].slice(0, 3).toUpperCase();
+  if (parole.length === 2) return (parole[0].slice(0, 2) + parole[1].slice(0, 1)).toUpperCase();
+  return parole.slice(0, 3).map((p) => p[0]).join("").toUpperCase();
+}
+
+/**
+ * Il codice che il programma propone per un prodotto, fatto dei pezzi che ci sono (quelli che mancano si saltano):
+ * sigla del reparto · tre lettere del nome · altezza del rotolo senza unità · prime due lettere del colore · prime due dell'essenza.
+ * Es. Tessuti, «Tela sceno leggera», 320 Cm, Rosso → TES-TSL-320-RO. Resta sempre possibile scriverne uno a mano.
+ */
+export function codiceAutomatico(p: { siglaReparto?: string | null; nome: string; valori?: ValoriAttributi; attributi?: Attributo[] }): string {
+  const pezzi: string[] = [];
+  if (p.siglaReparto) pezzi.push(p.siglaReparto.toUpperCase());
+  const sigle = sigleProdotto(p.nome);
+  if (sigle) pezzi.push(sigle);
+  const valoreDi = (a: Attributo | undefined) => a?.valori.find((v) => v.id === p.valori?.[a.codice]);
+  const attributi = p.attributi ?? [];
+  const altezza = valoreDi(attributi.find((a) => a.ruolo === "altezza"));
+  if (altezza?.numero != null) pezzi.push(String(Math.round(altezza.numero * 100) / 100));
+  const colore = valoreDi(attributi.find((a) => a.ruolo === "colore") ?? attributi.find((a) => piatto(a.nome) === "colore"));
+  if (colore) pezzi.push(lettere(colore.etichetta, 2));
+  const essenza = valoreDi(attributi.find((a) => piatto(a.nome) === "essenza"));
+  if (essenza) pezzi.push(lettere(essenza.etichetta, 2));
+  return pezzi.filter(Boolean).join("-");
+}
+
+/** Lo stesso codice, ma libero: se è già preso gli si aggiunge un numero (…-2, …-3). */
+export function codiceLibero(codice: string, presi: Iterable<string>): string {
+  const usati = new Set([...presi].map((c) => c.toUpperCase()));
+  const base = codice.toUpperCase();
+  if (!usati.has(base)) return base;
+  for (let n = 2; ; n++) if (!usati.has(`${base}-${n}`)) return `${base}-${n}`;
+}
+
+/** Un codice scritto a mano: maiuscolo, senza spazi; null se non va bene. */
+export function codiceAMano(testo: string): string | null {
+  const c = testo.trim().toUpperCase().replace(/\s+/g, "-");
+  return /^[A-Z0-9][A-Z0-9._/-]{0,39}$/.test(c) ? c : null;
+}

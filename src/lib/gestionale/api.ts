@@ -4,7 +4,7 @@ import type {
   Articolo, Variante, NuovoArticolo, NuovaVariante, GiacenzaVariante, GiacenzaBagno,
   PezzaGiacenza, Movimento,
 } from "./types";
-import { REPARTI, type Reparto } from "./types";
+import { REPARTI, type Reparto, type RepartoScheda } from "./types";
 
 // Le tabelle gest_* non sono ancora nei tipi generati (src/integrations/supabase/types.ts):
 // finché non vengono rigenerati, l'accesso passa da qui con i tipi dichiarati a mano.
@@ -96,8 +96,9 @@ export async function rinominaArticolo(id: string, nome: string): Promise<void> 
 
 export async function creaVariante(dati: NuovaVariante): Promise<Variante> {
   // senza attributi aggiunti la colonna non si nomina: così funziona anche dove non esiste ancora
-  const { attributi, ...resto } = dati;
-  const riga = attributi && Object.keys(attributi).length > 0 ? { ...resto, attributi } : resto;
+  const { attributi, codice_fornitore, ...resto } = dati;
+  const riga: Record<string, unknown> = attributi && Object.keys(attributi).length > 0 ? { ...resto, attributi } : { ...resto };
+  if (codice_fornitore) riga.codice_fornitore = codice_fornitore;
   return normalizzaVariante(esito<Variante>(await db.from("gest_varianti").insert(riga).select("*").single()));
 }
 
@@ -249,4 +250,23 @@ export async function impostaUnitaAttributo(id: string, unita: string[]): Promis
 /** L'ordine in cui un valore compare nell'elenco del suo attributo (0 = ordine naturale: alfabetico o dal più piccolo). */
 export async function ordinaValoreAttributo(id: string, ordine: number): Promise<void> {
   esito(await db.from("gest_attributi_valori").update({ ordine }).eq("id", id));
+}
+
+/** I reparti del listino, anche quelli archiviati. null = la tabella non c'è ancora sul server (valgono i sei di sempre). */
+export async function elencoReparti(): Promise<RepartoScheda[] | null> {
+  const { data, error } = await db.from("gest_reparti").select("codice, nome, sigla, ordine, archiviato_il").order("ordine").order("nome");
+  if (error) return null;
+  return (data as RepartoScheda[]).map((r) => ({ ...r, ordine: Number(r.ordine) || 0 }));
+}
+export async function creaReparto(r: { codice: string; nome: string; sigla: string; ordine: number }): Promise<void> {
+  esito(await db.from("gest_reparti").insert({ codice: r.codice, nome: r.nome.replace(/\s+/g, " ").trim(), sigla: r.sigla.trim().toUpperCase(), ordine: r.ordine }));
+}
+/** Di un reparto si cambiano nome, sigla e ordine: la chiave no, gli articoli la usano. */
+export async function aggiornaReparto(codice: string, r: { nome?: string; sigla?: string; ordine?: number; archiviato_il?: string | null }): Promise<void> {
+  const riga: Record<string, unknown> = {};
+  if (r.nome !== undefined) riga.nome = r.nome.replace(/\s+/g, " ").trim();
+  if (r.sigla !== undefined) riga.sigla = r.sigla.trim().toUpperCase();
+  if (r.ordine !== undefined) riga.ordine = r.ordine;
+  if (r.archiviato_il !== undefined) riga.archiviato_il = r.archiviato_il;
+  esito(await db.from("gest_reparti").update(riga).eq("codice", codice));
 }

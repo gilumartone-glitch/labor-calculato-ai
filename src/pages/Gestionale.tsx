@@ -13,7 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
 import {
-  elencoArticoli, elencoVarianti, elencoAttributi, archiviaArticolo, archiviaVariante, impostaRepartiArticolo, aggiornaVariantiInBlocco,
+  elencoArticoli, elencoVarianti, elencoAttributi, elencoReparti, archiviaArticolo, archiviaVariante, impostaRepartiArticolo, aggiornaVariantiInBlocco,
   giacenzeVarianti, giacenzeBagni, elencoPezze, caricaPezza, tagliaPezza, elencoMovimenti, stornaMovimento,
 } from "@/lib/gestionale/api";
 import { elencoAnagrafiche, elencoAliquote, type Anagrafica, type AliquotaIva } from "@/lib/gestionale/documenti";
@@ -30,6 +30,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { gestisciTasto } from "@/lib/gestionale/tastiera";
 import { ModificaMassivaDialog } from "@/components/gestionale/ModificaMassivaDialog";
 import { AttributiTab } from "@/components/gestionale/AttributiTab";
+import { RepartiTab } from "@/components/gestionale/RepartiTab";
 import { NuovoProdottoDialog } from "@/components/gestionale/NuovoProdottoDialog";
 import { registroAttributi, type Attributo } from "@/lib/gestionale/attributi";
 import { FORMATI_ETICHETTE, creaPdfEtichette, type FormatoEtichette } from "@/lib/gestionale/etichette-pdf";
@@ -56,7 +57,7 @@ import AnagraficheTab from "@/components/gestionale/AnagraficheTab";
 import type { ModoInvio } from "@/components/gestionale/DocumentiTab";
 import { varantiDaCambiare, type CampiInBlocco } from "@/lib/gestionale/listino-reparti";
 import {
-  CATEGORIA_LABEL, REPARTI, REPARTO_LABEL, descriviVariante, numeroOppureNull, ricordaAttributi,
+  CATEGORIA_LABEL, REPARTI, REPARTO_LABEL, descriviVariante, numeroOppureNull, ricordaAttributi, ricordaReparti, type RepartoScheda,
   type Articolo, type Variante, type Categoria, type UnitaMisura, type Reparto, type GiacenzaBagno,
   type PezzaGiacenza, type Movimento,
 } from "@/lib/gestionale/types";
@@ -82,7 +83,7 @@ const variabiliArea = (codice: string): Record<string, string> => {
 const stileArea = (codice: string) => variabiliArea(codice) as React.CSSProperties;
 const MACRO: { codice: string; nome: string; icona: typeof Boxes; schede: { valore: string; nome: string }[] }[] = [
   { codice: "contabilita", nome: "Contabilità", icona: Landmark, schede: [{ valore: "banche", nome: "Banche" }, { valore: "scadenzario", nome: "Scadenzario" }, { valore: "estratto-conto", nome: "Estratto conto" }, { valore: "prima-nota", nome: "Prima nota" }, { valore: "registri-iva", nome: "Registri IVA" }] },
-  { codice: "magazzino", nome: "Magazzino", icona: Warehouse, schede: [{ valore: "articoli", nome: "Articoli e varianti" }, { valore: "movimenti", nome: "Movimenti" }, { valore: "inventario", nome: "Inventario" }, { valore: "attributi", nome: "Attributi" }] },
+  { codice: "magazzino", nome: "Magazzino", icona: Warehouse, schede: [{ valore: "articoli", nome: "Articoli e varianti" }, { valore: "movimenti", nome: "Movimenti" }, { valore: "inventario", nome: "Inventario" }, { valore: "attributi", nome: "Attributi" }, { valore: "reparti", nome: "Reparti" }] },
   { codice: "documenti", nome: "Documenti", icona: FileText, schede: [{ valore: "documenti", nome: "Documenti" }, { valore: "anagrafiche", nome: "Clienti e fornitori" }] },
   { codice: "impostazioni", nome: "Impostazioni", icona: Settings, schede: [{ valore: "imp-mail", nome: "Mail" }, { valore: "imp-azienda", nome: "Dati azienda" }, { valore: "imp-iva", nome: "Aliquote IVA" }, { valore: "imp-pagamenti", nome: "Condizioni di pagamento" }, { valore: "imp-avvio", nome: "Avvio e numerazione" }, { valore: "imp-servizi", nome: "Servizi" }, { valore: "imp-magazzino", nome: "Magazzino unico" }, { valore: "imp-copia", nome: "Copia di sicurezza" }, { valore: "archivio", nome: "Importa da Mexal" }] },
 ];
@@ -410,7 +411,11 @@ const Gestionale = () => {
   const caricaAttributi = useCallback(async () => { const l = await elencoAttributi(); ricordaAttributi(registroAttributi(l ?? [])); setAttributi(l); }, []);
   useEffect(() => { void caricaAttributi(); }, [caricaAttributi]);
   const [nuovoProdotto, setNuovoProdotto] = useState(false);
-  const articoliSpuntati = useMemo(() => articoli.filter((x) => articoliScelti.has(x.id)), [articoli, articoliScelti]);
+  // i reparti li gestisce l'operatore (Magazzino › Reparti): null finché la tabella non c'è, e valgono i sei di sempre
+  const [repartiElenco, setRepartiElenco] = useState<RepartoScheda[] | null>(null);
+  const caricaReparti = useCallback(async () => { const l = await elencoReparti(); ricordaReparti(l ?? []); setRepartiElenco(l); }, []);
+  useEffect(() => { void caricaReparti(); }, [caricaReparti]);
+
   const [varianteDi, setVarianteDi] = useState<Articolo | null>(null);
   const [repartiDi, setRepartiDi] = useState<Articolo | null>(null);
   const [inBloccoDi, setInBloccoDi] = useState<Articolo | null>(null);
@@ -536,7 +541,7 @@ const Gestionale = () => {
     const parole = cercaArticoliLenta.toLowerCase().split(/\s+/).filter(Boolean);
     if (parole.length === 0) return articoli;
     return articoli.filter((a) => {
-      const testo = [a.codice, a.nome, CATEGORIA_LABEL[a.categoria], ...varianti.filter((v) => v.articolo_id === a.id).flatMap((v) => [v.codice, descriviVariante(v)])].join(" ").toLowerCase();
+      const testo = [a.codice, a.nome, CATEGORIA_LABEL[a.categoria], ...varianti.filter((v) => v.articolo_id === a.id).flatMap((v) => [v.codice, v.codice_fornitore ?? "", descriviVariante(v)])].join(" ").toLowerCase();
       return parole.every((p) => testo.includes(p));
     });
   }, [articoli, varianti, cercaArticoliLenta]);
@@ -550,6 +555,9 @@ const Gestionale = () => {
       dopoMovimento();
     } catch (e) { errore(e); }
   };
+
+  // la modifica in massa lavora sugli spuntati; senza spunte, su tutti quelli che la ricerca sta mostrando
+  const articoliSpuntati = useMemo(() => (articoliScelti.size > 0 ? articoli.filter((x) => articoliScelti.has(x.id)) : articoliMostrati), [articoli, articoliScelti, articoliMostrati]);
 
   const stornati = useMemo(() => new Set(movimenti.map((m) => m.storno_di).filter((x): x is number => x != null)), [movimenti]);
 
@@ -780,6 +788,7 @@ const Gestionale = () => {
               </TabsContent>
             )}
 
+            <TabsContent value="reparti"><RepartiTab reparti={repartiElenco} articoli={articoli} puoScrivere={puoScrivere} onChanged={caricaReparti} /></TabsContent>
             <TabsContent value="attributi"><AttributiTab attributi={attributi} puoScrivere={puoScrivere} onChanged={caricaAttributi} /></TabsContent>
             <TabsContent value="inventario">
               <InventarioTab articoli={articoli} varianti={varianti} />
@@ -801,10 +810,14 @@ const Gestionale = () => {
             <TabsContent value="articoli" className="space-y-4">
               {puoScrivere && (
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  <Input data-cerca className="max-w-xs mr-auto" placeholder="Cerca per codice, nome, colore o altro attributo" value={cercaArticoli} onChange={(e) => setCercaArticoli(e.target.value)} />
+                  <Input data-cerca className="max-w-xs mr-auto" placeholder="Cerca per codice (anche del fornitore), nome, attributo" value={cercaArticoli} onChange={(e) => setCercaArticoli(e.target.value)} />
                   <span className="text-sm text-muted-foreground">{articoliMostrati.length} di {articoli.length} articoli</span>
                   {articoliMostrati.length > 0 && <Button size="sm" variant="ghost" onClick={() => setArticoliScelti(articoliMostrati.every((a) => articoliScelti.has(a.id)) ? new Set() : new Set(articoliMostrati.map((a) => a.id)))}>{articoliMostrati.every((a) => articoliScelti.has(a.id)) ? "Togli le spunte" : "Spunta tutti quelli mostrati"}</Button>}
-                  {articoliScelti.size > 0 && <Button size="sm" onClick={() => setMassiva(true)}><Pencil className="w-4 h-4 mr-1" /> Modifica {articoliScelti.size} spuntati</Button>}
+                  {puoScrivere && articoliMostrati.length > 0 && (
+                    <Button size="sm" onClick={() => setMassiva(true)} title="Reparti, altezza, spessore, prezzo e costo su tanti prodotti insieme: quelli spuntati, oppure tutti quelli trovati dalla ricerca">
+                      <Pencil className="w-4 h-4 mr-1" /> Modifica in massa ({articoliScelti.size > 0 ? `${articoliScelti.size} spuntati` : `tutti i ${articoliMostrati.length} mostrati`})
+                    </Button>
+                  )}
                   {articoliScelti.size > 0 && (archiviaScelti === "no"
                     ? <Button size="sm" variant="outline" onClick={() => setArchiviaScelti("chiedi")}><Archive className="w-4 h-4 mr-1" /> Archivia {articoliScelti.size} spuntati</Button>
                     : archiviaScelti === "chiedi"
@@ -872,6 +885,7 @@ const Gestionale = () => {
                                   {v.ignifugo && <Flame className="w-3.5 h-3.5 text-orange-600" aria-label="Ignifugo" />}
                                   {descriviVariante(v) || "—"}
                                 </span>
+                                {v.codice_fornitore && <span className="block text-xs text-muted-foreground">cod. fornitore <span className="font-mono">{v.codice_fornitore}</span></span>}
                               </TableCell>
                               <TableCell className="text-right tabular-nums">{fmtQta(giacenze[v.id]?.giacenza ?? 0)} {a.um}</TableCell>
                               <TableCell className="text-right tabular-nums text-muted-foreground">{(giacenze[v.id]?.impegnato ?? 0) > 0 ? `${fmtQta(giacenze[v.id].impegnato)} ${a.um}` : "—"}</TableCell>

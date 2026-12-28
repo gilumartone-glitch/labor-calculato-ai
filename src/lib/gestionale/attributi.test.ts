@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  attributiVisibili, baseDaAttributi, BASE_VUOTA, codiceArticolo, codiceDaNome, codiceVariante, componiValore, controllaAttributo, dipendeDa, millimetriPer,
+  attributiVisibili, baseDaAttributi, codiceAMano, codiceAutomatico, codiceLibero, sigleProdotto, BASE_VUOTA, codiceArticolo, codiceDaNome, codiceVariante, componiValore, controllaAttributo, dipendeDa, millimetriPer,
   pulisciUnita, pulisciValori, registroAttributi, trovaArticolo, trovaVariante, valoreUguale, valoriInOrdine, type Attributo, type ValoreAttributo,
 } from "./attributi";
 import { descriviVariante, ricordaAttributi, type Articolo, type Variante } from "./types";
@@ -124,5 +124,31 @@ describe("prodotti e codici", () => {
     expect(trovaArticolo(articoli, "vecchio")).toBeNull();
     expect(codiceArticolo("Telo gigi", ["telogigi"])).toBe("TELOGIGI2");
     expect(codiceVariante("gigi", ["GIGI-01", "gigi-02"])).toBe("GIGI-03");
+  });
+});
+
+describe("codice automatico del prodotto", () => {
+  const altezza = att("altezza", { tipo: "numero", ruolo: "altezza", valori: [val("h", "altezza", "320 Cm", { numero: 320, unita: "Cm" })] });
+  const colore = att("colore", { nome: "Colore", valori: [val("r", "colore", "Rosso"), val("e", "colore", "Écru")] });
+  const essenza = att("essenza", { nome: "Essenza", valori: [val("a", "essenza", "Abete")] });
+  const tutti = [altezza, colore, essenza];
+  it("tre lettere dal nome: iniziali, oppure 2+1, oppure le prime tre", () => {
+    expect(sigleProdotto("Tela sceno leggera")).toBe("TSL");
+    expect(sigleProdotto("Tela sceno leggera ignifuga")).toBe("TSL");
+    expect(sigleProdotto("Velluto blu")).toBe("VEB");
+    expect(sigleProdotto("Molton")).toBe("MOL");
+    expect(sigleProdotto("  ")).toBe("");
+  });
+  it("mette solo i pezzi che ci sono, nell'ordine deciso", () => {
+    expect(codiceAutomatico({ siglaReparto: "TES", nome: "Tela sceno leggera", valori: { altezza: "h", colore: "r", essenza: "a" }, attributi: tutti })).toBe("TES-TSL-320-RO-AB");
+    expect(codiceAutomatico({ siglaReparto: "TES", nome: "Tela sceno leggera", valori: { colore: "e" }, attributi: tutti })).toBe("TES-TSL-EC");
+    expect(codiceAutomatico({ nome: "Molton", valori: {}, attributi: tutti })).toBe("MOL");
+    expect(codiceAutomatico({ siglaReparto: "TES", nome: "Tela sceno leggera" })).toBe("TES-TSL");
+  });
+  it("non ripete un codice già preso e controlla quelli scritti a mano", () => {
+    expect(codiceLibero("tes-tsl", ["TES-TSL", "tes-tsl-2"])).toBe("TES-TSL-3");
+    expect(codiceAMano(" abc 123 ")).toBe("ABC-123");
+    expect(codiceAMano("")).toBeNull();
+    expect(codiceAMano("è!")).toBeNull();
   });
 });

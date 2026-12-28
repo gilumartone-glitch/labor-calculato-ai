@@ -7,9 +7,9 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { toast } from "@/hooks/use-toast";
 import { creaArticolo, creaVariante } from "@/lib/gestionale/api";
 import { Plus } from "lucide-react";
-import { attributiVisibili, baseDaAttributi, codiceArticolo, codiceVariante, piatto, pulisciValori, trovaArticolo, trovaVariante, valoriInOrdine, type Attributo } from "@/lib/gestionale/attributi";
+import { attributiVisibili, baseDaAttributi, codiceAMano, codiceArticolo, codiceAutomatico, codiceLibero, codiceVariante, piatto, sigleProdotto, pulisciValori, trovaArticolo, trovaVariante, valoriInOrdine, type Attributo } from "@/lib/gestionale/attributi";
 import { NuovoValoreAttributo } from "./NuovoValoreAttributo";
-import { CATEGORIA_LABEL, REPARTI, REPARTO_LABEL, descriviVariante, numeroOppureNull, type Articolo, type Categoria, type Reparto, type UnitaMisura, type Variante } from "@/lib/gestionale/types";
+import { CATEGORIA_LABEL, REPARTI, REPARTO_LABEL, REPARTO_SIGLA, descriviVariante, numeroOppureNull, type Articolo, type Categoria, type Reparto, type UnitaMisura, type Variante } from "@/lib/gestionale/types";
 
 const UM_DEFAULT: Record<Categoria, UnitaMisura> = { tessuto: "m", pannello: "pz", altro: "pz" };
 const UM_NOME: Record<string, string> = { m: "metro", m2: "m²", pz: "pezzo" };
@@ -36,6 +36,9 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
   const [extra, setExtra] = useState<Record<string, string>>({});
   /** l'attributo di cui si sta registrando un valore al volo */
   const [registra, setRegistra] = useState<string | null>(null);
+  /** il codice scritto a mano; vuoto = quello che compone il programma */
+  const [codiceMano, setCodiceMano] = useState("");
+  const [codiceFornitore, setCodiceFornitore] = useState("");
   const [proposteAperte, setProposteAperte] = useState(false);
   const [attiva, setAttiva] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -47,7 +50,7 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
 
   useEffect(() => {
     if (!open) return;
-    setNome(articoloFisso?.nome ?? ""); setCategoria("tessuto"); setUm("m"); setReparti([]); setF(BASE_VUOTA); setExtra({}); setAppena([]); setArticoloAppena(null); setProposteAperte(false); setRegistra(null);
+    setNome(articoloFisso?.nome ?? ""); setCategoria("tessuto"); setUm("m"); setReparti([]); setF(BASE_VUOTA); setExtra({}); setAppena([]); setArticoloAppena(null); setProposteAperte(false); setRegistra(null); setCodiceMano(""); setCodiceFornitore("");
   }, [open, articoloFisso]);
 
   const tutteLeVarianti = useMemo(() => [...varianti, ...appena.filter((x) => !varianti.some((v) => v.id === x.id))], [varianti, appena]);
@@ -60,6 +63,15 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
   const valoriExtra = pulisciValori(extra, miei);
   // le colonne di sempre (colore, altezza…) si riempiono dagli attributi che per il programma le rappresentano
   const base = baseDaAttributi(valoriExtra, miei);
+  // il codice proposto: sigla del reparto, tre lettere del nome, altezza, colore, essenza — solo i pezzi che ci sono
+  const repartiProdotto = articolo ? articolo.reparti ?? [] : reparti;
+  const siglaReparto = REPARTO_SIGLA[REPARTI.find((r) => repartiProdotto.includes(r)) ?? ""] ?? null;
+  const nomeProdotto = articolo?.nome ?? nome;
+  const codiciPresi = tutteLeVarianti.map((x) => x.codice);
+  const proposto = codiceAutomatico({ siglaReparto, nome: nomeProdotto, valori: valoriExtra, attributi: miei });
+  const codiceAuto = proposto ? codiceLibero(proposto, codiciPresi) : codiceVariante(articolo?.codice ?? (sigleProdotto(nomeProdotto) || "ART"), codiciPresi);
+  const codiceScelto = codiceMano.trim() ? codiceAMano(codiceMano) : codiceAuto;
+  const codicePreso = Boolean(codiceMano.trim() && codiceScelto && codiciPresi.some((c) => c.toUpperCase() === codiceScelto));
   const giaPresente = articolo ? trovaVariante(tutteLeVarianti, articolo.id, base, f.ignifugo, valoriExtra) : null;
 
   const proposte = useMemo(() => {
@@ -72,15 +84,18 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
   const salva = async (ancora: boolean) => {
     if (!nome.trim()) { toast({ title: "Manca il nome del prodotto", variant: "destructive" }); return; }
     if (giaPresente) { toast({ title: "Questa variante c'è già", description: `${giaPresente.codice} — ${descriviVariante(giaPresente) || "senza attributi"}. Cambia almeno un attributo per crearne un'altra.`, variant: "destructive" }); return; }
+    if (!codiceScelto) { toast({ title: "Codice non valido", description: "Lettere, numeri, punto, trattino o barra, al massimo 40 caratteri.", variant: "destructive" }); return; }
+    if (codicePreso) { toast({ title: "Codice già usato", description: `${codiceScelto} è di un altro prodotto: scrivine un altro o torna a quello automatico.`, variant: "destructive" }); return; }
     setSaving(true);
     try {
       let a = articolo; let nuovoArticolo = false;
       if (!a) {
-        a = await creaArticolo({ codice: codiceArticolo(nome, tuttiGliArticoli.map((x) => x.codice)), nome: nome.replace(/\s+/g, " ").trim(), categoria, um, reparti });
+        const baseArticolo = [siglaReparto, sigleProdotto(nome)].filter(Boolean).join("-");
+        a = await creaArticolo({ codice: baseArticolo ? codiceLibero(baseArticolo, tuttiGliArticoli.map((x) => x.codice)) : codiceArticolo(nome, tuttiGliArticoli.map((x) => x.codice)), nome: nome.replace(/\s+/g, " ").trim(), categoria, um, reparti });
         setArticoloAppena(a); nuovoArticolo = true;
       }
       const v = await creaVariante({
-        articolo_id: a.id, codice: codiceVariante(a.codice, tutteLeVarianti.map((x) => x.codice)), ...base, ignifugo: f.ignifugo,
+        articolo_id: a.id, codice: codiceScelto, codice_fornitore: codiceFornitore.replace(/\s+/g, " ").trim() || null, ...base, ignifugo: f.ignifugo,
         classe_reazione: f.ignifugo ? f.classe.trim() || null : null, certificato_rif: f.ignifugo ? f.certificato.trim() || null : null,
         costo_um: numeroOppureNull(f.costo), prezzo_um: numeroOppureNull(f.prezzo), attributi: valoriExtra,
       });
@@ -89,7 +104,7 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
       toast({ title: nuovoArticolo ? `Prodotto «${a.nome}» creato` : `Nuova variante di «${a.nome}»`, description: `${v.codice}${descriviVariante(v) ? ` — ${descriviVariante(v)}` : ""}. ${nuovoArticolo ? "È la sua prima variante." : `Ora le varianti sono ${quante}.`}` });
       await onSaved();
       // per la prossima variante restano nome, prezzi e valori scelti: di solito ne cambia uno solo
-      if (ancora) setTimeout(() => primoCampo.current?.focus(), 50);
+      if (ancora) { setCodiceMano(""); setCodiceFornitore(""); setTimeout(() => primoCampo.current?.focus(), 50); }
       else onClose();
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
@@ -193,7 +208,24 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
             <div><Label htmlFor="np-costo">Costo al {UM_NOME[unita] ?? unita} (€)</Label><Input id="np-costo" inputMode="decimal" value={f.costo} onChange={(e) => set("costo", e.target.value)} /></div>
             <div><Label htmlFor="np-prezzo">Prezzo al {UM_NOME[unita] ?? unita} (€)</Label><Input id="np-prezzo" inputMode="decimal" value={f.prezzo} onChange={(e) => set("prezzo", e.target.value)} /></div>
           </div>
-          <p className="text-xs text-muted-foreground">Il codice lo dà il programma. Pezze, bagni e tagli si caricano dopo, sulla variante.</p>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label htmlFor="np-codice">Codice</Label>
+              <div className="flex gap-1">
+                <Input id="np-codice" className={`font-mono ${codiceMano.trim() ? "" : "bg-dept-soft/60"}`} value={codiceMano.trim() ? codiceMano : codiceAuto} onChange={(e) => setCodiceMano(e.target.value)} />
+                {codiceMano.trim() !== "" && <Button type="button" variant="outline" onClick={() => setCodiceMano("")} title="Torna al codice composto dal programma">Automatico</Button>}
+              </div>
+              <p className={`text-xs mt-1 ${codicePreso || !codiceScelto ? "text-destructive" : "text-muted-foreground"}`}>
+                {codicePreso ? "Questo codice è già di un altro prodotto." : !codiceScelto ? "Codice non valido." : codiceMano.trim() ? "Scritto a mano." : "Composto dal programma: reparto, nome, altezza, colore, essenza. Puoi scriverne uno tuo."}
+              </p>
+            </div>
+            <div>
+              <Label htmlFor="np-cod-forn">Codice del fornitore (facoltativo)</Label>
+              <Input id="np-cod-forn" className="font-mono" value={codiceFornitore} onChange={(e) => setCodiceFornitore(e.target.value)} />
+              <p className="text-xs text-muted-foreground mt-1">Serve a riconoscere il prodotto quando si carica la merce.</p>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">Bagni, pezze e tagli si caricano dopo, dentro l'articolo, sotto la variante.</p>
         </div>
         <DialogFooter>
           <Button variant="outline" disabled={saving} onClick={onClose}>Chiudi</Button>

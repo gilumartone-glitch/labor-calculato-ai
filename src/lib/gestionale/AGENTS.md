@@ -15,3 +15,7 @@
 ## SDI: tutto da Openapi (28/12/2026)
 
 Invio e ricezione passano solo da Openapi (`gestionale-sdi`). Codice destinatario di Openapi: `JKKZDGR`, da registrare sul portale dell'Agenzia solo dopo il collaudo. In ambiente di prova l'azione `simula_ricevuta` (pulsante «Prova la ricezione» in Impostazioni › Servizi) chiede a Openapi la fattura finta di un fornitore; poi «Scarica dallo SDI» deve farla comparire. Nelle schermate non si nomina più Aruba.
+
+Nome dell'azienda: `denominazione` è quella ufficiale di visura (entra nella fattura elettronica e nella registrazione Openapi); `nome_breve` è la firma di email e WhatsApp (`nomeNeiMessaggi`). I PDF stampati usano il logo, non il nome.
+
+Credito Openapi: azioni `conto` (salva email e API key di produzione del conto, cifrate in `gest_segreti`) e `credito` (lo legge da `oauth.openapi.com/wallet`). Sotto 10 € `AvvisoCreditoOpenapi` mostra un avviso rosso in alto nel Gestionale a ogni apertura.

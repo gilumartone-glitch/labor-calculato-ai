@@ -14,7 +14,10 @@ export const VERSIONE_SPECIFICHE = "1.9.1";
 /* Dati                                                                */
 /* ------------------------------------------------------------------ */
 export type DatiAzienda = {
+  /** Il nome ufficiale, come in visura: è quello che entra nella fattura elettronica. */
   denominazione: string;
+  /** Il nome con cui l'azienda si firma in email e WhatsApp (es. «Tecnofra Srls»). Vuoto: si usa la denominazione. */
+  nome_breve: string;
   partita_iva: string;
   codice_fiscale: string;
   /** RF01 ordinario, RF19 forfettario… */
@@ -43,11 +46,14 @@ export type DatiAzienda = {
 };
 
 export const AZIENDA_VUOTA: DatiAzienda = {
-  denominazione: "", partita_iva: "", codice_fiscale: "", regime_fiscale: "RF01", indirizzo: "", cap: "", comune: "",
+  denominazione: "", nome_breve: "", partita_iva: "", codice_fiscale: "", regime_fiscale: "RF01", indirizzo: "", cap: "", comune: "",
   provincia: "", rea_ufficio: "", rea_numero: "", capitale_sociale: "", socio_unico: "", telefono: "", email: "", iban: "", banca: "",
   sede_operativa: "", sito: "www.tecnofra.it", pec: "tecnofrasrls@pec.it",
   whatsapp: "+39 081 759 4411", facebook: "tecnofra.it", instagram: "tecnofra",
 };
+
+/** Il nome con cui l'azienda si firma nei messaggi: quello breve se c'è, altrimenti la denominazione ufficiale. */
+export const nomeNeiMessaggi = (a: { denominazione: string; nome_breve?: string | null }): string => (a.nome_breve ?? "").trim() || a.denominazione.trim();
 
 export const REGIMI_FISCALI: { codice: string; etichetta: string }[] = [
   { codice: "RF01", etichetta: "RF01 · Ordinario" },

@@ -4,7 +4,7 @@
  * finché le caselle non sono configurate sul server si scarica il PDF e si apre il programma di posta.
  */
 import { numeroDocumento, type TipoDocumento } from "./documenti";
-import type { DatiAzienda } from "./fattura-pa";
+import { nomeNeiMessaggi, type DatiAzienda } from "./fattura-pa";
 
 const dataIt = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
 
@@ -32,8 +32,8 @@ export type DocumentoDaInviare = {
 const maiuscola = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const riferimento = (d: DocumentoDaInviare) => (d.numero == null ? `${NOME[d.tipo].nome} in bozza` : `${NOME[d.tipo].nome} n. ${numeroDocumento(d)} del ${dataIt(d.data)}`);
 
-export function oggettoEmail(d: DocumentoDaInviare, azienda: Pick<DatiAzienda, "denominazione">): string {
-  return [maiuscola(riferimento(d)), d.produzione?.trim(), azienda.denominazione.trim()].filter(Boolean).join(" - ");
+export function oggettoEmail(d: DocumentoDaInviare, azienda: Pick<DatiAzienda, "denominazione"> & { nome_breve?: string }): string {
+  return [maiuscola(riferimento(d)), d.produzione?.trim(), nomeNeiMessaggi(azienda)].filter(Boolean).join(" - ");
 }
 
 const CHIUSURA: Partial<Record<TipoDocumento, (d: DocumentoDaInviare) => string>> = {
@@ -51,7 +51,7 @@ export function testoEmail(d: DocumentoDaInviare, azienda: Pick<DatiAzienda, "de
     d.produzione?.trim() ? `Produzione: ${d.produzione.trim()}` : "",
     ordine ? `Vostro ordine: ${ordine}` : "",
   ].filter(Boolean);
-  const firma = [azienda.denominazione.trim(), [azienda.telefono.trim() ? `Tel. ${azienda.telefono.trim()}` : "", azienda.email.trim()].filter(Boolean).join(" - ")].filter(Boolean);
+  const firma = [nomeNeiMessaggi(azienda), [azienda.telefono.trim() ? `Tel. ${azienda.telefono.trim()}` : "", azienda.email.trim()].filter(Boolean).join(" - ")].filter(Boolean);
   return [
     "Buongiorno,",
     `in allegato ${NOME[d.tipo].articolo} ${riferimento(d)}.`,
@@ -84,13 +84,13 @@ export function collegamentoPosta(m: { a: string[]; cc?: string[]; oggetto: stri
 /** Oggetto e testo dell'email che accompagna l'estratto conto di un cliente. */
 export function emailEstrattoConto(e: { alGiorno: string; residuo: number; scaduto: number }, azienda: Pick<DatiAzienda, "denominazione" | "telefono" | "email">): { oggetto: string; testo: string } {
   const euro = (n: number) => `${n.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always" } as unknown as Intl.NumberFormatOptions)} €`;
-  const firma = [azienda.denominazione.trim(), [azienda.telefono.trim() ? `Tel. ${azienda.telefono.trim()}` : "", azienda.email.trim()].filter(Boolean).join(" - ")].filter(Boolean);
+  const firma = [nomeNeiMessaggi(azienda), [azienda.telefono.trim() ? `Tel. ${azienda.telefono.trim()}` : "", azienda.email.trim()].filter(Boolean).join(" - ")].filter(Boolean);
   const saldo = e.residuo > 0.004
     ? [`Alla data del ${dataIt(e.alGiorno)} risulta un saldo a nostro favore di ${euro(e.residuo)}${e.scaduto > 0.004 ? `, di cui ${euro(e.scaduto)} già scaduti` : ""}.`,
        e.scaduto > 0.004 ? "Vi preghiamo di provvedere al pagamento delle partite scadute o di segnalarci eventuali differenze." : "Vi preghiamo di segnalarci eventuali differenze."]
     : [`Alla data del ${dataIt(e.alGiorno)} non risultano importi da saldare.`];
   return {
-    oggetto: [`Estratto conto al ${dataIt(e.alGiorno)}`, azienda.denominazione.trim()].filter(Boolean).join(" - "),
+    oggetto: [`Estratto conto al ${dataIt(e.alGiorno)}`, nomeNeiMessaggi(azienda)].filter(Boolean).join(" - "),
     testo: ["Buongiorno,", "in allegato il vostro estratto conto con i documenti, i pagamenti ricevuti e le partite ancora aperte.", "", ...saldo, "", "Cordiali saluti", ...firma].join("\n"),
   };
 }

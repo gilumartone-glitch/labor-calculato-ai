@@ -64,6 +64,7 @@ export const DatiAziendaDialog = ({ open, onOpenChange, onSaved }: { open: boole
               {!isAdmin && " Li modifica solo l'amministratore."}
             </p>
             {campo("denominazione", "Denominazione", { placeholder: "come in visura" })}
+            {campo("nome_breve", "Nome nei messaggi (email e WhatsApp)", { placeholder: "es. Tecnofra Srls — se vuoto si usa la denominazione" })}
             <div className="grid grid-cols-3 gap-3">
               {campo("partita_iva", "Partita IVA")}
               {campo("codice_fiscale", "Codice fiscale")}

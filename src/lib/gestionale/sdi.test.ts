@@ -91,3 +91,20 @@ describe("partita IVA SDI", () => {
     }
   });
 });
+
+describe("credito Openapi e nome nei messaggi", () => {
+  it("avvisa solo quando il credito è noto e sotto la soglia", async () => {
+    const { creditoInEsaurimento } = await import("./sdi");
+    expect(creditoInEsaurimento(null)).toBe(false);
+    expect(creditoInEsaurimento({ configurato: false, credito: null, soglia: 10, errore: null })).toBe(false);
+    expect(creditoInEsaurimento({ configurato: true, credito: 25, soglia: 10, errore: null })).toBe(false);
+    expect(creditoInEsaurimento({ configurato: true, credito: 9.99, soglia: 10, errore: null })).toBe(true);
+    expect(creditoInEsaurimento({ configurato: true, credito: 0, soglia: 10, errore: null })).toBe(true);
+  });
+  it("nei messaggi usa il nome breve, altrimenti la denominazione", async () => {
+    const { nomeNeiMessaggi } = await import("./fattura-pa");
+    expect(nomeNeiMessaggi({ denominazione: " TECNOFRA SOCIETA' A RESPONSABILITA' LIMITATA SEMPLIFICATA ", nome_breve: " Tecnofra Srls " })).toBe("Tecnofra Srls");
+    expect(nomeNeiMessaggi({ denominazione: "TECNOFRA SRLS", nome_breve: "  " })).toBe("TECNOFRA SRLS");
+    expect(nomeNeiMessaggi({ denominazione: "TECNOFRA SRLS" })).toBe("TECNOFRA SRLS");
+  });
+});

@@ -1,6 +1,6 @@
 // Gestionale — invio delle fatture elettroniche allo SDI tramite un intermediario: Aruba (Fatturazione Elettronica) oppure Openapi (sdi.openapi.it), a scelta dell'amministratore.
 // Nome utente e password di Aruba stanno cifrati in gest_segreti: non vengono mai restituiti al browser né scritti nei log.
-// Azioni: stato, credenziali e ambiente (amministratore), prova, simula_ricevuta (solo in prova), invia, aggiorna, ricevute_elenco, ricevute_file.
+// Azioni: stato, credenziali e ambiente (amministratore), prova, simula_ricevuta (solo in prova), conto e credito (credito residuo di Openapi), invia, aggiorna, ricevute_elenco, ricevute_file.
 // Più il controllo automatico delle ricevute, chiamato ogni ora dal database con una parola d'ordine.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { avvisiCredenzialiAruba, codiceAccessoAruba } from "./accesso-esito.ts";
@@ -31,6 +31,12 @@ const CHIAVE_AMBIENTE = "aruba_sdi_ambiente";
 type Intermediario = "aruba" | "openapi";
 const OPENAPI: Record<Ambiente, string> = { prova: env("GESTIONALE_SDI_URL_PROVA", "https://test.sdi.openapi.it"), produzione: env("GESTIONALE_SDI_URL", "https://sdi.openapi.it") };
 const kToken = (a: Ambiente) => `openapi_sdi_token${SUFFISSO[a]}`;
+/** Il credito del conto Openapi si legge con l'accesso del conto (email e API key), non con i token dello SDI. */
+const OAUTH_OPENAPI = env("GESTIONALE_OPENAPI_OAUTH", "https://oauth.openapi.com");
+const K_CONTO_EMAIL = "openapi_conto_email";
+const K_CONTO_CHIAVE = "openapi_conto_chiave";
+/** Sotto questa cifra il Gestionale avvisa che il credito sta per finire. */
+const SOGLIA_CREDITO = 10;
 /** Con la firma automatica di Aruba il trasmittente nel file deve essere Aruba PEC. */
 const TRASMITTENTE_ARUBA = "01879020517";
 // deno-lint-ignore no-explicit-any
@@ -192,6 +198,25 @@ export function statoDaAruba(stato: unknown): "inviata" | "consegnata" | "mancat
 const b64Testo = (testo: string) => b64(new TextEncoder().encode(testo));
 
 type Voce = { nome: string; mittente: string; numero: string; data: string | null };
+/** Il credito residuo del conto Openapi. Senza accesso del conto salvato risponde «non configurato». */
+async function creditoOpenapi(admin: Db): Promise<{ configurato: boolean; credito: number | null; soglia: number; errore: string | null }> {
+  const [email, chiave] = await Promise.all([segreto(admin, K_CONTO_EMAIL), segreto(admin, K_CONTO_CHIAVE)]);
+  if (!email || !chiave) return { configurato: false, credito: null, soglia: SOGLIA_CREDITO, errore: null };
+  const controllo = new AbortController();
+  const timer = setTimeout(() => controllo.abort(), 15_000);
+  try {
+    const r = await fetch(`${OAUTH_OPENAPI}/wallet`, { signal: controllo.signal, headers: { Accept: "application/json", Authorization: `Basic ${btoa(`${email}:${chiave}`)}` } });
+    const dati = await r.json().catch(() => null);
+    const credito = Number(dati?.data?.credit);
+    if (!r.ok || !Number.isFinite(credito)) {
+      return { configurato: true, credito: null, soglia: SOGLIA_CREDITO, errore: r.status === 401 || r.status === 403 ? "Openapi non accetta l'email e la API key del conto." : `Openapi non restituisce il credito (errore ${r.status}).` };
+    }
+    return { configurato: true, credito, soglia: SOGLIA_CREDITO, errore: null };
+  } catch {
+    return { configurato: true, credito: null, soglia: SOGLIA_CREDITO, errore: "Openapi non ha risposto alla richiesta del credito." };
+  } finally { clearTimeout(timer); }
+}
+
 /** Una pagina dell'elenco delle fatture ricevute da una certa data. */
 async function elencoRicevute(admin: Db, chi: Intermediario, ambiente: Ambiente, utenteId: string | null, fiscale: string, dal: string, pagina: number): Promise<{ voci: Voce[]; dati: any }> {
   if (chi === "openapi") {
@@ -295,6 +320,20 @@ Deno.serve(async (req) => {
       const ambiente = await ambienteAttivo(admin);
       const [prova, produzione] = await Promise.all([pronto("prova"), pronto("produzione")]);
       return json({ intermediario: chiE, ambiente, chiave_prova: prova, chiave_produzione: produzione, pronto: ambiente === "prova" ? prova : produzione });
+    }
+
+    if (azione === "credito") {
+      if (!(await puo("read"))) return json({ error: "Non hai accesso al Gestionale." }, 403);
+      return json(await creditoOpenapi(admin));
+    }
+    if (azione === "conto") {
+      if (!(await eAdmin())) return json({ error: "Il conto Openapi lo configura solo l'amministratore." }, 403);
+      const email = typeof corpo.email === "string" ? corpo.email.trim() : "";
+      const chiave = typeof corpo.chiave === "string" ? corpo.chiave.trim() : "";
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !chiave || chiave.length > 2000 || /\s/.test(chiave)) return json({ error: "Servono l'email del conto Openapi e la sua API key di produzione." }, 400);
+      const [a, b] = await Promise.all([salvaSegreto(admin, K_CONTO_EMAIL, email, io), salvaSegreto(admin, K_CONTO_CHIAVE, chiave, io)]);
+      if (a.error || b.error) return json({ error: "Accesso del conto non salvato." }, 503);
+      return json(await creditoOpenapi(admin));
     }
 
     if (["credenziali", "ambiente", "prova", "intermediario", "chiave", "registra_azienda", "simula_ricevuta"].includes(azione)) {

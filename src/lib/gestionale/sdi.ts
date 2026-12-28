@@ -67,6 +67,13 @@ export const salvaChiaveSdi = (ambiente: AmbienteSdi, chiave: string) => chiama<
 export const registraAziendaSdi = (a: { denominazione: string; email: string }, opzioni: { firma: boolean; conservazione: boolean }) =>
   chiama<UtenzaSdi>({ azione: "registra_azienda", denominazione: a.denominazione, email: a.email, ...opzioni });
 export const provaSdi = () => chiama<UtenzaSdi>({ azione: "prova" });
+export type CreditoOpenapi = { configurato: boolean; credito: number | null; soglia: number; errore: string | null };
+/** Il credito residuo del conto Openapi (fatture, ricezione e ricerche per partita IVA lo consumano). */
+export const creditoOpenapi = () => chiama<CreditoOpenapi>({ azione: "credito" });
+/** Salva l'accesso del conto Openapi (email e API key di produzione) che serve a leggere il credito, e lo legge subito. */
+export const salvaContoOpenapi = (email: string, chiave: string) => chiama<CreditoOpenapi>({ azione: "conto", email, chiave });
+/** Vero quando il credito è noto ed è sotto la soglia di avviso. */
+export const creditoInEsaurimento = (c: CreditoOpenapi | null): boolean => Boolean(c && c.credito !== null && c.credito < c.soglia);
 /** Solo in ambiente di prova: chiede a Openapi di far arrivare la fattura finta di un fornitore, per collaudare la ricezione. */
 export const simulaRicevutaSdi = () => chiama<{ richiesta: boolean; numero: string }>({ azione: "simula_ricevuta" });
 

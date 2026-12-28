@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
 import { usePermissions } from "@/hooks/usePermissions";
 import { leggiAzienda } from "@/lib/gestionale/azienda";
-import { automaticoSdi, ultimoControlloSdi, type ControlloSdi, provaSdi, simulaRicevutaSdi, registraAziendaSdi, salvaChiaveSdi, scegliAmbienteSdi, statoSdi, type AmbienteSdi, type StatoSdi, type UtenzaSdi } from "@/lib/gestionale/sdi";
+import { automaticoSdi, ultimoControlloSdi, type ControlloSdi, provaSdi, simulaRicevutaSdi, creditoOpenapi, salvaContoOpenapi, creditoInEsaurimento, type CreditoOpenapi, registraAziendaSdi, salvaChiaveSdi, scegliAmbienteSdi, statoSdi, type AmbienteSdi, type StatoSdi, type UtenzaSdi } from "@/lib/gestionale/sdi";
 
 const errore = (e: unknown) => toast({ title: "Errore", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
 const NOME: Record<AmbienteSdi, string> = { prova: "di prova (DEMO)", produzione: "vero" };
@@ -47,6 +47,15 @@ export const ImpostazioniSdi = () => {
     toast({ title: "Credenziali salvate", description: "Ora usa «Prova il collegamento»." });
   });
   const cambiaAmbiente = (q: AmbienteSdi) => fai(async () => { await scegliAmbienteSdi(q); setVersoVero(false); await carica(); });
+  const [credito, setCredito] = useState<CreditoOpenapi | null>(null);
+  const [contoEmail, setContoEmail] = useState("");
+  const [contoChiave, setContoChiave] = useState("");
+  useEffect(() => { if (isAdmin) creditoOpenapi().then(setCredito).catch(() => setCredito(null)); }, [isAdmin]);
+  const salvaConto = () => fai(async () => {
+    const c = await salvaContoOpenapi(contoEmail.trim(), contoChiave.trim());
+    setCredito(c); setContoChiave("");
+    toast(c.errore ? { title: "Accesso salvato, ma il credito non si legge", description: c.errore, variant: "destructive" } : { title: "Accesso del conto salvato", description: c.credito !== null ? `Credito attuale: ${c.credito.toLocaleString("it-IT", { style: "currency", currency: "EUR" })}` : undefined });
+  });
   const simula = () => fai(async () => {
     const r = await simulaRicevutaSdi();
     toast({ title: "Fattura finta richiesta", description: `Numero ${r.numero}. Tra un minuto premi «Scarica dallo SDI» in Importa da Mexal: deve comparire.` });
@@ -129,6 +138,24 @@ export const ImpostazioniSdi = () => {
               )}
               {erroreProva && <p role="alert" className="text-destructive">{erroreProva}</p>}
 
+            </div>
+            <div className="border-2 border-ink/20 rounded-sm p-3 space-y-2 text-sm">
+              <p className="font-semibold">Credito del conto Openapi</p>
+              {credito?.configurato && credito.credito !== null && (
+                <p className={creditoInEsaurimento(credito) ? "text-destructive font-semibold" : "text-emerald-800"}>
+                  Credito attuale: {credito.credito.toLocaleString("it-IT", { style: "currency", currency: "EUR" })}{creditoInEsaurimento(credito) ? " — sta per finire, ricaricalo." : ""}
+                </p>
+              )}
+              {credito?.errore && <p role="alert" className="text-destructive">{credito.errore}</p>}
+              <p className="text-xs text-muted-foreground">
+                Sotto {(credito?.soglia ?? 10).toLocaleString("it-IT")} € compare un avviso rosso in alto nel Gestionale, a ogni apertura. Per leggere il credito servono l'email del conto Openapi e la «API Key Prod» (in alto nella pagina dei token della console): restano cifrate sul server.
+                {credito?.configurato ? " Accesso salvato: qui lo sostituisci." : " Accesso non ancora inserito."}
+              </p>
+              <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (contoEmail.trim() && contoChiave.trim()) salvaConto(); }}>
+                <div><Label htmlFor="conto-openapi-email">Email del conto</Label><Input id="conto-openapi-email" type="email" autoComplete="off" className="w-64" value={contoEmail} onChange={(e) => setContoEmail(e.target.value)} /></div>
+                <div><Label htmlFor="conto-openapi-chiave">API Key Prod</Label><Input id="conto-openapi-chiave" type="password" autoComplete="off" className="w-72" value={contoChiave} onChange={(e) => setContoChiave(e.target.value)} /></div>
+                <Button size="sm" type="submit" disabled={occupato || !contoEmail.trim() || !contoChiave.trim()}>Salva</Button>
+              </form>
             </div>
             <div className="border-2 border-ink/20 rounded-sm p-3 space-y-2 text-sm">
               <p className="font-semibold">Fatture dei fornitori: scarico automatico</p>

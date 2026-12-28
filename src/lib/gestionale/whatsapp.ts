@@ -8,7 +8,7 @@
  */
 import { supabase } from "@/integrations/supabase/client";
 import { numeroDocumento, type TipoDocumento } from "./documenti";
-import type { DatiAzienda } from "./fattura-pa";
+import { nomeNeiMessaggi, type DatiAzienda } from "./fattura-pa";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -93,7 +93,7 @@ const riferimento = (d: DocumentoWhatsApp) => {
 /** Il messaggio: breve, con il riferimento del documento e il link per scaricare il PDF. */
 export function testoWhatsApp(
   d: DocumentoWhatsApp,
-  azienda: Pick<DatiAzienda, "denominazione">,
+  azienda: Pick<DatiAzienda, "denominazione"> & { nome_breve?: string },
   link: string,
 ): string {
   const rif = riferimento(d);
@@ -106,7 +106,7 @@ export function testoWhatsApp(
     "",
     `Il collegamento resta valido ${GIORNI_LINK} giorni.`,
     "",
-    azienda.denominazione.trim(),
+    nomeNeiMessaggi(azienda),
   ].join("\n");
 }
 

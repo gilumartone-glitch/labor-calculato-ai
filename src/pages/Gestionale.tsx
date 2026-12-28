@@ -37,6 +37,7 @@ import { ArchivioFattureTab } from "@/components/gestionale/ArchivioFattureTab";
 import { ImportaArticoliMexal } from "@/components/gestionale/ImportaArticoliMexal";
 import { ImpostazioniAvvio, ImpostazioniClaude, ImpostazioniIva, ImpostazioniServizi } from "@/components/gestionale/ImpostazioniGenerali";
 import { ImpostazioniSdi } from "@/components/gestionale/ImpostazioniSdi";
+import { AvvisoCreditoOpenapi } from "@/components/gestionale/AvvisoCreditoOpenapi";
 import { ImpostazioniPagamentoOnline } from "@/components/gestionale/ImpostazioniPagamentoOnline";
 import { ImpostazioniWhatsApp } from "@/components/gestionale/ImpostazioniWhatsApp";
 import { PonteMagazzino } from "@/components/gestionale/PonteMagazzino";
@@ -697,6 +698,7 @@ const Gestionale = () => {
       </header>
 
       <main className="max-w-7xl mx-auto px-3 sm:px-6 py-5">
+        <AvvisoCreditoOpenapi />
         {loading ? (
           <div className="grid place-items-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
         ) : (

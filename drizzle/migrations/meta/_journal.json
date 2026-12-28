@@ -547,6 +547,13 @@
       "when": 1798029869431,
       "tag": "0077_gestionale_whatsapp_diretto",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798462673887,
+      "tag": "0078_gestionale_fatture_fornitori_automatiche",
+      "breakpoints": true
     }
   ]
 }

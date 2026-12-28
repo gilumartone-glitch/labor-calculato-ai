@@ -1939,6 +1939,58 @@ export type Database = {
           },
         ]
       }
+      gest_fatture_ricevute_registrate: {
+        Row: {
+          aggiornato_il: string
+          avviso: string | null
+          chiusa_da: string | null
+          chiusa_il: string | null
+          creato_il: string
+          documento_id: string | null
+          esito: string
+          motivo: string | null
+          storica_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          aggiornato_il?: string
+          avviso?: string | null
+          chiusa_da?: string | null
+          chiusa_il?: string | null
+          creato_il?: string
+          documento_id?: string | null
+          esito: string
+          motivo?: string | null
+          storica_id: string
+        }
+        Update: {
+          aggiornato_il?: string
+          avviso?: string | null
+          chiusa_da?: string | null
+          chiusa_il?: string | null
+          creato_il?: string
+          documento_id?: string | null
+          esito?: string
+          motivo?: string | null
+          storica_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gest_fatture_ricevute_registrate_documento_id_fkey"
+            columns: ["documento_id"]
+            isOneToOne: false
+            referencedRelation: "gest_documenti"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gest_fatture_ricevute_registrate_storica_id_fkey"
+            columns: ["storica_id"]
+            isOneToOne: true
+            referencedRelation: "gest_fatture_storiche"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       gest_fatture_storiche: {
         Row: {
           anagrafica_id: string | null
@@ -5016,11 +5068,17 @@ export type Database = {
         Args: { _origine_id: string; _tipo: string }
         Returns: string
       }
+      gest_euro_it: { Args: { _n: number }; Returns: string }
+      gest_fattura_ricevuta_chiudi: {
+        Args: { _storica_id: string }
+        Returns: undefined
+      }
       gest_genera_scadenze: {
         Args: { _documento_id: string }
         Returns: undefined
       }
       gest_importa_rate_mexal: { Args: { _rate: Json }; Returns: number }
+      gest_modalita_fe: { Args: { _codice: string }; Returns: string }
       gest_modifica_documento: {
         Args: { _documento_id: string; _righe: Json; _testata: Json }
         Returns: {
@@ -5107,6 +5165,10 @@ export type Database = {
         Returns: number
       }
       gest_prima_nota_storna: { Args: { _id: number }; Returns: undefined }
+      gest_registra_fattura_ricevuta: {
+        Args: { _file_sdi?: string; _forza?: boolean; _storica_id: string }
+        Returns: Json
+      }
       gest_registra_pagamento: {
         Args: {
           _conto?: string

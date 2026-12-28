@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { codiceDaNome, type Attributo, type AttributoBozza } from "./attributi";
 import type {
   Articolo, Variante, NuovoArticolo, NuovaVariante, GiacenzaVariante, GiacenzaBagno,
   PezzaGiacenza, Movimento,
@@ -94,7 +95,34 @@ export async function rinominaArticolo(id: string, nome: string): Promise<void> 
 }
 
 export async function creaVariante(dati: NuovaVariante): Promise<Variante> {
-  return normalizzaVariante(esito<Variante>(await db.from("gest_varianti").insert(dati).select("*").single()));
+  // senza attributi aggiunti la colonna non si nomina: così funziona anche dove non esiste ancora
+  const { attributi, ...resto } = dati;
+  const riga = attributi && Object.keys(attributi).length > 0 ? { ...resto, attributi } : resto;
+  return normalizzaVariante(esito<Variante>(await db.from("gest_varianti").insert(riga).select("*").single()));
+}
+
+/** Gli attributi creati dall'azienda. null = il modulo non è ancora attivo sul server. */
+export async function elencoAttributi(): Promise<Attributo[] | null> {
+  const { data, error } = await db.from("gest_attributi").select("*").order("ordine").order("nome");
+  if (error) return null;
+  return (data as Attributo[]).map((a) => ({ ...a, valori: a.valori ?? [], categorie: a.categorie ?? [], ordine: Number(a.ordine) || 0 }));
+}
+export async function creaAttributo(a: AttributoBozza, presi: string[], ordine: number): Promise<void> {
+  esito(await db.from("gest_attributi").insert({
+    codice: codiceDaNome(a.nome, presi), nome: a.nome.trim(), tipo: a.tipo, unita: a.tipo === "numero" ? a.unita.trim() || null : null,
+    valori: a.tipo === "lista" ? a.valori.map((v) => v.trim()).filter(Boolean) : [], categorie: a.categorie, ordine,
+  }));
+}
+/** Di un attributo esistente si cambiano nome, unità, valori dell'elenco e categorie: chiave e tipo no, le varianti li usano. */
+export async function aggiornaAttributo(id: string, a: AttributoBozza): Promise<void> {
+  esito(await db.from("gest_attributi").update({
+    nome: a.nome.trim(), unita: a.tipo === "numero" ? a.unita.trim() || null : null,
+    valori: a.tipo === "lista" ? a.valori.map((v) => v.trim()).filter(Boolean) : [], categorie: a.categorie,
+  }).eq("id", id));
+}
+/** Archiviato non si propone più sui prodotti nuovi; i valori già scritti sulle varianti restano. */
+export async function archiviaAttributo(id: string, archivia = true): Promise<void> {
+  esito(await db.from("gest_attributi").update({ archiviato_il: archivia ? new Date().toISOString() : null }).eq("id", id));
 }
 
 /** Archiviazione: il record resta nel database e nello storico, ma esce dagli elenchi. */

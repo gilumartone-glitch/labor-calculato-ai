@@ -1,19 +1,58 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, Loader2, Search } from "lucide-react";
+import { ChevronRight, Download, Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/hooks/use-toast";
 import { eur } from "@/lib/format";
-import { CATEGORIA_LABEL, type Articolo, type Variante } from "@/lib/gestionale/types";
+import { CATEGORIA_LABEL, type Articolo, type Categoria, type PezzaGiacenza, type Variante } from "@/lib/gestionale/types";
+import { elencoPezze } from "@/lib/gestionale/api";
 import { ConfrontoInventarioMexal } from "./ConfrontoInventarioMexal";
-import { inventarioAllaData, inventarioCsv, riepilogoInventario, tuttiIMovimenti, type MovimentoInventario } from "@/lib/gestionale/inventario";
+import { inventarioAllaData, inventarioCsv, riepilogoInventario, tuttiIMovimenti, type MovimentoInventario, type RigaInventario } from "@/lib/gestionale/inventario";
 
 const errore = (e: unknown) => toast({ title: "Errore", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const fmtQta = (n: number) => new Intl.NumberFormat("it-IT", { maximumFractionDigits: 3 }).format(n);
+
+const apriChiudi = (set: React.Dispatch<React.SetStateAction<Set<string>>>, id: string) => set((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+
+/** Sotto una variante: i bagni, e in ogni bagno le pezze con quanto ne resta (una pezza già tagliata lo dice). Sono quelle di oggi, non della data scelta. */
+const PezzeDellaVariante = ({ varianteId, um }: { varianteId: string; um: string }) => {
+  const [pezze, setPezze] = useState<PezzaGiacenza[] | null>(null);
+  useEffect(() => { let vivo = true; elencoPezze(varianteId).then((p) => { if (vivo) setPezze(p); }).catch((e) => { errore(e); if (vivo) setPezze([]); }); return () => { vivo = false; }; }, [varianteId]);
+  if (!pezze) return <div className="pl-16 py-2"><Loader2 className="w-4 h-4 animate-spin text-muted-foreground" /></div>;
+  const vive = pezze.filter((p) => p.stato === "disponibile");
+  if (vive.length === 0) return <p className="pl-16 pr-3 py-2 text-xs text-muted-foreground">Nessuna pezza a magazzino: la giacenza di questa variante non è divisa in pezze.</p>;
+  const bagni = new Map<string, PezzaGiacenza[]>();
+  for (const p of vive) { const k = p.codice_bagno ?? ""; bagni.set(k, [...(bagni.get(k) ?? []), p]); }
+  return (
+    <div className="pl-16 pr-3 pb-2 space-y-2">
+      {[...bagni.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([bagno, lista]) => (
+        <div key={bagno || "senza"} className="border border-dept/40 rounded-sm">
+          <div className="flex flex-wrap items-center gap-3 bg-dept-soft/60 px-2 py-1 text-xs font-semibold">
+            <span>{bagno ? `Bagno ${bagno}` : "Senza bagno"}</span>
+            <span className="font-normal text-muted-foreground">{lista.length} {lista.length === 1 ? "pezza" : "pezze"}</span>
+            <span className="ml-auto tabular-nums">{fmtQta(lista.reduce((t, p) => t + p.residuo_m, 0))} {um}</span>
+          </div>
+          <ul className="divide-y divide-ink/10 text-xs">
+            {lista.map((p) => {
+              const tagliata = p.residuo_m < p.lunghezza_iniziale_m - 0.0005;
+              return (
+                <li key={p.id} className="flex flex-wrap items-center gap-3 px-2 py-1">
+                  <span className="font-mono">{p.codice}</span>
+                  <span className={`rounded-sm border px-1 ${tagliata ? "border-amber-600 text-amber-800 bg-amber-50" : "border-emerald-700 text-emerald-800 bg-emerald-50"}`}>{tagliata ? "taglio" : "pezza intera"}</span>
+                  {p.posizione && <span className="text-muted-foreground">{p.posizione}</span>}
+                  <span className="ml-auto tabular-nums">{fmtQta(p.residuo_m)} {um}{tagliata ? <span className="text-muted-foreground"> di {fmtQta(p.lunghezza_iniziale_m)}</span> : null}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+};
 
 const InventarioTab = ({ articoli, varianti }: { articoli: Articolo[]; varianti: Variante[] }) => {
   const [movimenti, setMovimenti] = useState<MovimentoInventario[]>([]);
@@ -33,6 +72,20 @@ const InventarioTab = ({ articoli, varianti }: { articoli: Articolo[]; varianti:
     const ql = q.trim().toLowerCase();
     return ql ? righe.filter((r) => `${r.codice} ${r.articolo} ${r.variante}`.toLowerCase().includes(ql)) : righe;
   }, [righe, q]);
+  // i prodotti, ognuno con le sue varianti: si aprono a fisarmonica
+  const prodotti = useMemo(() => {
+    const articoloDi = new Map(varianti.map((v) => [v.id, v.articolo_id]));
+    const gruppi = new Map<string, { id: string; nome: string; categoria: Categoria; um: string; giacenza: number; valore: number | null; righe: RigaInventario[] }>();
+    for (const r of visibili) {
+      const id = articoloDi.get(r.variante_id) ?? r.articolo;
+      const g = gruppi.get(id) ?? { id, nome: r.articolo, categoria: r.categoria, um: r.um, giacenza: 0, valore: null, righe: [] };
+      g.giacenza += r.giacenza; if (r.valore != null) g.valore = (g.valore ?? 0) + r.valore; g.righe.push(r);
+      gruppi.set(id, g);
+    }
+    return [...gruppi.values()].sort((a, b) => a.nome.localeCompare(b.nome, "it"));
+  }, [visibili, varianti]);
+  const [aperti, setAperti] = useState<Set<string>>(new Set());
+  const [varianteAperta, setVarianteAperta] = useState<Set<string>>(new Set());
   const fineAnnoScorso = `${new Date().getFullYear() - 1}-12-31`;
 
   const esporta = () => {
@@ -74,7 +127,7 @@ const InventarioTab = ({ articoli, varianti }: { articoli: Articolo[]; varianti:
           <label className="flex items-center gap-2 text-sm h-10"><Switch checked={ancheVuote} onCheckedChange={setAncheVuote} /> Anche le varianti a zero</label>
           <div className="relative">
             <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input data-cerca className="pl-8 w-56" placeholder="Cerca codice o articolo…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input data-cerca className="pl-8 w-56" placeholder="Cerca prodotto, codice, colore…" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         </div>
         <Button size="sm" variant="outline" disabled={righe.length === 0} onClick={esporta}><Download className="w-4 h-4 mr-1" /> Esporta inventario</Button>
@@ -86,33 +139,47 @@ const InventarioTab = ({ articoli, varianti }: { articoli: Articolo[]; varianti:
           {righe.length === 0 ? "A questa data il magazzino risulta vuoto. Le giacenze nascono dalle bolle di carico e dai carichi delle pezze." : "Nessuna voce corrisponde alla ricerca."}
         </div>
       ) : (
-        <div className="border-2 border-ink/20 bg-paper rounded-sm">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Categoria</TableHead>
-                <TableHead>Codice</TableHead>
-                <TableHead>Articolo</TableHead>
-                <TableHead>Variante</TableHead>
-                <TableHead className="text-right">Giacenza</TableHead>
-                <TableHead className="text-right">Costo unitario</TableHead>
-                <TableHead className="text-right">Valore</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visibili.map((r) => (
-                <TableRow key={r.variante_id}>
-                  <TableCell>{CATEGORIA_LABEL[r.categoria]}</TableCell>
-                  <TableCell className="font-mono text-xs">{r.codice}</TableCell>
-                  <TableCell className="font-medium">{r.articolo}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{r.variante || "—"}</TableCell>
-                  <TableCell className={`text-right tabular-nums ${r.giacenza < 0 ? "text-destructive font-semibold" : ""}`}>{fmtQta(r.giacenza)} {r.um}</TableCell>
-                  <TableCell className="text-right tabular-nums">{r.costo_um != null ? eur(r.costo_um) : <span className="text-amber-700 dark:text-amber-400">manca</span>}</TableCell>
-                  <TableCell className="text-right tabular-nums font-medium">{r.valore != null ? eur(r.valore) : "—"}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        <div className="space-y-1.5">
+          <p className="text-sm text-muted-foreground">{prodotti.length} prodotti, {visibili.length} varianti. Apri un prodotto per vedere le varianti, e una variante per vedere bagni, pezze e tagli.{" "}
+            <button type="button" className="underline underline-offset-2" onClick={() => setAperti(aperti.size > 0 ? new Set() : new Set(prodotti.map((p) => p.id)))}>{aperti.size > 0 ? "Chiudi tutti" : "Apri tutti"}</button>
+          </p>
+          {prodotti.slice(0, 200).map((p) => {
+            const aperto = aperti.has(p.id);
+            return (
+              <div key={p.id} className={`border-2 rounded-sm bg-paper ${aperto ? "border-dept" : "border-ink/20"}`}>
+                <button type="button" data-elenco aria-expanded={aperto} onClick={() => apriChiudi(setAperti, p.id)}
+                  className={`w-full flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-left ${aperto ? "bg-dept-soft" : ""}`}>
+                  <ChevronRight className={`w-4 h-4 shrink-0 transition-transform ${aperto ? "rotate-90" : ""}`} />
+                  <span className="font-display font-semibold text-base">{p.nome}</span>
+                  <span className="text-xs text-muted-foreground">{CATEGORIA_LABEL[p.categoria]} · {p.righe.length} {p.righe.length === 1 ? "variante" : "varianti"}</span>
+                  <span className={`ml-auto tabular-nums ${p.giacenza < 0 ? "text-destructive font-semibold" : ""}`}>{fmtQta(p.giacenza)} {p.um}</span>
+                  <span className="tabular-nums font-medium w-28 text-right">{p.valore != null ? eur(p.valore) : "—"}</span>
+                </button>
+                {aperto && (
+                  <div className="border-t border-dept/40 divide-y divide-ink/10">
+                    {p.righe.map((r) => {
+                      const dentro = varianteAperta.has(r.variante_id);
+                      return (
+                        <div key={r.variante_id}>
+                          <button type="button" data-elenco aria-expanded={dentro} onClick={() => apriChiudi(setVarianteAperta, r.variante_id)}
+                            className="w-full flex flex-wrap items-center gap-x-4 gap-y-1 pl-9 pr-3 py-1.5 text-left text-sm">
+                            <ChevronRight className={`w-3.5 h-3.5 shrink-0 transition-transform ${dentro ? "rotate-90" : ""}`} />
+                            <span className="font-mono text-xs">{r.codice}</span>
+                            <span>{r.variante || "senza attributi"}</span>
+                            <span className={`ml-auto tabular-nums ${r.giacenza < 0 ? "text-destructive font-semibold" : ""}`}>{fmtQta(r.giacenza)} {r.um}</span>
+                            <span className="tabular-nums w-24 text-right">{r.costo_um != null ? eur(r.costo_um) : <span className="text-amber-700">costo manca</span>}</span>
+                            <span className="tabular-nums font-medium w-28 text-right">{r.valore != null ? eur(r.valore) : "—"}</span>
+                          </button>
+                          {dentro && <PezzeDellaVariante varianteId={r.variante_id} um={r.um} />}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {prodotti.length > 200 && <p className="text-sm text-muted-foreground">Mostro i primi 200 prodotti: usa la ricerca per trovare gli altri.</p>}
         </div>
       )}
       <p className="text-xs text-muted-foreground">

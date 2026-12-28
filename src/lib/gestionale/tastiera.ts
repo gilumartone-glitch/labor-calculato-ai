@@ -136,6 +136,8 @@ export function gestisciTasto(e: KeyboardEvent, radice: HTMLElement): boolean {
   const fatto = () => { e.preventDefault(); e.stopPropagation(); return true; };
   // elenchi a tendina e ricerche aperte hanno le loro frecce e il loro Invio
   if (target?.closest('[cmdk-root], [role="listbox"], [role="menu"]')) return false;
+  // una casella con l'elenco delle proposte aperto sotto: frecce, Invio ed Esc sono dell'elenco
+  if (target?.matches('input[role="combobox"][aria-expanded="true"]') && ["ArrowDown", "ArrowUp", "Enter", "Escape"].includes(e.key)) return false;
   const ambito = ambitoDi(target, radice);
   if (target && !ambito.contains(target) && target !== document.body) return false;
   const inFinestra = ambito !== radice;

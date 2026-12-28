@@ -13,7 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
 import {
-  elencoArticoli, elencoVarianti, creaArticolo, creaVariante, archiviaArticolo, archiviaVariante, impostaRepartiArticolo, aggiornaVariantiInBlocco,
+  elencoArticoli, elencoVarianti, elencoAttributi, archiviaArticolo, archiviaVariante, impostaRepartiArticolo, aggiornaVariantiInBlocco,
   giacenzeVarianti, giacenzeBagni, elencoPezze, caricaPezza, tagliaPezza, elencoMovimenti, stornaMovimento,
 } from "@/lib/gestionale/api";
 import { elencoAnagrafiche, elencoAliquote, type Anagrafica, type AliquotaIva } from "@/lib/gestionale/documenti";
@@ -29,6 +29,9 @@ import { canViewBankAccounts } from "@/lib/bank-management";
 import { useAuth } from "@/hooks/useAuth";
 import { gestisciTasto } from "@/lib/gestionale/tastiera";
 import { ModificaMassivaDialog } from "@/components/gestionale/ModificaMassivaDialog";
+import { AttributiTab } from "@/components/gestionale/AttributiTab";
+import { NuovoProdottoDialog } from "@/components/gestionale/NuovoProdottoDialog";
+import type { Attributo } from "@/lib/gestionale/attributi";
 import { FORMATI_ETICHETTE, creaPdfEtichette, type FormatoEtichette } from "@/lib/gestionale/etichette-pdf";
 import { trovaPezza } from "@/lib/gestionale/api";
 import { DatiAziendaDialog } from "@/components/gestionale/FatturaElettronica";
@@ -53,7 +56,7 @@ import AnagraficheTab from "@/components/gestionale/AnagraficheTab";
 import type { ModoInvio } from "@/components/gestionale/DocumentiTab";
 import { varantiDaCambiare, type CampiInBlocco } from "@/lib/gestionale/listino-reparti";
 import {
-  CATEGORIA_LABEL, REPARTI, REPARTO_LABEL, descriviVariante, numeroOppureNull,
+  CATEGORIA_LABEL, REPARTI, REPARTO_LABEL, descriviVariante, numeroOppureNull, ricordaAttributi,
   type Articolo, type Variante, type Categoria, type UnitaMisura, type Reparto, type GiacenzaBagno,
   type PezzaGiacenza, type Movimento,
 } from "@/lib/gestionale/types";
@@ -79,7 +82,7 @@ const variabiliArea = (codice: string): Record<string, string> => {
 const stileArea = (codice: string) => variabiliArea(codice) as React.CSSProperties;
 const MACRO: { codice: string; nome: string; icona: typeof Boxes; schede: { valore: string; nome: string }[] }[] = [
   { codice: "contabilita", nome: "Contabilità", icona: Landmark, schede: [{ valore: "banche", nome: "Banche" }, { valore: "scadenzario", nome: "Scadenzario" }, { valore: "estratto-conto", nome: "Estratto conto" }, { valore: "prima-nota", nome: "Prima nota" }, { valore: "registri-iva", nome: "Registri IVA" }] },
-  { codice: "magazzino", nome: "Magazzino", icona: Warehouse, schede: [{ valore: "articoli", nome: "Articoli e varianti" }, { valore: "pezze", nome: "Bagni e pezze" }, { valore: "movimenti", nome: "Movimenti" }, { valore: "inventario", nome: "Inventario" }] },
+  { codice: "magazzino", nome: "Magazzino", icona: Warehouse, schede: [{ valore: "articoli", nome: "Articoli e varianti" }, { valore: "pezze", nome: "Bagni e pezze" }, { valore: "movimenti", nome: "Movimenti" }, { valore: "inventario", nome: "Inventario" }, { valore: "attributi", nome: "Attributi" }] },
   { codice: "documenti", nome: "Documenti", icona: FileText, schede: [{ valore: "documenti", nome: "Documenti" }, { valore: "anagrafiche", nome: "Clienti e fornitori" }] },
   { codice: "impostazioni", nome: "Impostazioni", icona: Settings, schede: [{ valore: "imp-mail", nome: "Mail" }, { valore: "imp-azienda", nome: "Dati azienda" }, { valore: "imp-iva", nome: "Aliquote IVA" }, { valore: "imp-pagamenti", nome: "Condizioni di pagamento" }, { valore: "imp-avvio", nome: "Avvio e numerazione" }, { valore: "imp-servizi", nome: "Servizi" }, { valore: "imp-magazzino", nome: "Magazzino unico" }, { valore: "imp-copia", nome: "Copia di sicurezza" }, { valore: "archivio", nome: "Importa da Mexal" }] },
 ];
@@ -90,7 +93,6 @@ const fmtData = (iso: string) =>
 const messaggio = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const errore = (e: unknown) => toast({ title: "Errore", description: messaggio(e), variant: "destructive" });
 
-const UM_DEFAULT: Record<Categoria, UnitaMisura> = { tessuto: "m", pannello: "pz", altro: "pz" };
 
 /* ------------------------------------------------------------------ */
 /* Reparti: chi può usare un articolo del listino                      */
@@ -211,177 +213,6 @@ const VariantiInBloccoDialog = ({ articolo, varianti, onClose, onSaved }: {
           <Button disabled={saving || daCambiare.length === 0} onClick={salva}>
             {saving ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : null}Applica a {daCambiare.length} varianti
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-};
-
-/* ------------------------------------------------------------------ */
-/* Dialog: nuovo articolo                                              */
-/* ------------------------------------------------------------------ */
-const ArticoloDialog = ({ open, onOpenChange, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; onSaved: () => void }) => {
-  const [codice, setCodice] = useState("");
-  const [nome, setNome] = useState("");
-  const [categoria, setCategoria] = useState<Categoria>("tessuto");
-  const [um, setUm] = useState<UnitaMisura>("m");
-  const [reparti, setReparti] = useState<Reparto[]>([]);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (open) { setCodice(""); setNome(""); setCategoria("tessuto"); setUm("m"); setReparti([]); }
-  }, [open]);
-
-  const salva = async () => {
-    if (!codice.trim() || !nome.trim()) {
-      toast({ title: "Dati mancanti", description: "Codice e nome sono obbligatori.", variant: "destructive" });
-      return;
-    }
-    setSaving(true);
-    try {
-      await creaArticolo({ codice: codice.trim().toUpperCase(), nome: nome.trim(), categoria, um, reparti });
-      onSaved();
-      onOpenChange(false);
-    } catch (e) { errore(e); } finally { setSaving(false); }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>Nuovo articolo</DialogTitle></DialogHeader>
-        <div className="grid gap-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div><Label>Codice</Label><Input value={codice} onChange={(e) => setCodice(e.target.value)} placeholder="VELL" /></div>
-            <div><Label>Nome</Label><Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Velluto" /></div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label>Categoria</Label>
-              <Select value={categoria} onValueChange={(v) => { const c = v as Categoria; setCategoria(c); setUm(UM_DEFAULT[c]); }}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {(Object.keys(CATEGORIA_LABEL) as Categoria[]).map((c) => <SelectItem key={c} value={c}>{CATEGORIA_LABEL[c]}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label>Unità di misura</Label>
-              <Select value={um} onValueChange={(v) => setUm(v as UnitaMisura)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="m">Metri</SelectItem>
-                  <SelectItem value="m2">Metri quadri</SelectItem>
-                  <SelectItem value="pz">Pezzi</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <div>
-            <Label>Reparti che possono usarlo</Label>
-            <RepartiPicker valore={reparti} onChange={setReparti} />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Annulla</Button>
-          <Button onClick={salva} disabled={saving}>{saving && <Loader2 className="w-4 h-4 mr-1 animate-spin" />}Salva</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-};
-
-/* ------------------------------------------------------------------ */
-/* Dialog: nuova variante                                              */
-/* ------------------------------------------------------------------ */
-const VARIANTE_VUOTA = {
-  codice: "", colore: "", ignifugo: false, classe: "", certificato: "",
-  altezza: "", peso: "", spessore: "", finitura: "", formatoL: "", formatoH: "", costo: "", prezzo: "",
-};
-
-const VarianteDialog = ({ articolo, onClose, onSaved }: { articolo: Articolo | null; onClose: () => void; onSaved: () => void }) => {
-  const [f, setF] = useState(VARIANTE_VUOTA);
-  const [saving, setSaving] = useState(false);
-  const set = (k: keyof typeof VARIANTE_VUOTA, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
-
-  useEffect(() => { if (articolo) setF(VARIANTE_VUOTA); }, [articolo]);
-
-  if (!articolo) return null;
-  const tessuto = articolo.categoria === "tessuto";
-  const pannello = articolo.categoria === "pannello";
-
-  const salva = async () => {
-    if (!f.codice.trim()) {
-      toast({ title: "Dati mancanti", description: "Il codice variante è obbligatorio.", variant: "destructive" });
-      return;
-    }
-    setSaving(true);
-    try {
-      await creaVariante({
-        articolo_id: articolo.id,
-        codice: f.codice.trim().toUpperCase(),
-        colore: f.colore.trim() || null,
-        ignifugo: f.ignifugo,
-        classe_reazione: f.ignifugo ? f.classe.trim() || null : null,
-        certificato_rif: f.ignifugo ? f.certificato.trim() || null : null,
-        altezza_cm: tessuto ? numeroOppureNull(f.altezza) : null,
-        peso_gm2: tessuto ? numeroOppureNull(f.peso) : null,
-        spessore_mm: pannello ? numeroOppureNull(f.spessore) : null,
-        finitura: pannello ? f.finitura.trim() || null : null,
-        formato_larghezza_mm: pannello ? numeroOppureNull(f.formatoL) : null,
-        formato_altezza_mm: pannello ? numeroOppureNull(f.formatoH) : null,
-        costo_um: numeroOppureNull(f.costo),
-        prezzo_um: numeroOppureNull(f.prezzo),
-      });
-      onSaved();
-      onClose();
-    } catch (e) { errore(e); } finally { setSaving(false); }
-  };
-
-  return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>Nuova variante · {articolo.nome}</DialogTitle></DialogHeader>
-        <div className="grid gap-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div><Label>Codice variante</Label><Input value={f.codice} onChange={(e) => set("codice", e.target.value)} placeholder={`${articolo.codice}-…`} /></div>
-            <div><Label>Colore</Label><Input value={f.colore} onChange={(e) => set("colore", e.target.value)} /></div>
-          </div>
-          {tessuto && (
-            <div className="grid grid-cols-2 gap-3">
-              <div><Label>Altezza (cm)</Label><Input inputMode="decimal" value={f.altezza} onChange={(e) => set("altezza", e.target.value)} /></div>
-              <div><Label>Peso (g/m²)</Label><Input inputMode="decimal" value={f.peso} onChange={(e) => set("peso", e.target.value)} /></div>
-            </div>
-          )}
-          {pannello && (
-            <>
-              <div className="grid grid-cols-2 gap-3">
-                <div><Label>Spessore (mm)</Label><Input inputMode="decimal" value={f.spessore} onChange={(e) => set("spessore", e.target.value)} /></div>
-                <div><Label>Finitura</Label><Input value={f.finitura} onChange={(e) => set("finitura", e.target.value)} /></div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div><Label>Formato lastra · larghezza (mm)</Label><Input inputMode="numeric" value={f.formatoL} onChange={(e) => set("formatoL", e.target.value)} placeholder="3050" /></div>
-                <div><Label>Formato lastra · altezza (mm)</Label><Input inputMode="numeric" value={f.formatoH} onChange={(e) => set("formatoH", e.target.value)} placeholder="2050" /></div>
-              </div>
-            </>
-          )}
-          <div className="flex items-center gap-2">
-            <Switch checked={f.ignifugo} onCheckedChange={(v) => set("ignifugo", v)} id="var-ignifugo" />
-            <Label htmlFor="var-ignifugo">Ignifugo</Label>
-          </div>
-          {f.ignifugo && (
-            <div className="grid grid-cols-2 gap-3">
-              <div><Label>Classe di reazione al fuoco</Label><Input value={f.classe} onChange={(e) => set("classe", e.target.value)} placeholder="Classe 1" /></div>
-              <div><Label>Rif. certificato / omologazione</Label><Input value={f.certificato} onChange={(e) => set("certificato", e.target.value)} /></div>
-            </div>
-          )}
-          <div className="grid grid-cols-2 gap-3">
-            <div><Label>Costo per {articolo.um} (€)</Label><Input inputMode="decimal" value={f.costo} onChange={(e) => set("costo", e.target.value)} /></div>
-            <div><Label>Prezzo per {articolo.um} (€)</Label><Input inputMode="decimal" value={f.prezzo} onChange={(e) => set("prezzo", e.target.value)} /></div>
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Annulla</Button>
-          <Button onClick={salva} disabled={saving}>{saving && <Loader2 className="w-4 h-4 mr-1 animate-spin" />}Salva</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -570,11 +401,15 @@ const Gestionale = () => {
   const [varianti, setVarianti] = useState<Variante[]>([]);
   const [giacenze, setGiacenze] = useState<Record<string, { giacenza: number; impegnato: number; disponibile: number }>>({});
 
-  const [articoloDialog, setArticoloDialog] = useState(false);
   const [cercaArticoli, setCercaArticoli] = useState("");
   const [articoliScelti, setArticoliScelti] = useState<Set<string>>(new Set());
   const [archiviaScelti, setArchiviaScelti] = useState<"no" | "chiedi" | string>("no");
   const [massiva, setMassiva] = useState(false);
+  // gli attributi creati dall'azienda (Magazzino › Attributi): null finché il modulo non è attivo sul server
+  const [attributi, setAttributi] = useState<Attributo[] | null>(null);
+  const caricaAttributi = useCallback(async () => { const l = await elencoAttributi(); ricordaAttributi(l ?? []); setAttributi(l); }, []);
+  useEffect(() => { void caricaAttributi(); }, [caricaAttributi]);
+  const [nuovoProdotto, setNuovoProdotto] = useState(false);
   const articoliSpuntati = useMemo(() => articoli.filter((x) => articoliScelti.has(x.id)), [articoli, articoliScelti]);
   const [varianteDi, setVarianteDi] = useState<Articolo | null>(null);
   const [repartiDi, setRepartiDi] = useState<Articolo | null>(null);
@@ -694,7 +529,7 @@ const Gestionale = () => {
     const parole = cercaArticoliLenta.toLowerCase().split(/\s+/).filter(Boolean);
     if (parole.length === 0) return articoli;
     return articoli.filter((a) => {
-      const testo = [a.codice, a.nome, CATEGORIA_LABEL[a.categoria], ...varianti.filter((v) => v.articolo_id === a.id).flatMap((v) => [v.codice, v.colore ?? ""])].join(" ").toLowerCase();
+      const testo = [a.codice, a.nome, CATEGORIA_LABEL[a.categoria], ...varianti.filter((v) => v.articolo_id === a.id).flatMap((v) => [v.codice, descriviVariante(v)])].join(" ").toLowerCase();
       return parole.every((p) => testo.includes(p));
     });
   }, [articoli, varianti, cercaArticoliLenta]);
@@ -866,6 +701,7 @@ const Gestionale = () => {
               </TabsContent>
             )}
 
+            <TabsContent value="attributi"><AttributiTab attributi={attributi} puoScrivere={puoScrivere} onChanged={caricaAttributi} /></TabsContent>
             <TabsContent value="inventario">
               <InventarioTab articoli={articoli} varianti={varianti} />
             </TabsContent>
@@ -886,7 +722,7 @@ const Gestionale = () => {
             <TabsContent value="articoli" className="space-y-4">
               {puoScrivere && (
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  <Input data-cerca className="max-w-xs mr-auto" placeholder="Cerca per codice, nome o colore" value={cercaArticoli} onChange={(e) => setCercaArticoli(e.target.value)} />
+                  <Input data-cerca className="max-w-xs mr-auto" placeholder="Cerca per codice, nome, colore o altro attributo" value={cercaArticoli} onChange={(e) => setCercaArticoli(e.target.value)} />
                   <span className="text-sm text-muted-foreground">{articoliMostrati.length} di {articoli.length} articoli</span>
                   {articoliMostrati.length > 0 && <Button size="sm" variant="ghost" onClick={() => setArticoliScelti(articoliMostrati.every((a) => articoliScelti.has(a.id)) ? new Set() : new Set(articoliMostrati.map((a) => a.id)))}>{articoliMostrati.every((a) => articoliScelti.has(a.id)) ? "Togli le spunte" : "Spunta tutti quelli mostrati"}</Button>}
                   {articoliScelti.size > 0 && <Button size="sm" onClick={() => setMassiva(true)}><Pencil className="w-4 h-4 mr-1" /> Modifica {articoliScelti.size} spuntati</Button>}
@@ -896,7 +732,7 @@ const Gestionale = () => {
                       ? <span className="flex items-center gap-1 text-sm">Archiviare {articoliScelti.size} articoli con le loro varianti? <Button size="sm" variant="destructive" onClick={archiviaArticoliScelti}>Sì, archivia</Button><Button size="sm" variant="ghost" onClick={() => setArchiviaScelti("no")}>No</Button></span>
                       : <span className="text-sm text-muted-foreground">Archivio… {archiviaScelti}</span>)}
                   <ImportaArticoliMexal articoli={articoli} varianti={varianti} onFatto={() => void caricaAnagrafiche()} />
-                  <Button size="sm" data-nuovo onClick={() => setArticoloDialog(true)}><Plus className="w-4 h-4 mr-1" /> Nuovo articolo</Button>
+                  <Button size="sm" data-nuovo onClick={() => setNuovoProdotto(true)}><Plus className="w-4 h-4 mr-1" /> Inserisci un prodotto</Button>
                 </div>
               )}
               {articoli.length === 0 && (
@@ -1150,10 +986,10 @@ const Gestionale = () => {
       </footer>
 
       <ModificaMassivaDialog articoli={articoliSpuntati} varianti={varianti} open={massiva} onClose={() => setMassiva(false)} onSaved={caricaAnagrafiche} />
-      <ArticoloDialog open={articoloDialog} onOpenChange={setArticoloDialog} onSaved={caricaAnagrafiche} />
+      <NuovoProdottoDialog open={nuovoProdotto || varianteDi !== null} articoloFisso={varianteDi} articoli={articoli} varianti={varianti} attributi={attributi ?? []}
+        onClose={() => { setNuovoProdotto(false); setVarianteDi(null); }} onSaved={caricaAnagrafiche} />
       <RepartiDialog articolo={repartiDi} onClose={() => setRepartiDi(null)} onSaved={caricaAnagrafiche} />
       <VariantiInBloccoDialog articolo={inBloccoDi} varianti={varianti} onClose={() => setInBloccoDi(null)} onSaved={caricaAnagrafiche} />
-      <VarianteDialog articolo={varianteDi} onClose={() => setVarianteDi(null)} onSaved={caricaAnagrafiche} />
       <CaricoDialog variante={varianteCorrente} open={caricoDialog} onOpenChange={setCaricoDialog} onSaved={dopoMovimento} />
       <TaglioDialog pezza={taglioDi} onClose={() => setTaglioDi(null)} onSaved={dopoMovimento} />
     </div>

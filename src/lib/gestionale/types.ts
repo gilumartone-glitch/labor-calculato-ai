@@ -46,6 +46,8 @@ export type Variante = {
   formato_altezza_mm: number | null;
   costo_um: number | null;
   prezzo_um: number | null;
+  /** I valori degli attributi creati dall'azienda (Magazzino › Attributi), per chiave. Manca finché la colonna non esiste. */
+  attributi?: Record<string, string | number | boolean>;
   inventory_item_id: string | null;
   note: string | null;
   archiviato_il: string | null;
@@ -101,6 +103,12 @@ export type Movimento = {
 };
 
 /** Descrizione leggibile di una variante: "nero · h 140 cm · 350 g/m² · ignifugo". */
+/** Nome e unità degli attributi creati dall'azienda: li ricorda chi li carica, così ogni descrizione di variante li scrive per esteso. */
+let ATTRIBUTI_NOTI: Map<string, { nome: string; unita: string | null; ordine: number }> = new Map();
+export const ricordaAttributi = (lista: { codice: string; nome: string; unita: string | null; ordine: number }[]): void => {
+  ATTRIBUTI_NOTI = new Map(lista.map((a) => [a.codice, { nome: a.nome, unita: a.unita, ordine: a.ordine }]));
+};
+
 export const descriviVariante = (v: Variante): string => {
   const parti: string[] = [];
   if (v.colore) parti.push(v.colore);
@@ -110,6 +118,12 @@ export const descriviVariante = (v: Variante): string => {
   if (v.finitura) parti.push(v.finitura);
   if (v.formato_larghezza_mm && v.formato_altezza_mm) parti.push(`${v.formato_larghezza_mm}×${v.formato_altezza_mm} mm`);
   if (v.ignifugo) parti.push(v.classe_reazione ? `ignifugo ${v.classe_reazione}` : "ignifugo");
+  const extra = v.attributi ?? {};
+  for (const k of Object.keys(extra).sort((x, y) => (ATTRIBUTI_NOTI.get(x)?.ordine ?? 999) - (ATTRIBUTI_NOTI.get(y)?.ordine ?? 999) || x.localeCompare(y))) {
+    const val = extra[k]; const a = ATTRIBUTI_NOTI.get(k);
+    if (val == null || val === "" || val === false) continue;
+    parti.push(val === true ? (a?.nome ?? k).toLowerCase() : `${a?.nome ?? k}: ${typeof val === "number" ? String(val).replace(".", ",") : val}${a?.unita ? ` ${a.unita}` : ""}`);
+  }
   return parti.join(" · ");
 };
 

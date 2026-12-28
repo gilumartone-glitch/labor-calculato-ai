@@ -1135,6 +1135,7 @@ export type Database = {
           senza_partita_iva: boolean
           telefono: string | null
           updated_at: string
+          usa_codice_fornitore: boolean
         }
         ComputedFields: never
         Insert: {
@@ -1174,6 +1175,7 @@ export type Database = {
           senza_partita_iva?: boolean
           telefono?: string | null
           updated_at?: string
+          usa_codice_fornitore?: boolean
         }
         Update: {
           abi?: string | null
@@ -1212,6 +1214,7 @@ export type Database = {
           senza_partita_iva?: boolean
           telefono?: string | null
           updated_at?: string
+          usa_codice_fornitore?: boolean
         }
         Relationships: [
           {
@@ -1229,12 +1232,14 @@ export type Database = {
           categoria: string
           codice: string
           created_at: string
+          fornitore_id: string | null
           id: string
           nome: string
           note: string | null
           reparti: string[]
           um: string
           updated_at: string
+          usa_codice_fornitore: boolean
         }
         ComputedFields: never
         Insert: {
@@ -1242,26 +1247,38 @@ export type Database = {
           categoria: string
           codice: string
           created_at?: string
+          fornitore_id?: string | null
           id?: string
           nome: string
           note?: string | null
           reparti?: string[]
           um: string
           updated_at?: string
+          usa_codice_fornitore?: boolean
         }
         Update: {
           archiviato_il?: string | null
           categoria?: string
           codice?: string
           created_at?: string
+          fornitore_id?: string | null
           id?: string
           nome?: string
           note?: string | null
           reparti?: string[]
           um?: string
           updated_at?: string
+          usa_codice_fornitore?: boolean
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "gest_articoli_fornitore_id_fkey"
+            columns: ["fornitore_id"]
+            isOneToOne: false
+            referencedRelation: "gest_anagrafiche"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       gest_attributi: {
         Row: {
@@ -1586,6 +1603,43 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      gest_ddt_fatturati: {
+        Row: {
+          creato_da: string | null
+          creato_il: string
+          ddt_id: string
+          fattura_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          creato_da?: string | null
+          creato_il?: string
+          ddt_id: string
+          fattura_id: string
+        }
+        Update: {
+          creato_da?: string | null
+          creato_il?: string
+          ddt_id?: string
+          fattura_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gest_ddt_fatturati_ddt_id_fkey"
+            columns: ["ddt_id"]
+            isOneToOne: true
+            referencedRelation: "gest_documenti"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gest_ddt_fatturati_fattura_id_fkey"
+            columns: ["fattura_id"]
+            isOneToOne: false
+            referencedRelation: "gest_documenti"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       gest_destinazioni: {
         Row: {
@@ -5010,6 +5064,10 @@ export type Database = {
         Args: { _scadenza_id: string }
         Returns: undefined
       }
+      gest_associa_fattura_ddt: {
+        Args: { _ddt_ids: string[]; _forza?: boolean; _storica_id: string }
+        Returns: Json
+      }
       gest_cambia_numero_documento: {
         Args: { _data: string; _documento_id: string; _numero: number }
         Returns: {
@@ -5180,6 +5238,10 @@ export type Database = {
         Args: { _scadenza_id: string }
         Returns: undefined
       }
+      gest_conta_ddt_da_associare: {
+        Args: { _anagrafica_id: string }
+        Returns: number
+      }
       gest_crea_autofattura: {
         Args: {
           _data: string
@@ -5215,6 +5277,78 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      gest_ddt_automatici: { Args: { _storica_id: string }; Returns: string[] }
+      gest_ddt_da_associare: {
+        Args: { _storica_id: string }
+        Returns: {
+          anno: number
+          data: string
+          data_esterna: string
+          id: string
+          imponibile: number
+          numero: number
+          oggetto: string
+          riferimento_esterno: string
+          righe: number
+          totale: number
+        }[]
+      }
+      gest_ddt_liberi: {
+        Args: { _anagrafica_id: string }
+        Returns: {
+          accompagnatoria: boolean
+          anagrafica_id: string | null
+          anno: number | null
+          annullato_il: string | null
+          aspetto_beni: string | null
+          bollo_virtuale: boolean
+          causale_trasporto: string | null
+          cig: string | null
+          colli: number | null
+          condizione_pagamento_id: string | null
+          confermato_da: string | null
+          confermato_il: string | null
+          consegna_prevista: string | null
+          created_at: string
+          creato_da: string | null
+          cup: string | null
+          data: string
+          data_esterna: string | null
+          design_draft_id: string | null
+          destinazione: string | null
+          esigibilita_iva: string
+          id: string
+          impegno_chiuso_il: string | null
+          imponibile: number
+          imposta: number
+          intestatario: Json | null
+          motivo_annullamento: string | null
+          note: string | null
+          note_interne: string | null
+          numero: number | null
+          oggetto: string | null
+          ordine_cliente_tipo: string | null
+          origine_id: string | null
+          pagamento: string | null
+          peso_kg: number | null
+          porto: string | null
+          produzione: string | null
+          riferimento_esterno: string | null
+          serie: string
+          stato: string
+          tipo: string
+          totale: number
+          updated_at: string
+          validita_giorni: number | null
+          vettore: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "gest_documenti"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       gest_deriva_documento: {
         Args: { _origine_id: string; _tipo: string }
         Returns: string
@@ -5223,6 +5357,10 @@ export type Database = {
       gest_fattura_ricevuta_chiudi: {
         Args: { _storica_id: string }
         Returns: undefined
+      }
+      gest_fornitore_della_fattura: {
+        Args: { _storica_id: string }
+        Returns: string
       }
       gest_genera_scadenze: {
         Args: { _documento_id: string }
@@ -5338,6 +5476,10 @@ export type Database = {
       gest_ricalcola_totali: {
         Args: { _documento_id: string }
         Returns: undefined
+      }
+      gest_scadenze_da_fattura_ricevuta: {
+        Args: { _doc: string; _storica_id: string }
+        Returns: string
       }
       gest_sdi_automatico_stato: {
         Args: { _attivo?: boolean }

@@ -575,6 +575,34 @@
       "when": 1798471337985,
       "tag": "0081_gestionale_reparti_codice_fornitore",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798482662927,
+      "tag": "0082_gestionale_fornitore_articolo",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1798482672750,
+      "tag": "0083_gestionale_fatture_da_associare",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1798482679906,
+      "tag": "0084_gestionale_nota_credito_fornitore",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1798482686768,
+      "tag": "0085_gestionale_associazione_automatica",
+      "breakpoints": true
     }
   ]
 }

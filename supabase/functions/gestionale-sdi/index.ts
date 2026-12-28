@@ -375,7 +375,7 @@ Deno.serve(async (req) => {
         const fiscale = await partitaIvaAzienda(admin);
         const numero = `PROVA-${String(Date.now()).slice(-7)}`;
         const sede = { indirizzo: "Via di Prova 1", cap: "20145", comune: "Milano", provincia: "MI", nazione: "IT" };
-        const r = await openapi(admin, amb, "/simulate-supplier-invoice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        const fattura = JSON.stringify({
           fattura_elettronica_header: {
             dati_trasmissione: { codice_destinatario: "JKKZDGR" },
             cedente_prestatore: { dati_anagrafici: { id_fiscale_iva: { id_paese: "IT", id_codice: "12345678901" }, anagrafica: { denominazione: "FORNITORE DI PROVA SRL" }, regime_fiscale: "RF01" }, sede },
@@ -388,7 +388,11 @@ Deno.serve(async (req) => {
               dati_riepilogo: [{ aliquota_iva: "22.00", imponibile_importo: "10.00", imposta: "2.20" }],
             },
           }],
-        }) });
+        });
+        // Nell'elenco dei permessi di Openapi la funzione si chiama «simulate»; la documentazione la cita anche col nome lungo.
+        const chiedi = (percorso: string) => openapi(admin, amb, percorso, { method: "POST", headers: { "Content-Type": "application/json" }, body: fattura });
+        let r = await chiedi("/simulate");
+        if (r.status === 401 || r.status === 403 || r.status === 404) { const altro = await chiedi("/simulate-supplier-invoice"); if (altro.ok) r = altro; }
         if (!r.ok) return json({ error: motivoOpenapi(r) }, 502);
         return json({ richiesta: true, numero });
       }

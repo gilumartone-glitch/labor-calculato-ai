@@ -6,6 +6,9 @@
  *                    Nelle righe del documento ↑ ↓ restano nella stessa colonna. Dentro un testo ← → muovono
  *                    prima il cursore e passano al campo vicino quando è all'inizio o alla fine.
  *                    Le tendine si aprono con ↑ ↓ (o Invio) e si lasciano con ← →.
+ *                    Nelle tabelle ↑ ↓ passano alla riga sopra o sotto restando nella stessa colonna (← → scorrono
+ *                    i pulsanti della riga); dall'ultima riga ↓ esce sotto la tabella, dalla prima ↑ esce sopra.
+ *   Pag↑ Pag↓        dieci righe alla volta, negli elenchi e nelle tabelle
  *   Esc              chiude la finestra, oppure torna all'elenco
  *   F1 F2 F3 F4      le aree (Contabilità, Magazzino, Documenti, Impostazioni)
  *   Maiusc+F1…F9     le schede dell'area aperta, nell'ordine in cui si vedono
@@ -82,6 +85,40 @@ function stessaColonna(da: HTMLElement, passo: 1 | -1): HTMLElement | null {
     if (descrizione) return descrizione;
   }
   return null;
+}
+
+/** Dentro una tabella: i comandi su cui ci si ferma in una riga. */
+const comandiRiga = (riga: Element): HTMLElement[] => elenco(riga, TUTTI);
+
+/**
+ * Nelle tabelle (non le righe del documento, che hanno la loro regola): lo stesso comando della riga sopra o sotto.
+ * Restituisce null se non si è in una tabella; "fuori" se la tabella è finita da quella parte.
+ */
+export function stessaCella(da: HTMLElement, passo: 1 | -1): HTMLElement | "fuori" | null {
+  if (da.closest("[data-riga]")) return null;
+  const riga = da.closest("tbody > tr");
+  const cella = da.closest("td, th");
+  if (!riga || !cella || cella.parentElement !== riga) return null;
+  const colonna = Array.from(riga.children).indexOf(cella);
+  const posto = elenco(cella, TUTTI).indexOf(da);
+  for (let r = passo === 1 ? riga.nextElementSibling : riga.previousElementSibling; r; r = passo === 1 ? r.nextElementSibling : r.previousElementSibling) {
+    const stessa = r.children[colonna];
+    const nellaCella = stessa ? elenco(stessa, TUTTI) : [];
+    if (nellaCella.length > 0) return nellaCella[Math.min(Math.max(posto, 0), nellaCella.length - 1)];
+    const altri = comandiRiga(r);
+    if (altri.length > 0) return altri[0];
+  }
+  return "fuori";
+}
+
+/** Il primo comando dopo la tabella (o l'ultimo prima), per uscirne con le frecce. */
+function fuoriDallaTabella(ambito: HTMLElement, da: HTMLElement, passo: 1 | -1): HTMLElement | null {
+  const tabella = da.closest("table");
+  if (!tabella) return null;
+  const tutti = elenco(ambito, TUTTI).filter((el) => !tabella.contains(el));
+  if (passo === 1) return tutti.find((el) => Boolean(tabella.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) ?? null;
+  const prima = tutti.filter((el) => Boolean(tabella.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING));
+  return prima[prima.length - 1] ?? null;
 }
 
 const emetti = (dettaglio: AzioneTastiera) => window.dispatchEvent(new CustomEvent<AzioneTastiera>(EVENTO_TASTIERA, { detail: dettaglio }));
@@ -190,6 +227,19 @@ export function gestisciTasto(e: KeyboardEvent, radice: HTMLElement): boolean {
 
   if (!target) return false;
 
+  // Pag↑ Pag↓: dieci righe alla volta, negli elenchi e nelle tabelle
+  if ((e.key === "PageDown" || e.key === "PageUp") && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+    const p = e.key === "PageDown" ? 1 : -1;
+    if (target.matches("[data-elenco]")) {
+      const righe = elenco(ambito, "[data-elenco]");
+      const i = righe.indexOf(target);
+      return vai(righe[Math.min(Math.max(i + p * 10, 0), righe.length - 1)] ?? null) ? fatto() : false;
+    }
+    let qui: HTMLElement = target; let mossa = false;
+    for (let k = 0; k < 10; k++) { const c = stessaCella(qui, p); if (!c || c === "fuori") break; qui = c; mossa = true; }
+    return mossa && vai(qui) ? fatto() : false;
+  }
+
   // righe degli elenchi: frecce per scorrere, Invio per aprire
   if (target.matches("[data-elenco]")) {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -227,6 +277,12 @@ export function gestisciTasto(e: KeyboardEvent, radice: HTMLElement): boolean {
 
   const verticale = e.key === "ArrowDown" || e.key === "ArrowUp";
   const passo = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1;
+  /** Su e giù in una tabella: stessa colonna della riga vicina; finita la tabella si esce. true se ha spostato. */
+  const inTabella = (): boolean => {
+    const c = stessaCella(target, passo);
+    if (!c) return false;
+    return vai(c === "fuori" ? fuoriDallaTabella(ambito, target, passo) : c);
+  };
   /** Da un campo si va al campo vicino; finiti i campi (o partendo da un pulsante) si passa da tutto. */
   const sposta = (campi: boolean) => vai((campi ? vicino(ambito, target, passo, CAMPI) : null) ?? vicino(ambito, target, passo, TUTTI));
 
@@ -238,12 +294,12 @@ export function gestisciTasto(e: KeyboardEvent, radice: HTMLElement): boolean {
       if (da !== a) return false;
       if (passo === 1 ? a !== value.length : da !== 0) return false;
     }
-    if (!vai(verticale ? stessaColonna(target, passo) : null)) sposta(true);
+    if (!vai(verticale ? stessaColonna(target, passo) : null) && !(verticale && !areaDiTesto && inTabella())) sposta(true);
     return fatto();
   }
   if (eNumero) {
     // sui numeri la freccia non cambia più il valore: sposta, come negli altri campi
-    if (!vai(verticale ? stessaColonna(target, passo) : null)) sposta(true);
+    if (!vai(verticale ? stessaColonna(target, passo) : null) && !(verticale && inTabella())) sposta(true);
     return fatto();
   }
   if (eInput && ["date", "time", "datetime-local", "month"].includes(target.type)) {
@@ -267,6 +323,7 @@ export function gestisciTasto(e: KeyboardEvent, radice: HTMLElement): boolean {
   }
   if (target.matches(`${CAMPI}, button, a[href], [tabindex="0"]`)) {
     if (target.matches("[data-elenco]") && !verticale) return false;
+    if (verticale && inTabella()) return fatto();
     return sposta(target.matches(CAMPI)) ? fatto() : false;
   }
   return false;

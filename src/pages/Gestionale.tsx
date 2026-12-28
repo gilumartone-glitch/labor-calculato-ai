@@ -61,6 +61,14 @@ import {
 const ANNO_BASE_CONTABILITA = 2026;
 
 /** Le aree del Gestionale e le schede di ciascuna. In Impostazioni sta tutto quello che serve per configurarlo. */
+/** Ogni area ha il suo colore: si riconosce a colpo d'occhio dove si è (pulsante dell'area, schede, fascia del titolo, bordo, riga e campo selezionati). */
+const COLORE_AREA: Record<string, { pieno: string; tenue: string }> = {
+  contabilita: { pieno: "152 62% 26%", tenue: "152 42% 92%" },   // verde
+  magazzino: { pieno: "26 88% 40%", tenue: "32 80% 92%" },       // arancio
+  documenti: { pieno: "214 78% 38%", tenue: "214 70% 93%" },     // blu
+  impostazioni: { pieno: "272 40% 38%", tenue: "272 40% 94%" },  // viola
+};
+const stileArea = (codice: string) => ({ "--dept": COLORE_AREA[codice].pieno, "--dept-soft": COLORE_AREA[codice].tenue, "--dept-foreground": "0 0% 100%" }) as React.CSSProperties;
 const MACRO: { codice: string; nome: string; icona: typeof Boxes; schede: { valore: string; nome: string }[] }[] = [
   { codice: "contabilita", nome: "Contabilità", icona: Landmark, schede: [{ valore: "banche", nome: "Banche" }, { valore: "scadenzario", nome: "Scadenzario" }, { valore: "estratto-conto", nome: "Estratto conto" }, { valore: "prima-nota", nome: "Prima nota" }, { valore: "registri-iva", nome: "Registri IVA" }] },
   { codice: "magazzino", nome: "Magazzino", icona: Warehouse, schede: [{ valore: "articoli", nome: "Articoli e varianti" }, { valore: "pezze", nome: "Bagni e pezze" }, { valore: "movimenti", nome: "Movimenti" }, { valore: "inventario", nome: "Inventario" }] },
@@ -502,6 +510,14 @@ const Gestionale = () => {
   // tornando su un'area si ritrova la scheda che si stava guardando
   const ultimaScheda = useRef<Record<string, string>>({});
   ultimaScheda.current[macroAttiva.codice] = tab;
+  // il colore dell'area vale anche per le finestre, che si aprono fuori dalla pagina
+  useEffect(() => {
+    const c = COLORE_AREA[macroAttiva.codice]; const b = document.body;
+    b.style.setProperty("--dept", c.pieno); b.style.setProperty("--dept-soft", c.tenue); b.style.setProperty("--dept-foreground", "0 0% 100%");
+    b.dataset.gestionaleAperto = "1";
+    return () => { b.style.removeProperty("--dept"); b.style.removeProperty("--dept-soft"); b.style.removeProperty("--dept-foreground"); delete b.dataset.gestionaleAperto; };
+  }, [macroAttiva.codice]);
+  const schedaAttiva = macroAttiva.schede.find((x) => x.valore === tab);
   const [datiAzienda, setDatiAzienda] = useState(false);
   const [copiaSicurezza, setCopiaSicurezza] = useState(false);
   const [condizioniImp, setCondizioniImp] = useState(false);
@@ -684,8 +700,8 @@ const Gestionale = () => {
   const stornati = useMemo(() => new Set(movimenti.map((m) => m.storno_di).filter((x): x is number => x != null)), [movimenti]);
 
   return (
-    <div className="min-h-screen bg-background pb-9" data-gestionale ref={radice}>
-      <header className="border-b-2 border-ink bg-paper">
+    <div className="min-h-screen bg-background pb-9" data-gestionale ref={radice} style={stileArea(macroAttiva.codice)}>
+      <header className="border-b-4 border-dept bg-paper">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex items-center gap-3">
           <Link to="/hub" className="inline-flex items-center gap-1 text-xs uppercase tracking-wider text-muted-foreground hover:text-ink">
             <ArrowLeft className="w-3 h-3" /> Hub
@@ -713,27 +729,39 @@ const Gestionale = () => {
                   <button
                     key={m.codice} type="button" data-macro aria-pressed={attiva}
                     onClick={() => setTab(ultimaScheda.current[m.codice] ?? m.schede[0].valore)}
-                    className={`flex items-center gap-3 rounded-sm border-2 px-4 py-3 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${attiva ? "border-ink bg-ink text-paper" : "border-ink/20 bg-paper hover:border-ink/60"}`}
+                    style={stileArea(m.codice)}
+                    className={`flex items-center gap-3 rounded-sm border-2 border-l-8 border-dept px-4 py-3 text-left transition-colors ${attiva ? "bg-dept text-dept-foreground shadow-md" : "bg-dept-soft/60 hover:bg-dept-soft"}`}
                   >
-                    <m.icona className="w-6 h-6 shrink-0" />
+                    <m.icona className={`w-6 h-6 shrink-0 ${attiva ? "" : "text-dept"}`} />
                     <span className="min-w-0">
                       <span className="block font-display text-lg font-semibold leading-tight">{m.nome}</span>
-                      <span className={`block text-xs truncate ${attiva ? "text-paper/75" : "text-muted-foreground"}`}>{m.schede.map((s) => s.nome).join(" · ")}</span>
+                      <span className={`block text-xs truncate ${attiva ? "text-white/80" : "text-muted-foreground"}`}>{m.schede.map((s) => s.nome).join(" · ")}</span>
                     </span>
-                    <kbd className={`ml-auto hidden md:block font-mono text-[10px] border rounded-sm px-1 ${attiva ? "border-paper/40" : "border-ink/30 text-muted-foreground"}`}>F{i + 1}</kbd>
+                    <kbd className={`ml-auto hidden md:block font-mono text-[10px] border rounded-sm px-1 ${attiva ? "border-white/50" : "border-dept/50 text-dept"}`}>F{i + 1}</kbd>
                   </button>
                 );
               })}
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <TabsList className="flex-wrap h-auto">
-                {macroAttiva.schede.map((s) => <TabsTrigger key={s.valore} value={s.valore}>{s.nome}</TabsTrigger>)}
+              <TabsList className="flex-wrap h-auto justify-start gap-1 bg-dept-soft border-2 border-dept p-1">
+                {macroAttiva.schede.map((s, i) => (
+                  <TabsTrigger key={s.valore} value={s.valore} className="gap-1.5 data-[state=active]:bg-dept data-[state=active]:text-dept-foreground hover:bg-paper/70">
+                    {s.nome}{i < 9 && <kbd aria-hidden className="hidden lg:inline font-mono text-[9px] opacity-60">⇧F{i + 1}</kbd>}
+                  </TabsTrigger>
+                ))}
               </TabsList>
               {macroAttiva.codice === "contabilita" && (
                 <Link to="/contabilita" className="text-sm underline underline-offset-2 text-muted-foreground hover:text-foreground">Cassa, conti e competenze: apri la Contabilità generale</Link>
               )}
             </div>
 
+            {/* la fascia che dice dove si è, nel colore dell'area */}
+            <div className="mt-3 flex items-center gap-2 rounded-t-sm bg-dept text-dept-foreground px-4 py-2" aria-live="polite">
+              <macroAttiva.icona className="w-5 h-5 shrink-0" />
+              <span className="font-display text-lg font-semibold uppercase tracking-wide">{macroAttiva.nome}</span>
+              {schedaAttiva && <><span className="opacity-60">›</span><span className="font-display text-lg">{schedaAttiva.nome}</span></>}
+            </div>
+            <div className="border-2 border-t-0 border-dept rounded-b-sm bg-paper px-3 sm:px-4 pb-4 pt-1 gest-area">
             <TabsContent value="archivio"><ArchivioFattureTab anagrafiche={anagrafiche} puoScrivere={puoScrivere} /></TabsContent>
             <TabsContent value="imp-mail"><ImpostazioniEmail /></TabsContent>
             <TabsContent value="imp-azienda" className="space-y-3 max-w-3xl">
@@ -1082,13 +1110,14 @@ const Gestionale = () => {
                 </div>
               )}
             </TabsContent>
+            </div>
           </Tabs>
         )}
       </main>
       <DatiAziendaDialog open={datiAzienda} onOpenChange={setDatiAzienda} />
       <CopiaSicurezzaDialog open={copiaSicurezza} onOpenChange={setCopiaSicurezza} />
       <footer className="fixed bottom-0 inset-x-0 z-30 border-t-2 border-ink bg-paper/95 backdrop-blur px-3 py-1.5 text-[11px] text-muted-foreground flex flex-wrap gap-x-4 gap-y-0.5 justify-center">
-        {[["F10", "salva / conferma"], ["Invio", "campo successivo"], ["↑ ↓ ← →", "spostati tra campi e pulsanti"], ["F1 F2 F3 F4", "aree"], ["Maiusc+F1…", "schede dell'area"], ["F5", "nuovo"], ["F7", "cerca"], ["F6", "trasforma in"], ["F8", "email"], ["F9", "stampa PDF"], ["Ctrl+Invio", "nuova riga"], ["Ctrl+Canc", "togli riga"], ["Esc", "indietro"]].map(([t, d]) => (
+        {[["F10", "salva / conferma"], ["Invio", "campo successivo"], ["↑ ↓ ← →", "campi, pulsanti, righe delle tabelle"], ["Pag↑ Pag↓", "10 righe"], ["Tab", "comando successivo"], ["F1 F2 F3 F4", "aree"], ["Maiusc+F1…", "schede dell'area"], ["F5", "nuovo"], ["F7", "cerca"], ["F6", "trasforma in"], ["F8", "email"], ["F9", "stampa PDF"], ["Ctrl+Invio", "nuova riga"], ["Ctrl+Canc", "togli riga"], ["Esc", "indietro"]].map(([t, d]) => (
           <span key={t}><kbd className="font-mono font-semibold text-foreground border border-ink/30 rounded-sm px-1">{t}</kbd> {d}</span>
         ))}
       </footer>

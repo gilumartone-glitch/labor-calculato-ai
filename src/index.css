@@ -357,3 +357,15 @@ input[type="number"] {
 [data-gestionale] input:disabled::placeholder,
 [data-gestionale] textarea:disabled::placeholder { color: transparent; -webkit-text-fill-color: transparent; }
 [data-gestionale] button[role="combobox"]:disabled > svg { opacity: 0.35; }
+
+/* Gestionale: si usa da tastiera, quindi dove si è deve vedersi sempre, nel colore dell'area aperta. */
+[data-gestionale] :focus-visible,
+body[data-gestionale-aperto] [role="dialog"] :focus-visible,
+body[data-gestionale-aperto] [role="alertdialog"] :focus-visible {
+  outline: 3px solid hsl(var(--dept));
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px hsl(var(--dept-soft));
+}
+[data-gestionale] tbody tr:focus-within,
+[data-gestionale] [data-elenco]:focus-visible { background-color: hsl(var(--dept-soft)); }
+[data-gestionale] .gest-area thead th { color: hsl(var(--dept)); }

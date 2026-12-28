@@ -187,3 +187,40 @@ describe("righe, elenchi, sezioni", () => {
     expect(ind).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("tabelle", () => {
+  const monta = () => {
+    document.body.innerHTML = `<div id="r"><button id="sopra">Nuovo</button><table><tbody>
+      <tr><td>uno</td><td><button id="a1">Modifica</button><button id="a2">Archivia</button></td></tr>
+      <tr><td>senza comandi</td><td></td></tr>
+      <tr><td>due</td><td><button id="b1">Modifica</button><button id="b2">Archivia</button></td></tr>
+    </tbody></table><button id="sotto">Dopo</button></div>`;
+    return document.getElementById("r") as HTMLElement;
+  };
+  const premi = (r: HTMLElement, id: string, key: string) => {
+    const el = document.getElementById(id) as HTMLElement; el.focus();
+    const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    Object.defineProperty(e, "target", { value: el });
+    gestisciTasto(e, r);
+    return document.activeElement?.id;
+  };
+  afterEach(() => { document.body.innerHTML = ""; });
+  it("giù e su restano nella stessa colonna e nello stesso pulsante, saltando le righe vuote", () => {
+    const r = monta();
+    expect(premi(r, "a2", "ArrowDown")).toBe("b2");
+    expect(premi(r, "b1", "ArrowUp")).toBe("a1");
+  });
+  it("destra e sinistra scorrono i pulsanti della riga", () => {
+    const r = monta();
+    expect(premi(r, "a1", "ArrowRight")).toBe("a2");
+  });
+  it("dall'ultima riga giù esce sotto la tabella, dalla prima su esce sopra", () => {
+    const r = monta();
+    expect(premi(r, "b1", "ArrowDown")).toBe("sotto");
+    expect(premi(r, "a2", "ArrowUp")).toBe("sopra");
+  });
+  it("Pag giù scende fino in fondo se le righe sono meno di dieci", () => {
+    const r = monta();
+    expect(premi(r, "a1", "PageDown")).toBe("b1");
+  });
+});

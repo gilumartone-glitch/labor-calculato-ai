@@ -253,3 +253,10 @@ export async function associaFatturaDdt(storicaId: string, ddtIds: string[], for
   if (error) throw new Error(error.message);
   return data as EsitoAssociazione;
 }
+
+/** Come è stata trattata una fattura ricevuta: registrata, da associare, da controllare… null = non ancora trattata (o funzione non attiva). */
+export async function esitoFatturaRicevuta(storicaId: string): Promise<{ esito: string; documento_id: string | null } | null> {
+  const { data, error } = await db.from("gest_fatture_ricevute_registrate").select("esito, documento_id").eq("storica_id", storicaId).maybeSingle();
+  if (error || !data) return null;
+  return data as { esito: string; documento_id: string | null };
+}

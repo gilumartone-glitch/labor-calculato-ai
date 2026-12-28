@@ -31,6 +31,7 @@ const NOME: Record<TipoDocumento, { articolo: string; nome: string }> = {
   nota_credito: { articolo: "la", nome: "nota di credito" },
   bolla_carico: { articolo: "la", nome: "bolla di carico" },
   fattura_fornitore: { articolo: "la", nome: "fattura" },
+  nota_credito_fornitore: { articolo: "la", nome: "nota di credito" },
 };
 
 export type DocumentoWhatsApp = {

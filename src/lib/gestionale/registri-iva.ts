@@ -20,7 +20,7 @@ export type Registro = "vendite" | "acquisti";
 
 export type DocumentoIva = {
   id: string;
-  tipo: Extract<TipoDocumento, "fattura" | "nota_credito" | "fattura_fornitore">;
+  tipo: Extract<TipoDocumento, "fattura" | "nota_credito" | "fattura_fornitore" | "nota_credito_fornitore">;
   numero: number | null;
   anno: number | null;
   serie: string;
@@ -60,8 +60,9 @@ export function righeRegistro(documenti: DocumentoIva[], aliquote: AliquotaDocum
   for (const a of aliquote) perDocumento.set(a.documento_id, [...(perDocumento.get(a.documento_id) ?? []), a]);
   const righe: RigaRegistro[] = [];
   for (const d of documenti) {
-    const segno = d.tipo === "nota_credito" ? -1 : 1;
-    const acquisto = d.tipo === "fattura_fornitore";
+    // le note di credito, nostre o dei fornitori, entrano col segno meno nel loro registro
+    const segno = d.tipo === "nota_credito" || d.tipo === "nota_credito_fornitore" ? -1 : 1;
+    const acquisto = d.tipo === "fattura_fornitore" || d.tipo === "nota_credito_fornitore";
     for (const a of (perDocumento.get(d.id) ?? []).sort((x, y) => y.percentuale - x.percentuale || x.codice.localeCompare(y.codice))) {
       righe.push({
         registro: acquisto ? "acquisti" : "vendite",
@@ -115,7 +116,7 @@ export function liquidazione(righe: RigaRegistro[]) {
 
 const campoCsv = (v: string): string => (/[";\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 const importoCsv = (n: number): string => n.toFixed(2).replace(".", ",");
-const TIPO_CSV: Record<DocumentoIva["tipo"], string> = { fattura: "Fattura", nota_credito: "Nota di credito", fattura_fornitore: "Fattura fornitore" };
+const TIPO_CSV: Record<DocumentoIva["tipo"], string> = { fattura: "Fattura", nota_credito: "Nota di credito", nota_credito_fornitore: "Nota di credito fornitore", fattura_fornitore: "Fattura fornitore" };
 const ESIGIBILITA_CSV = { I: "Immediata", D: "Differita", S: "Scissione dei pagamenti" } as const;
 
 /** CSV di un registro per il commercialista: separatore «;», decimali con la virgola. */
@@ -149,7 +150,7 @@ export async function leggiRegistri(dal: string, al: string): Promise<RigaRegist
     const pagina = esito<DocumentoIva[]>(
       await db.from("gest_documenti")
         .select("id, tipo, numero, anno, serie, data, intestatario, riferimento_esterno, data_esterna, esigibilita_iva")
-        .in("tipo", ["fattura", "nota_credito", "fattura_fornitore"]).eq("stato", "confermato")
+        .in("tipo", ["fattura", "nota_credito", "fattura_fornitore", "nota_credito_fornitore"]).eq("stato", "confermato")
         .gte("data", dal).lte("data", al).order("data").order("numero").range(da, da + PAGINA - 1),
     );
     documenti.push(...pagina);

@@ -70,7 +70,7 @@ const testo = (s: string | null | undefined) => (s ?? "").trim() || null;
 const numero = (n: number) => (Number.isFinite(n) ? n.toLocaleString("it-IT", { maximumFractionDigits: 2 }) : "—");
 
 /** I documenti con il disegno: tutti tranne fattura e nota di credito (e la fattura del fornitore). */
-export const conDisegno = (tipo: TipoDocumento): boolean => tipo !== "fattura" && tipo !== "nota_credito" && tipo !== "fattura_fornitore";
+export const conDisegno = (tipo: TipoDocumento): boolean => tipo !== "nota_credito_fornitore" && tipo !== "fattura" && tipo !== "nota_credito" && tipo !== "fattura_fornitore";
 
 /** Fotografia del pezzo di Progettazione. Il listino serve per i nomi e i colori delle lavorazioni. */
 export function schedaDaPezzo(pezzo: PieceLine, reparto: string, listino?: Catalog): SchedaTecnica {

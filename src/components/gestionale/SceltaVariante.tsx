@@ -40,7 +40,13 @@ export const SceltaVariante = ({ valore, varianti, articoloById, disabled, onSce
         value={testo ?? (scelta ? scelta.codice : "")}
         onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => { setTesto(e.target.value); setAttiva(0); }}
-        onBlur={() => setTimeout(() => setTesto(null), 150)}
+        onBlur={() => {
+          // un codice scritto per intero (nostro o del fornitore) che è di un articolo solo si abbina da sé, anche uscendo con Tab
+          const t = piatto(testo ?? "");
+          const esatti = t ? indice.filter((x) => x.codice === t || x.fornitore === t) : [];
+          if (esatti.length === 1 && esatti[0].v.id !== valore) onScelta(esatti[0].v.id);
+          setTimeout(() => setTesto(null), 150);
+        }}
         onKeyDown={(e) => {
           if (!aperto || proposte.length === 0) return;
           if (e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); setAttiva((i) => Math.min(proposte.length - 1, i + 1)); }

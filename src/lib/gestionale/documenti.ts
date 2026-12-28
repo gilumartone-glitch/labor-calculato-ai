@@ -15,12 +15,12 @@ const num = (v: unknown): number => (v == null ? 0 : Number(v));
 /* Tipi                                                                */
 /* ------------------------------------------------------------------ */
 export type TipoDocumento =
-  | "preventivo" | "ordine" | "ddt" | "fattura" | "nota_credito" | "bolla_carico" | "fattura_fornitore";
+  | "preventivo" | "ordine" | "ddt" | "fattura" | "nota_credito" | "bolla_carico" | "fattura_fornitore" | "nota_credito_fornitore";
 export type StatoDocumento = "bozza" | "confermato" | "annullato";
 export type TipoRiga = "articolo" | "lavorazione" | "libera" | "nota";
 
 export const TIPI_DOCUMENTO: TipoDocumento[] = [
-  "preventivo", "ordine", "ddt", "fattura", "nota_credito", "bolla_carico", "fattura_fornitore",
+  "preventivo", "ordine", "ddt", "fattura", "nota_credito", "bolla_carico", "fattura_fornitore", "nota_credito_fornitore",
 ];
 
 export const TIPO_LABEL: Record<TipoDocumento, string> = {
@@ -31,6 +31,7 @@ export const TIPO_LABEL: Record<TipoDocumento, string> = {
   nota_credito: "Nota di credito",
   bolla_carico: "Bolla di carico",
   fattura_fornitore: "Fattura fornitore",
+  nota_credito_fornitore: "Nota di credito del fornitore",
 };
 
 export const TIPO_LABEL_PLURALE: Record<TipoDocumento, string> = {
@@ -41,10 +42,11 @@ export const TIPO_LABEL_PLURALE: Record<TipoDocumento, string> = {
   nota_credito: "Note di credito",
   bolla_carico: "Bolle di carico",
   fattura_fornitore: "Fatture fornitori",
+  nota_credito_fornitore: "Note di credito dei fornitori",
 };
 
 /** Documenti del ciclo passivo: intestati a un fornitore. */
-export const isPassivo = (t: TipoDocumento) => t === "bolla_carico" || t === "fattura_fornitore";
+export const isPassivo = (t: TipoDocumento) => t === "bolla_carico" || t === "fattura_fornitore" || t === "nota_credito_fornitore";
 
 /** In quali documenti si può trasformare un documento confermato. */
 export const TRASFORMAZIONI: Record<TipoDocumento, TipoDocumento[]> = {
@@ -55,6 +57,7 @@ export const TRASFORMAZIONI: Record<TipoDocumento, TipoDocumento[]> = {
   nota_credito: [],
   bolla_carico: ["fattura_fornitore"],
   fattura_fornitore: [],
+  nota_credito_fornitore: [],
 };
 
 export const TIPO_RIGA_LABEL: Record<TipoRiga, string> = {
@@ -202,7 +205,7 @@ export type PezzaRiga = {
 export type RigaBozza = Omit<Riga, "id" | "documento_id" | "posizione" | "importo"> & { id?: string; pezze?: PezzaRiga[] };
 
 /** Documenti che alla conferma generano le scadenze di incasso o pagamento. */
-export const generaScadenze = (t: TipoDocumento) => t === "fattura" || t === "nota_credito" || t === "fattura_fornitore";
+export const generaScadenze = (t: TipoDocumento) => t === "fattura" || t === "nota_credito" || t === "fattura_fornitore" || t === "nota_credito_fornitore";
 
 /** Documenti che muovono il magazzino alla conferma. */
 export const muoveMagazzino = (t: TipoDocumento, accompagnatoria = false) =>
@@ -213,13 +216,13 @@ export type PassoPercorso = { id: string; tipo: TipoDocumento; numero: number | 
 
 const NOME_NEL_PERCORSO: Record<TipoDocumento, string> = {
   preventivo: "Preventivo", ordine: "Conferma d'ordine", ddt: "DDT", fattura: "Fattura", nota_credito: "Nota di credito",
-  bolla_carico: "Bolla di carico", fattura_fornitore: "Fattura fornitore",
+  bolla_carico: "Bolla di carico", fattura_fornitore: "Fattura fornitore", nota_credito_fornitore: "Nota di credito del fornitore",
 };
 const dataItaliana = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 
 /** Nome breve, per mostrare il percorso in poco spazio. */
 export const TIPO_BREVE: Record<TipoDocumento, string> = {
-  preventivo: "Prev.", ordine: "OC", ddt: "DDT", fattura: "Fatt.", nota_credito: "NC", bolla_carico: "Bolla", fattura_fornitore: "Fatt. forn.",
+  preventivo: "Prev.", ordine: "OC", ddt: "DDT", fattura: "Fatt.", nota_credito: "NC", bolla_carico: "Bolla", nota_credito_fornitore: "NC forn.", fattura_fornitore: "Fatt. forn.",
 };
 
 export type NodoPercorso = PassoPercorso & { origine_id: string | null };

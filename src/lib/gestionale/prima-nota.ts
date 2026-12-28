@@ -143,12 +143,13 @@ export function riepilogoPrimaNota(righe: Pick<RigaPrimaNota, "verso" | "importo
 }
 
 const TIPO_BREVE: Partial<Record<TipoDocumento, string>> = {
-  fattura: "Fattura", nota_credito: "Nota di credito", fattura_fornitore: "Fattura fornitore",
+  fattura: "Fattura", nota_credito: "Nota di credito", fattura_fornitore: "Fattura fornitore", nota_credito_fornitore: "Nota di credito fornitore",
 };
 
 /** Il documento che giustifica la riga: la fattura, oppure lo scontrino/ricevuta indicato a mano. */
 export function documentoRiga(r: Pick<RigaPrimaNota, "documento_tipo" | "documento_numero" | "documento_rif">): string {
   if (!r.documento_tipo) return r.documento_rif ?? "";
+  if (r.documento_tipo === "nota_credito_fornitore") return `${TIPO_BREVE.nota_credito_fornitore ?? "Nota di credito fornitore"} ${r.documento_rif || r.documento_numero || ""}`.trim();
   if (r.documento_tipo === "fattura_fornitore") return `${TIPO_BREVE.fattura_fornitore} ${r.documento_rif || r.documento_numero || ""}`.trim();
   return `${TIPO_BREVE[r.documento_tipo] ?? r.documento_tipo} ${r.documento_numero ?? ""}`.trim();
 }

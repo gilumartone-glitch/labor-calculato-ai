@@ -63,10 +63,11 @@ const TITOLO: Record<TipoDocumento, string> = {
   nota_credito: "NOTA DI CREDITO",
   bolla_carico: "BOLLA DI CARICO",
   fattura_fornitore: "FATTURA FORNITORE",
+  nota_credito_fornitore: "NOTA DI CREDITO DEL FORNITORE",
 };
 const NOME_FILE: Record<TipoDocumento, string> = {
   preventivo: "Preventivo", ordine: "Conferma-ordine", ddt: "DDT", fattura: "Fattura", nota_credito: "Nota-di-credito",
-  bolla_carico: "Bolla-di-carico", fattura_fornitore: "Fattura-fornitore",
+  bolla_carico: "Bolla-di-carico", fattura_fornitore: "Fattura-fornitore", nota_credito_fornitore: "Nota-di-credito-fornitore",
 };
 
 const INCHIOSTRO: [number, number, number] = [18, 46, 54];
@@ -105,7 +106,7 @@ export function nomeFilePdf(d: Pick<DatiStampa, "tipo" | "numero" | "anno" | "se
 /** I riferimenti stampati su ogni documento: gli stessi dati che vanno in fattura elettronica. */
 export function riferimentiStampa(d: DatiStampa): [string, string][] {
   const ordine = [t(d.ordine_cliente_tipo), t(d.riferimento_esterno)].filter(Boolean).join(" ");
-  const passivo = d.tipo === "bolla_carico" || d.tipo === "fattura_fornitore";
+  const passivo = d.tipo === "bolla_carico" || d.tipo === "fattura_fornitore" || d.tipo === "nota_credito_fornitore";
   const voci: [string, string][] = [
     [passivo ? "Documento fornitore" : "Ordine cliente", ordine ? `${ordine}${d.data_esterna ? ` del ${dataIt(d.data_esterna)}` : ""}` : ""],
     ["Produzione", t(d.produzione)],
@@ -284,7 +285,7 @@ export async function creaPdfDocumento(azienda: DatiAzienda, d: DatiStampa, logo
 
   /* ---- Cliente e riferimenti, affiancati ---- */
   const c = d.cliente;
-  const passivo = d.tipo === "bolla_carico" || d.tipo === "fattura_fornitore";
+  const passivo = d.tipo === "bolla_carico" || d.tipo === "fattura_fornitore" || d.tipo === "nota_credito_fornitore";
   const colSx = MARGINE; const colDx = MARGINE + LARGHEZZA / 2 + 3; const largCol = LARGHEZZA / 2 - 3;
   const yBlocchi = y;
   stile("normal", 7.5, GRIGIO);

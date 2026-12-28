@@ -77,9 +77,9 @@ export function estrattoConto(scadenze: Scadenza[], anagraficaId: string, filtro
   return { documenti, totali: { totale: somma((d) => d.totale), pagato: somma((d) => d.pagato), residuo, scaduto, aScadere: arrotonda2(residuo - scaduto) } };
 }
 
-const NOME_TIPO: Partial<Record<TipoDocumento, string>> = { fattura: "Fattura", nota_credito: "Nota di credito", fattura_fornitore: "Fattura" };
+const NOME_TIPO: Partial<Record<TipoDocumento, string>> = { fattura: "Fattura", nota_credito: "Nota di credito", nota_credito_fornitore: "Nota di credito", fattura_fornitore: "Fattura" };
 export const nomeDocumentoEstratto = (d: Pick<DocumentoEstratto, "tipo" | "numero" | "riferimento">): string =>
-  d.tipo === "fattura_fornitore" ? `Fattura ${d.riferimento || d.numero}` : `${NOME_TIPO[d.tipo] ?? d.tipo} n. ${d.numero}`;
+  d.tipo === "nota_credito_fornitore" ? `Nota di credito ${d.riferimento || d.numero}` : d.tipo === "fattura_fornitore" ? `Fattura ${d.riferimento || d.numero}` : `${NOME_TIPO[d.tipo] ?? d.tipo} n. ${d.numero}`;
 export const STATO_ESTRATTO: Record<StatoScadenza, string> = { saldata: "Saldata", scaduta: "Scaduta", parziale: "Saldata in parte", aperta: "Da saldare" };
 /** Come si legge lo stato di una rata: una nota di credito aperta è un credito del cliente, non un debito. */
 export const statoRata = (r: Pick<RataEstratto, "stato" | "residuo">): string => (r.residuo < 0 ? "A credito" : STATO_ESTRATTO[r.stato]);

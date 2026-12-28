@@ -1,4 +1,9 @@
 import { archiviaInArrivo, chiudiRicevuta, registraFatturaRicevuta, ricevuteDaControllare, scaricaRicevuteSdi, type RicevutaDaControllare } from "@/lib/gestionale/sdi";
+import { Wand2 } from "lucide-react";
+import { abbinaRighe, codiciPerLinea, righeDdtDaFattura } from "@/lib/gestionale/abbina-fornitore";
+import { elencoArticoli, elencoVarianti } from "@/lib/gestionale/api";
+import { creaDocumento, elencoAliquote, salvaBozza } from "@/lib/gestionale/documenti";
+import { esitoFatturaRicevuta } from "@/lib/gestionale/sdi";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileUp, Loader2, Search, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -25,7 +30,7 @@ const n = (v: number | null | undefined, decimali = 2) => (v == null ? "" : v.to
 const TUTTI = "tutti";
 
 /** Contabilità > Archivio fatture: le fatture degli anni precedenti, importate dai file XML. */
-export const ArchivioFattureTab = ({ anagrafiche, puoScrivere }: { anagrafiche: Anagrafica[]; puoScrivere: boolean }) => {
+export const ArchivioFattureTab = ({ anagrafiche, puoScrivere, onApriDocumento }: { anagrafiche: Anagrafica[]; puoScrivere: boolean; onApriDocumento?: (id: string) => void }) => {
   const [filtro, setFiltro] = useState<FiltroArchivio>({ direzione: "tutte", anno: null, cerca: "" });
   const [elenco, setElenco] = useState<{ disponibile: boolean; voci: VoceArchivio[]; totale: number } | null>(null);
   const [conteggi, setConteggi] = useState<Awaited<ReturnType<typeof conteggiArchivio>>>([]);
@@ -116,6 +121,31 @@ export const ArchivioFattureTab = ({ anagrafiche, puoScrivere }: { anagrafiche: 
     } catch (e) { errore(e); } finally { setLavoro(null); }
   };
 
+  /**
+   * Dalla fattura ricevuta al DDT in entrata, in bozza: le righe si abbinano ai nostri articoli dal codice del fornitore
+   * (o dal nostro, se il fornitore lo scrive); quelle non abbinate restano righe libere da completare. Non conferma niente.
+   */
+  const creaDdt = async () => {
+    const d = dettaglio;
+    if (!d || !onApriDocumento) return;
+    const soloCifre = (t: string | null | undefined) => (t ?? "").toUpperCase().replace(/^IT/, "").replace(/[^0-9A-Z]/g, "");
+    const fornitore = anagrafiche.find((a) => a.id === d.anagrafica_id)
+      ?? anagrafiche.find((a) => !a.archiviato_il && soloCifre(d.controparte_piva) !== "" && soloCifre(a.partita_iva) === soloCifre(d.controparte_piva));
+    if (!fornitore) { toast({ title: "Manca la scheda del fornitore", description: `Crea prima «${d.controparte}» in Documenti › Clienti e fornitori, poi riprova.`, variant: "destructive" }); return; }
+    setLavoro("Preparo il DDT in entrata…");
+    try {
+      const stato = await esitoFatturaRicevuta(d.id);
+      if (stato?.esito === "registrata") { toast({ title: "Questa fattura è già registrata", description: "Un DDT creato adesso resterebbe senza fattura. Se la merce va caricata a magazzino, annulla prima la fattura fornitore e poi associala al DDT.", variant: "destructive", duration: 15000 }); return; }
+      const [articoli, varianti, aliquote] = await Promise.all([elencoArticoli(), elencoVarianti(), elencoAliquote()]);
+      const abbinate = abbinaRighe(d.dati.righe, codiciPerLinea(d.xml ?? ""), varianti, articoli, fornitore.id);
+      if (abbinate.length === 0) { toast({ title: "La fattura non ha righe", variant: "destructive" }); return; }
+      const id = await creaDocumento("bolla_carico", { oggetto: `Da fattura n. ${d.numero} del ${dataIt(d.data)}`.slice(0, 200) });
+      await salvaBozza(id, { anagrafica_id: fornitore.id }, righeDdtDaFattura(abbinate, articoli, aliquote), []);
+      const ok = abbinate.filter((x) => x.variante).length; const dubbie = abbinate.filter((x) => x.dubbio).length;
+      toast({ title: `DDT in entrata preparato: ${ok} ${ok === 1 ? "riga abbinata" : "righe abbinate"} su ${abbinate.length}`, description: `${ok < abbinate.length ? "Le altre sono righe libere col codice del fornitore: scegli l'articolo a mano. " : ""}${dubbie > 0 ? `${dubbie} hanno un codice usato da più articoli. ` : ""}È una bozza: scrivi il numero del DDT del fornitore, controlla e conferma.`, duration: 15000 });
+      setDettaglio(null); onApriDocumento(id);
+    } catch (e) { errore(e); } finally { setLavoro(null); }
+  };
   const apri = async (id: string) => { try { setDettaglio(await leggiFatturaStorica(id)); } catch (e) { errore(e); } };
   const scaricaXml = () => {
     if (!dettaglio?.xml) return;
@@ -314,6 +344,11 @@ export const ArchivioFattureTab = ({ anagrafiche, puoScrivere }: { anagrafiche: 
               </div>
               <DialogFooter>
                 <span className="mr-auto text-xs text-muted-foreground self-center">{dettaglio.nome_file}{dettaglio.dati.allegati.length > 0 ? ` · allegati non conservati: ${dettaglio.dati.allegati.join(", ")}` : ""}</span>
+                {puoScrivere && dettaglio.direzione === "ricevuta" && !dettaglio.nota_credito && onApriDocumento && (
+                  <Button variant="outline" disabled={lavoro !== null} onClick={creaDdt} title="Prepara il DDT in entrata con le righe della fattura: gli articoli si abbinano da soli dal codice del fornitore">
+                    <Wand2 className="w-4 h-4 mr-1" /> Crea DDT in entrata da questa fattura
+                  </Button>
+                )}
                 {dettaglio.xml && <Button variant="outline" onClick={scaricaXml}><Download className="w-4 h-4 mr-1" /> Scarica il file XML</Button>}
                 <Button data-esc onClick={() => setDettaglio(null)}>Chiudi</Button>
               </DialogFooter>

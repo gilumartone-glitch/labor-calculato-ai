@@ -728,7 +728,7 @@ const Gestionale = () => {
               {schedaAttiva && <><span className="opacity-60">›</span><span className="font-display text-lg">{schedaAttiva.nome}</span></>}
             </div>
             <div className="border-2 border-t-0 border-dept rounded-b-sm bg-paper px-3 sm:px-4 pb-4 pt-1 gest-area">
-            <TabsContent value="archivio"><ArchivioFattureTab anagrafiche={anagrafiche} puoScrivere={puoScrivere} /></TabsContent>
+            <TabsContent value="archivio"><ArchivioFattureTab anagrafiche={anagrafiche} puoScrivere={puoScrivere} onApriDocumento={apriDocumento} /></TabsContent>
             <TabsContent value="imp-mail"><ImpostazioniEmail /></TabsContent>
             <TabsContent value="imp-azienda" className="space-y-3 max-w-3xl">
               <p className="text-sm text-muted-foreground">Ragione sociale, partita IVA, sede, banca e regime fiscale: compaiono nell'intestazione dei PDF, nella fattura elettronica e nella firma delle email.</p>

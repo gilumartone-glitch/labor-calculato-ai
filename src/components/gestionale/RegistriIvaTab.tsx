@@ -16,7 +16,7 @@ const fmtData = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/")
 const selectClass = "h-10 rounded-md border border-input bg-background px-3 text-sm";
 const MESI = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
 type Periodo = number | "T1" | "T2" | "T3" | "T4" | "anno";
-const TIPO: Record<RigaRegistro["tipo"], string> = { fattura: "Fattura", nota_credito: "Nota di credito", fattura_fornitore: "Fattura" };
+const TIPO: Record<RigaRegistro["tipo"], string> = { fattura: "Fattura", nota_credito: "Nota di credito", nota_credito_fornitore: "Nota di credito fornitore", fattura_fornitore: "Fattura" };
 
 const RegistriIvaTab = ({ onApriDocumento }: { onApriDocumento: (id: string) => void }) => {
   const oggi = new Date();

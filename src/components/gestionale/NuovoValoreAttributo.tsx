@@ -47,7 +47,11 @@ export const NuovoValoreAttributo = ({ attributo, esistente, onFatto, onAnnulla 
       const nuove = conUnita && !attributo.unita_ammesse.some((u) => piatto(u) === piatto(pronto.unita)) ? unitaAmmesse : undefined;
       if (nuove) await impostaUnitaAttributo(attributo.id, nuove);
       if (esistente) { await aggiornaValoreAttributo(esistente.id, pronto); await onFatto({ ...esistente, ...pronto }, nuove); }
-      else await onFatto(await creaValoreAttributo(attributo.id, pronto), nuove);
+      else {
+        // se i valori sono stati messi in ordine a mano, quello nuovo va in fondo; altrimenti si ordina da solo
+        const massimo = attributo.valori.reduce((m, x) => Math.max(m, x.ordine), 0);
+        await onFatto(await creaValoreAttributo(attributo.id, pronto, massimo > 0 ? massimo + 1 : 0), nuove);
+      }
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
       toast({ title: "Non registrato", description: /duplicate|unique/i.test(m) ? "Questo valore c'è già." : m, variant: "destructive" });

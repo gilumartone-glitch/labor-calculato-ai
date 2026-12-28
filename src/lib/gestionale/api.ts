@@ -134,8 +134,8 @@ export async function archiviaAttributo(id: string, archivia = true): Promise<vo
   esito(await db.from("gest_attributi").update({ archiviato_il: archivia ? new Date().toISOString() : null }).eq("id", id));
 }
 /** Registra un valore nuovo di un attributo e lo restituisce. La scritta arriva già composta da `componiValore`. */
-export async function creaValoreAttributo(attributoId: string, v: ValorePronto): Promise<ValoreAttributo> {
-  const r = esito<ValoreAttributo>(await db.from("gest_attributi_valori").insert({ attributo_id: attributoId, ...v }).select("id, attributo_id, etichetta, chiave, numero, numero2, unita, ordine, archiviato_il").single());
+export async function creaValoreAttributo(attributoId: string, v: ValorePronto, ordine = 0): Promise<ValoreAttributo> {
+  const r = esito<ValoreAttributo>(await db.from("gest_attributi_valori").insert({ attributo_id: attributoId, ...v, ordine }).select("id, attributo_id, etichetta, chiave, numero, numero2, unita, ordine, archiviato_il").single());
   return { ...r, numero: numNull(r.numero), numero2: numNull(r.numero2), ordine: Number(r.ordine) || 0 };
 }
 /** Corregge un valore registrato: le varianti che lo usano mostrano subito la scritta nuova. */
@@ -245,4 +245,8 @@ export async function stornaMovimento(movimentoId: number, nota?: string): Promi
 /** Aggiunge un'unità di misura a quelle dell'attributo (da un prodotto, mentre si registra un valore). */
 export async function impostaUnitaAttributo(id: string, unita: string[]): Promise<void> {
   esito(await db.from("gest_attributi").update({ unita_ammesse: pulisciUnita(unita) }).eq("id", id));
+}
+/** L'ordine in cui un valore compare nell'elenco del suo attributo (0 = ordine naturale: alfabetico o dal più piccolo). */
+export async function ordinaValoreAttributo(id: string, ordine: number): Promise<void> {
+  esito(await db.from("gest_attributi_valori").update({ ordine }).eq("id", id));
 }

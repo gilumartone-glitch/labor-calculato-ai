@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { Archive, ArrowDown, ArrowUp, Loader2, Pencil, Plus, TriangleAlert, Undo2 } from "lucide-react";
+import { Archive, ArrowDown, ArrowDownAZ, ArrowUp, Loader2, Pencil, Plus, TriangleAlert, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/hooks/use-toast";
-import { aggiornaAttributo, archiviaAttributo, archiviaValoreAttributo, creaAttributo, ordinaAttributo } from "@/lib/gestionale/api";
+import { aggiornaAttributo, archiviaAttributo, archiviaValoreAttributo, creaAttributo, ordinaAttributo, ordinaValoreAttributo } from "@/lib/gestionale/api";
 import {
   controllaAttributo, dipendeDa, pulisciUnita, RUOLO_LABEL, RUOLO_TIPO, TIPO_ATTRIBUTO_LABEL, valoriInOrdine,
   type Attributo, type AttributoBozza, type RuoloAttributo, type TipoAttributo, type ValoreAttributo,
@@ -74,6 +74,29 @@ export const AttributiTab = ({ attributi, puoScrivere, onChanged }: { attributi:
       await onChanged();
     } catch (e) { errore(e); }
   };
+  /** Tutti gli attributi in ordine alfabetico, in un colpo. */
+  const ordinaAlfabetico = async () => {
+    try {
+      const attivi = attributi.filter((x) => !x.archiviato_il).sort((x, y) => x.nome.localeCompare(y.nome, "it"));
+      await Promise.all(attivi.map((x, n) => (x.ordine === n + 1 ? null : ordinaAttributo(x.id, n + 1))));
+      await onChanged(); toast({ title: "Attributi in ordine alfabetico" });
+    } catch (e) { errore(e); }
+  };
+  /** Sposta un valore su o giù nell'elenco del suo attributo: da quel momento l'ordine è quello deciso a mano. */
+  const spostaValore = async (a: Attributo, v: ValoreAttributo, passo: 1 | -1) => {
+    const attivi = valoriInOrdine(a);
+    const i = attivi.findIndex((x) => x.id === v.id); const altro = attivi[i + passo];
+    if (i < 0 || !altro) return;
+    try {
+      const nuovi = [...attivi]; nuovi[i] = altro; nuovi[i + passo] = v;
+      await Promise.all(nuovi.map((x, n) => (x.ordine === n + 1 ? null : ordinaValoreAttributo(x.id, n + 1))));
+      await onChanged();
+    } catch (e) { errore(e); }
+  };
+  /** Torna all'ordine naturale: alfabetico per i testi, dal più piccolo per i numeri. */
+  const ordineNaturale = async (a: Attributo) => {
+    try { await Promise.all(a.valori.map((x) => (x.ordine === 0 ? null : ordinaValoreAttributo(x.id, 0)))); await onChanged(); toast({ title: a.tipo === "testo" ? "Valori in ordine alfabetico" : "Valori dal più piccolo al più grande" }); } catch (e) { errore(e); }
+  };
   const archiviaValore = async (v: ValoreAttributo, si: boolean) => {
     try { await archiviaValoreAttributo(v.id, si); await onChanged(); } catch (e) { errore(e); }
   };
@@ -92,10 +115,12 @@ export const AttributiTab = ({ attributi, puoScrivere, onChanged }: { attributi:
       </p>
       <div className="flex flex-wrap items-center gap-3">
         {puoScrivere && <Button data-nuovo onClick={() => setApertoId("nuovo")}><Plus className="w-4 h-4 mr-1" /> Nuovo attributo</Button>}
+        {puoScrivere && attributi.filter((x) => !x.archiviato_il).length > 1 && <Button variant="outline" onClick={ordinaAlfabetico}><ArrowDownAZ className="w-4 h-4 mr-1" /> Ordina dalla A alla Z</Button>}
+        <span className="text-xs text-muted-foreground">L'ordine qui è quello in cui gli attributi compaiono sul prodotto: si cambia con le frecce.</span>
         {archiviati > 0 && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ancheArchiviati} onChange={(e) => setAncheArchiviati(e.target.checked)} /> Mostra anche i {archiviati} archiviati</label>}
       </div>
 
-      <div className="grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-4 items-start">
+      <div className="grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4 items-start">
         <div className="border-2 border-ink/20 rounded-sm bg-paper overflow-x-auto">
           <Table>
             <TableHeader><TableRow><TableHead>Attributo</TableHead><TableHead>Valori</TableHead><TableHead>Si apre</TableHead><TableHead /></TableRow></TableHeader>
@@ -109,13 +134,13 @@ export const AttributiTab = ({ attributi, puoScrivere, onChanged }: { attributi:
                   </TableCell>
                   <TableCell className="tabular-nums">{a.valori.filter((v) => !v.archiviato_il).length}</TableCell>
                   <TableCell className="text-xs">{a.dipende_da ? <>se <b>{nomeDi(a.dipende_da)}</b> è {a.dipende_valori.length === 0 ? "compilato" : a.dipende_valori.map((id) => attributi.find((x) => x.id === a.dipende_da)?.valori.find((v) => v.id === id)?.etichetta ?? "?").join(" o ")}</> : "sempre"}</TableCell>
-                  <TableCell className="text-right whitespace-nowrap space-x-1">
+                  <TableCell className="text-right whitespace-nowrap space-x-1 pl-0">
                     {puoScrivere && !a.archiviato_il && <Button size="icon" variant="outline" className="h-8 w-8" title="Più su nell'ordine" aria-label={`Sposta ${a.nome} più su`} onClick={() => sposta(a, -1)}><ArrowUp className="w-3.5 h-3.5" /></Button>}
                     {puoScrivere && !a.archiviato_il && <Button size="icon" variant="outline" className="h-8 w-8" title="Più giù nell'ordine" aria-label={`Sposta ${a.nome} più giù`} onClick={() => sposta(a, 1)}><ArrowDown className="w-3.5 h-3.5" /></Button>}
-                    {!a.archiviato_il && <Button size="sm" variant="outline" onClick={() => setApertoId(a.id)}><Pencil className="w-3.5 h-3.5 mr-1" /> Apri</Button>}
+                    {!a.archiviato_il && <Button size="icon" variant="outline" className="h-8 w-8" title={`Apri ${a.nome}`} aria-label={`Apri ${a.nome}`} onClick={() => setApertoId(a.id)}><Pencil className="w-3.5 h-3.5" /></Button>}
                     {puoScrivere && (a.archiviato_il
-                      ? <Button size="sm" variant="outline" onClick={() => archivia(a, false)}><Undo2 className="w-3.5 h-3.5 mr-1" /> Ripristina</Button>
-                      : <Button size="sm" variant="outline" onClick={() => archivia(a, true)}><Archive className="w-3.5 h-3.5 mr-1" /> Archivia</Button>)}
+                      ? <Button size="icon" variant="outline" className="h-8 w-8" title={`Ripristina ${a.nome}`} aria-label={`Ripristina ${a.nome}`} onClick={() => archivia(a, false)}><Undo2 className="w-3.5 h-3.5" /></Button>
+                      : <Button size="icon" variant="outline" className="h-8 w-8" title={`Archivia ${a.nome}`} aria-label={`Archivia ${a.nome}`} onClick={() => archivia(a, true)}><Archive className="w-3.5 h-3.5" /></Button>)}
                   </TableCell>
                 </TableRow>
               ))}
@@ -199,6 +224,7 @@ export const AttributiTab = ({ attributi, puoScrivere, onChanged }: { attributi:
                 <div className="flex flex-wrap items-center gap-3">
                   <h3 className="font-semibold">Valori registrati di «{aperto.nome}»</h3>
                   {puoScrivere && !nuovoValore && <Button size="sm" onClick={() => { setValoreInModifica(null); setNuovoValore(true); }}><Plus className="w-4 h-4 mr-1" /> Nuovo valore</Button>}
+                  {puoScrivere && aperto.valori.length > 1 && <Button size="sm" variant="outline" onClick={() => ordineNaturale(aperto)}><ArrowDownAZ className="w-4 h-4 mr-1" /> {aperto.tipo === "testo" ? "Ordina dalla A alla Z" : "Ordina dal più piccolo"}</Button>}
                 </div>
                 {nuovoValore && <NuovoValoreAttributo key={`n-${aperto.valori.length}`} attributo={aperto} onAnnulla={() => setNuovoValore(false)} onFatto={async (v) => { await onChanged(); toast({ title: `Registrato «${v.etichetta}»` }); }} />}
                 {valoreInModifica && <NuovoValoreAttributo key={valoreInModifica.id} attributo={aperto} esistente={valoreInModifica} onAnnulla={() => setValoreInModifica(null)} onFatto={async () => { await onChanged(); setValoreInModifica(null); toast({ title: "Valore corretto", description: "Le varianti che lo usano mostrano già la scritta nuova." }); }} />}
@@ -209,6 +235,8 @@ export const AttributiTab = ({ attributi, puoScrivere, onChanged }: { attributi:
                         <TableRow key={v.id} className={v.archiviato_il ? "opacity-60" : ""}>
                           <TableCell className="font-mono font-semibold">{v.etichetta}{v.archiviato_il && <Badge variant="outline" className="ml-2 font-sans font-normal">archiviato</Badge>}</TableCell>
                           <TableCell className="text-right whitespace-nowrap space-x-1">
+                            {puoScrivere && !v.archiviato_il && <Button size="icon" variant="outline" className="h-8 w-8" title="Più su nell'elenco" aria-label={`Sposta ${v.etichetta} più su`} onClick={() => spostaValore(aperto, v, -1)}><ArrowUp className="w-3.5 h-3.5" /></Button>}
+                            {puoScrivere && !v.archiviato_il && <Button size="icon" variant="outline" className="h-8 w-8" title="Più giù nell'elenco" aria-label={`Sposta ${v.etichetta} più giù`} onClick={() => spostaValore(aperto, v, 1)}><ArrowDown className="w-3.5 h-3.5" /></Button>}
                             {puoScrivere && !v.archiviato_il && <Button size="sm" variant="outline" onClick={() => { setNuovoValore(false); setValoreInModifica(v); }}><Pencil className="w-3.5 h-3.5 mr-1" /> Correggi</Button>}
                             {puoScrivere && (v.archiviato_il
                               ? <Button size="sm" variant="outline" onClick={() => archiviaValore(v, false)}><Undo2 className="w-3.5 h-3.5 mr-1" /> Ripristina</Button>

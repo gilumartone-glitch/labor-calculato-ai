@@ -13,7 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
 import {
-  elencoArticoli, elencoVarianti, elencoAttributi, elencoReparti, archiviaArticolo, archiviaVariante, impostaRepartiArticolo, aggiornaVariantiInBlocco,
+  elencoArticoli, elencoVarianti, elencoAttributi, elencoReparti, fornitoriDegliAcquisti, archiviaArticolo, archiviaVariante, impostaRepartiArticolo, aggiornaVariantiInBlocco,
   giacenzeVarianti, giacenzeBagni, elencoPezze, caricaPezza, tagliaPezza, elencoMovimenti, stornaMovimento,
 } from "@/lib/gestionale/api";
 import { elencoAnagrafiche, elencoAliquote, type Anagrafica, type AliquotaIva } from "@/lib/gestionale/documenti";
@@ -32,6 +32,7 @@ import { ModificaMassivaDialog } from "@/components/gestionale/ModificaMassivaDi
 import { AttributiTab } from "@/components/gestionale/AttributiTab";
 import { RepartiTab } from "@/components/gestionale/RepartiTab";
 import { StoriaProdottoDialog } from "@/components/gestionale/StoriaProdottoDialog";
+import { FornitoreArticoloDialog } from "@/components/gestionale/FornitoreArticoloDialog";
 import { NuovoProdottoDialog } from "@/components/gestionale/NuovoProdottoDialog";
 import { registroAttributi, type Attributo } from "@/lib/gestionale/attributi";
 import { FORMATI_ETICHETTE, creaPdfEtichette, type FormatoEtichette } from "@/lib/gestionale/etichette-pdf";
@@ -413,6 +414,20 @@ const Gestionale = () => {
   useEffect(() => { void caricaAttributi(); }, [caricaAttributi]);
   const [nuovoProdotto, setNuovoProdotto] = useState(false);
   const [storiaDi, setStoriaDi] = useState<Articolo | null>(null);
+  const [fornitoreDi, setFornitoreDi] = useState<Articolo | null>(null);
+  // da chi è stata comprata ogni variante (dai documenti in entrata confermati)
+  const [acquistiDa, setAcquistiDa] = useState<Record<string, string[]>>({});
+  const caricaAcquisti = useCallback(() => { void fornitoriDegliAcquisti().then(setAcquistiDa); }, []);
+  useEffect(() => { caricaAcquisti(); }, [caricaAcquisti]);
+  const fornitori = useMemo(() => anagrafiche.filter((x) => x.is_fornitore && !x.archiviato_il).sort((x, y) => x.ragione_sociale.localeCompare(y.ragione_sociale, "it")), [anagrafiche]);
+  /** i fornitori di un articolo: quello abituale per primo, poi quelli da cui risulta comprato */
+  const fornitoriDi = useCallback((a: Articolo): string[] => {
+    const nomi: string[] = [];
+    const abituale = a.fornitore_id ? anagrafiche.find((x) => x.id === a.fornitore_id)?.ragione_sociale : null;
+    if (abituale) nomi.push(abituale);
+    for (const v of varianti) if (v.articolo_id === a.id) for (const n of acquistiDa[v.id] ?? []) if (!nomi.some((x) => x.toLowerCase() === n.toLowerCase())) nomi.push(n);
+    return nomi;
+  }, [anagrafiche, varianti, acquistiDa]);
   // i reparti li gestisce l'operatore (Magazzino › Reparti): null finché la tabella non c'è, e valgono i sei di sempre
   const [repartiElenco, setRepartiElenco] = useState<RepartoScheda[] | null>(null);
   const caricaReparti = useCallback(async () => { const l = await elencoReparti(); ricordaReparti(l ?? []); setRepartiElenco(l); }, []);
@@ -846,9 +861,19 @@ const Gestionale = () => {
                         <h2 className="font-display text-lg font-semibold truncate">{a.nome}</h2>
                         <Badge variant="outline">{CATEGORIA_LABEL[a.categoria]}</Badge>
                         {a.reparti.map((r) => <Badge key={r} variant="secondary">{REPARTO_LABEL[r]}</Badge>)}
+                        {(() => {
+                          // il fornitore si vede sempre; se l'articolo è stato preso da più fornitori, è messo in evidenza
+                          const nomi = fornitoriDi(a);
+                          if (nomi.length === 0) return <span className="text-xs text-muted-foreground">fornitore non indicato</span>;
+                          return nomi.length === 1
+                            ? <span className="text-xs">Fornitore: <b>{nomi[0]}</b></span>
+                            : <span className="text-xs rounded-sm border-2 border-amber-600 bg-amber-50 text-amber-900 px-1.5 py-0.5" title="Guarda la Storia per vedere quando e quanto da ognuno">Preso da {nomi.length} fornitori: <b>{nomi.join(", ")}</b></span>;
+                        })()}
+                        {a.usa_codice_fornitore && <Badge variant="outline" title="Sui documenti esce col codice del fornitore">usa codice fornitore</Badge>}
                       </div>
                       {puoScrivere && (
                         <div className="flex items-center gap-1">
+                          <Button size="sm" variant="outline" onClick={() => setFornitoreDi(a)} title="Da chi si compra, e se usare il suo codice sui documenti">Fornitore</Button>
                           <Button size="sm" variant="outline" onClick={() => setStoriaDi(a)} title="Da chi è stato comprato, a chi è stato venduto e quando">Storia</Button>
                           <Button size="sm" variant="outline" onClick={() => setRepartiDi(a)} title="Scegli in quali reparti di Vendite si può usare">Reparti</Button>
                           <Button size="sm" variant="outline" onClick={() => setInBloccoDi(a)} title="Metti altezza, spessore o prezzo su tutte le varianti insieme">Tutte le varianti</Button>
@@ -977,9 +1002,10 @@ const Gestionale = () => {
       </footer>
 
       <ModificaMassivaDialog articoli={articoliSpuntati} varianti={varianti} open={massiva} onClose={() => setMassiva(false)} onSaved={caricaAnagrafiche} />
+      <FornitoreArticoloDialog articolo={fornitoreDi} fornitori={fornitori} daAcquisti={fornitoreDi ? fornitoriDi(fornitoreDi) : []} onClose={() => setFornitoreDi(null)} onSaved={caricaAnagrafiche} />
       <StoriaProdottoDialog articolo={storiaDi} varianti={varianti} onClose={() => setStoriaDi(null)} onApriDocumento={(id) => { setStoriaDi(null); apriDocumento(id); }} />
       <NuovoProdottoDialog open={nuovoProdotto || varianteDi !== null} articoloFisso={varianteDi} articoli={articoli} varianti={varianti} attributi={attributi ?? []}
-        onClose={() => { setNuovoProdotto(false); setVarianteDi(null); }} onSaved={caricaAnagrafiche} onAttributi={caricaAttributi} />
+        onClose={() => { setNuovoProdotto(false); setVarianteDi(null); }} onSaved={caricaAnagrafiche} onAttributi={caricaAttributi} fornitori={fornitori} />
       <RepartiDialog articolo={repartiDi} onClose={() => setRepartiDi(null)} onSaved={caricaAnagrafiche} />
       <VariantiInBloccoDialog articolo={inBloccoDi} varianti={varianti} onClose={() => setInBloccoDi(null)} onSaved={caricaAnagrafiche} />
       <CaricoDialog variante={varianteCorrente} open={caricoDialog} onOpenChange={setCaricoDialog} onSaved={dopoMovimento} />

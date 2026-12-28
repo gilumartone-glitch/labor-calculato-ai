@@ -66,6 +66,8 @@ export const TIPO_RIGA_LABEL: Record<TipoRiga, string> = {
 
 export type Anagrafica = {
   id: string;
+  /** Solo per i fornitori: per i suoi articoli sui documenti vale sempre il suo codice. Manca finché la colonna non esiste. */
+  usa_codice_fornitore?: boolean;
   codice: string;
   is_cliente: boolean;
   is_fornitore: boolean;

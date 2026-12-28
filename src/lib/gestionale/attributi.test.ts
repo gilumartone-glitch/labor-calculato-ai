@@ -3,7 +3,7 @@ import {
   attributiVisibili, baseDaAttributi, codiceAMano, codiceAutomatico, codiceLibero, sigleProdotto, BASE_VUOTA, codiceArticolo, codiceDaNome, codiceVariante, componiValore, controllaAttributo, dipendeDa, millimetriPer,
   pulisciUnita, pulisciValori, registroAttributi, trovaArticolo, trovaVariante, valoreUguale, valoriInOrdine, type Attributo, type ValoreAttributo,
 } from "./attributi";
-import { descriviVariante, ricordaAttributi, type Articolo, type Variante } from "./types";
+import { codiceInDocumento, descriviVariante, ricordaAttributi, type Articolo, type Variante } from "./types";
 
 const val = (id: string, attributo_id: string, etichetta: string, extra: Partial<ValoreAttributo> = {}): ValoreAttributo =>
   ({ id, attributo_id, etichetta, chiave: etichetta.toLowerCase(), numero: null, numero2: null, unita: null, ordine: 0, archiviato_il: null, ...extra });
@@ -150,5 +150,19 @@ describe("codice automatico del prodotto", () => {
     expect(codiceAMano(" abc 123 ")).toBe("ABC-123");
     expect(codiceAMano("")).toBeNull();
     expect(codiceAMano("è!")).toBeNull();
+  });
+});
+
+describe("codice sui documenti", () => {
+  const v = { codice: "TES-TSL-320", codice_fornitore: " F-99 " };
+  it("esce il nostro, salvo «usa codice fornitore» sull'articolo o sul fornitore", () => {
+    expect(codiceInDocumento(v)).toBe("TES-TSL-320");
+    expect(codiceInDocumento(v, { usa_codice_fornitore: false }, { usa_codice_fornitore: false })).toBe("TES-TSL-320");
+    expect(codiceInDocumento(v, { usa_codice_fornitore: true })).toBe("F-99");
+    expect(codiceInDocumento(v, null, { usa_codice_fornitore: true })).toBe("F-99");
+  });
+  it("senza codice del fornitore resta il nostro anche con l'opzione accesa", () => {
+    expect(codiceInDocumento({ codice: "A1", codice_fornitore: "  " }, { usa_codice_fornitore: true })).toBe("A1");
+    expect(codiceInDocumento({ codice: "A1" }, null, { usa_codice_fornitore: true })).toBe("A1");
   });
 });

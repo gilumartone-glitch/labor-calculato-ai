@@ -40,8 +40,20 @@ export type Articolo = {
   note: string | null;
   /** In quali reparti di Vendite si può usare. Vuoto = a listino ma nessun reparto se lo prende. */
   reparti: Reparto[];
+  /** Il fornitore abituale (scheda in Clienti e fornitori). Manca finché la colonna non esiste. */
+  fornitore_id?: string | null;
+  /** Sui documenti questo articolo esce col codice del fornitore al posto del nostro. */
+  usa_codice_fornitore?: boolean;
   archiviato_il: string | null;
 };
+
+/**
+ * Il codice con cui una variante esce sui documenti, anche quelli ai clienti: il nostro, sempre — tranne quando
+ * l'articolo (o il suo fornitore) ha «usa codice fornitore» e il codice del fornitore c'è: allora quello.
+ */
+export const codiceInDocumento = (
+  v: Pick<Variante, "codice" | "codice_fornitore">, articolo?: Pick<Articolo, "usa_codice_fornitore"> | null, fornitore?: { usa_codice_fornitore?: boolean } | null,
+): string => ((articolo?.usa_codice_fornitore || fornitore?.usa_codice_fornitore) && v.codice_fornitore?.trim() ? v.codice_fornitore.trim() : v.codice);
 
 export type Variante = {
   id: string;
@@ -68,7 +80,7 @@ export type Variante = {
   archiviato_il: string | null;
 };
 
-export type NuovoArticolo = Pick<Articolo, "codice" | "nome" | "categoria" | "um"> & { note?: string | null; reparti?: Reparto[] };
+export type NuovoArticolo = Pick<Articolo, "codice" | "nome" | "categoria" | "um"> & { note?: string | null; reparti?: Reparto[]; fornitore_id?: string | null; usa_codice_fornitore?: boolean };
 
 export type NuovaVariante = Pick<Variante, "articolo_id" | "codice"> &
   Partial<Omit<Variante, "id" | "articolo_id" | "codice" | "archiviato_il">>;

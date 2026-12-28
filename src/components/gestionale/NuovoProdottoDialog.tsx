@@ -21,11 +21,13 @@ const selectCls = "h-10 w-full rounded-sm border border-input bg-background px-3
  * quello che si inserisce è una sua variante — nuova se gli attributi sono diversi, quella di prima se sono gli stessi.
  * Con `articoloFisso` il nome è bloccato («+ Variante» sulla scheda di un articolo).
  */
-export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, attributi, onClose, onSaved, onAttributi }: {
+export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, attributi, onClose, onSaved, onAttributi, fornitori }: {
   open: boolean; articoloFisso: Articolo | null; articoli: Articolo[]; varianti: Variante[]; attributi: Attributo[];
   onClose: () => void; onSaved: () => void | Promise<void>;
   /** ricarica gli attributi dopo che se n'è registrato un valore al volo */
   onAttributi: () => void | Promise<void>;
+  /** le schede dei fornitori, per dire da chi si compra l'articolo */
+  fornitori: { id: string; ragione_sociale: string; usa_codice_fornitore?: boolean }[];
 }) => {
   const [nome, setNome] = useState("");
   const [categoria, setCategoria] = useState<Categoria>("tessuto");
@@ -39,6 +41,8 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
   /** il codice scritto a mano; vuoto = quello che compone il programma */
   const [codiceMano, setCodiceMano] = useState("");
   const [codiceFornitore, setCodiceFornitore] = useState("");
+  const [fornitoreId, setFornitoreId] = useState("");
+  const [usaCodFor, setUsaCodFor] = useState(false);
   const [proposteAperte, setProposteAperte] = useState(false);
   const [attiva, setAttiva] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -50,7 +54,7 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
 
   useEffect(() => {
     if (!open) return;
-    setNome(articoloFisso?.nome ?? ""); setCategoria("tessuto"); setUm("m"); setReparti([]); setF(BASE_VUOTA); setExtra({}); setAppena([]); setArticoloAppena(null); setProposteAperte(false); setRegistra(null); setCodiceMano(""); setCodiceFornitore("");
+    setNome(articoloFisso?.nome ?? ""); setCategoria("tessuto"); setUm("m"); setReparti([]); setF(BASE_VUOTA); setExtra({}); setAppena([]); setArticoloAppena(null); setProposteAperte(false); setRegistra(null); setCodiceMano(""); setCodiceFornitore(""); setFornitoreId(""); setUsaCodFor(false);
   }, [open, articoloFisso]);
 
   const tutteLeVarianti = useMemo(() => [...varianti, ...appena.filter((x) => !varianti.some((v) => v.id === x.id))], [varianti, appena]);
@@ -70,8 +74,12 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
   const codiciPresi = tutteLeVarianti.map((x) => x.codice);
   const proposto = codiceAutomatico({ siglaReparto, nome: nomeProdotto, valori: valoriExtra, attributi: miei });
   const codiceAuto = proposto ? codiceLibero(proposto, codiciPresi) : codiceVariante(articolo?.codice ?? (sigleProdotto(nomeProdotto) || "ART"), codiciPresi);
-  const codiceScelto = codiceMano.trim() ? codiceAMano(codiceMano) : codiceAuto;
-  const codicePreso = Boolean(codiceMano.trim() && codiceScelto && codiciPresi.some((c) => c.toUpperCase() === codiceScelto));
+  // «usa codice fornitore»: deciso sul fornitore (vale per tutti i suoi articoli) oppure su questo articolo; allora il nostro codice è il suo
+  const fornitore = fornitori.find((x) => x.id === (articolo ? articolo.fornitore_id ?? "" : fornitoreId)) ?? null;
+  const obbligoFornitore = Boolean(fornitore?.usa_codice_fornitore);
+  const comeFornitore = obbligoFornitore || (articolo ? Boolean(articolo.usa_codice_fornitore) : usaCodFor);
+  const codiceScelto = comeFornitore ? codiceAMano(codiceFornitore) : codiceMano.trim() ? codiceAMano(codiceMano) : codiceAuto;
+  const codicePreso = Boolean((comeFornitore || codiceMano.trim()) && codiceScelto && codiciPresi.some((c) => c.toUpperCase() === codiceScelto));
   const giaPresente = articolo ? trovaVariante(tutteLeVarianti, articolo.id, base, f.ignifugo, valoriExtra) : null;
 
   const proposte = useMemo(() => {
@@ -84,6 +92,7 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
   const salva = async (ancora: boolean) => {
     if (!nome.trim()) { toast({ title: "Manca il nome del prodotto", variant: "destructive" }); return; }
     if (giaPresente) { toast({ title: "Questa variante c'è già", description: `${giaPresente.codice} — ${descriviVariante(giaPresente) || "senza attributi"}. Cambia almeno un attributo per crearne un'altra.`, variant: "destructive" }); return; }
+    if (comeFornitore && !codiceFornitore.trim()) { toast({ title: "Manca il codice del fornitore", description: "Con «usa codice fornitore» il codice del prodotto è quello del fornitore: scrivilo.", variant: "destructive" }); return; }
     if (!codiceScelto) { toast({ title: "Codice non valido", description: "Lettere, numeri, punto, trattino o barra, al massimo 40 caratteri.", variant: "destructive" }); return; }
     if (codicePreso) { toast({ title: "Codice già usato", description: `${codiceScelto} è di un altro prodotto: scrivine un altro o torna a quello automatico.`, variant: "destructive" }); return; }
     setSaving(true);
@@ -91,7 +100,7 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
       let a = articolo; let nuovoArticolo = false;
       if (!a) {
         const baseArticolo = [siglaReparto, sigleProdotto(nome)].filter(Boolean).join("-");
-        a = await creaArticolo({ codice: baseArticolo ? codiceLibero(baseArticolo, tuttiGliArticoli.map((x) => x.codice)) : codiceArticolo(nome, tuttiGliArticoli.map((x) => x.codice)), nome: nome.replace(/\s+/g, " ").trim(), categoria, um, reparti });
+        a = await creaArticolo({ codice: baseArticolo ? codiceLibero(baseArticolo, tuttiGliArticoli.map((x) => x.codice)) : codiceArticolo(nome, tuttiGliArticoli.map((x) => x.codice)), nome: nome.replace(/\s+/g, " ").trim(), categoria, um, reparti, fornitore_id: fornitoreId || null, usa_codice_fornitore: usaCodFor && !obbligoFornitore });
         setArticoloAppena(a); nuovoArticolo = true;
       }
       const v = await creaVariante({
@@ -208,19 +217,34 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
             <div><Label htmlFor="np-costo">Costo al {UM_NOME[unita] ?? unita} (€)</Label><Input id="np-costo" inputMode="decimal" value={f.costo} onChange={(e) => set("costo", e.target.value)} /></div>
             <div><Label htmlFor="np-prezzo">Prezzo al {UM_NOME[unita] ?? unita} (€)</Label><Input id="np-prezzo" inputMode="decimal" value={f.prezzo} onChange={(e) => set("prezzo", e.target.value)} /></div>
           </div>
+          <div className="grid grid-cols-2 gap-3 border-t-2 border-dept pt-3">
+            <div>
+              <Label htmlFor="np-forn">Fornitore</Label>
+              {articolo ? <p className="h-10 flex items-center text-sm font-medium">{fornitore?.ragione_sociale ?? <span className="text-muted-foreground font-normal">non indicato (si mette dall'articolo, pulsante «Fornitore»)</span>}</p> : (
+                <select id="np-forn" className={selectCls} value={fornitoreId} onChange={(e) => setFornitoreId(e.target.value)}>
+                  <option value="">— non indicato —</option>
+                  {fornitori.map((x) => <option key={x.id} value={x.id}>{x.ragione_sociale}</option>)}
+                </select>
+              )}
+            </div>
+            <label className="flex items-center gap-2 text-sm pt-6">
+              <input type="checkbox" checked={comeFornitore} disabled={obbligoFornitore || !!articolo} onChange={(e) => setUsaCodFor(e.target.checked)} />
+              <span>Usa codice fornitore{obbligoFornitore ? <span className="text-xs text-muted-foreground"> · deciso sulla scheda del fornitore</span> : articolo ? <span className="text-xs text-muted-foreground"> · si cambia dall'articolo</span> : null}</span>
+            </label>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label htmlFor="np-codice">Codice</Label>
               <div className="flex gap-1">
-                <Input id="np-codice" className={`font-mono ${codiceMano.trim() ? "" : "bg-dept-soft/60"}`} value={codiceMano.trim() ? codiceMano : codiceAuto} onChange={(e) => setCodiceMano(e.target.value)} />
-                {codiceMano.trim() !== "" && <Button type="button" variant="outline" onClick={() => setCodiceMano("")} title="Torna al codice composto dal programma">Automatico</Button>}
+                <Input id="np-codice" disabled={comeFornitore} className={`font-mono ${codiceMano.trim() ? "" : "bg-dept-soft/60"}`} value={comeFornitore ? codiceFornitore.trim().toUpperCase() : codiceMano.trim() ? codiceMano : codiceAuto} onChange={(e) => setCodiceMano(e.target.value)} />
+                {!comeFornitore && codiceMano.trim() !== "" && <Button type="button" variant="outline" onClick={() => setCodiceMano("")} title="Torna al codice composto dal programma">Automatico</Button>}
               </div>
               <p className={`text-xs mt-1 ${codicePreso || !codiceScelto ? "text-destructive" : "text-muted-foreground"}`}>
-                {codicePreso ? "Questo codice è già di un altro prodotto." : !codiceScelto ? "Codice non valido." : codiceMano.trim() ? "Scritto a mano." : "Composto dal programma: reparto, nome, altezza, colore, essenza. Puoi scriverne uno tuo."}
+                {codicePreso ? "Questo codice è già di un altro prodotto." : comeFornitore ? (codiceFornitore.trim() ? "È il codice del fornitore: esce così su tutti i documenti." : "Scrivi qui accanto il codice del fornitore.") : !codiceScelto ? "Codice non valido." : codiceMano.trim() ? "Scritto a mano." : "Composto dal programma: reparto, nome, altezza, colore, essenza. Puoi scriverne uno tuo."}
               </p>
             </div>
             <div>
-              <Label htmlFor="np-cod-forn">Codice del fornitore (facoltativo)</Label>
+              <Label htmlFor="np-cod-forn">Codice del fornitore {comeFornitore ? "(obbligatorio)" : "(facoltativo)"}</Label>
               <Input id="np-cod-forn" className="font-mono" value={codiceFornitore} onChange={(e) => setCodiceFornitore(e.target.value)} />
               <p className="text-xs text-muted-foreground mt-1">Serve a riconoscere il prodotto quando si carica la merce.</p>
             </div>

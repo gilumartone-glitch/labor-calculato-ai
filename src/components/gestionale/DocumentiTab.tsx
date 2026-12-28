@@ -4,7 +4,7 @@ import { AutofatturaDialog } from "./AutofatturaDialog";
 import { FatturaMexalDialog, RigaFatturaMexal, SceltaPeriodo } from "./FattureMexal";
 import { fattureDaMexal, nelPeriodo, type FatturaDaMexal, type Periodo } from "@/lib/gestionale/prima-nota-storica";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Workflow, MessageCircle, ArrowLeft, Plus, Loader2, Trash2, Check, Ban, ArrowRight, ChevronDown, ChevronsUpDown, Save, ArrowUp, ArrowDown, UserPlus, FileCode2, Printer, Search, Mail, MailCheck, PencilRuler, Hammer , Pencil } from "lucide-react";
+import { Workflow, MessageCircle, ArrowLeft, ArrowDownToLine, ArrowUpFromLine, Plus, Loader2, Trash2, Check, Ban, ArrowRight, ChevronDown, ChevronsUpDown, Save, ArrowUp, ArrowDown, UserPlus, FileCode2, Printer, Search, Mail, MailCheck, PencilRuler, Hammer , Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { toast } from "@/hooks/use-toast";
 import { eur } from "@/lib/format";
-import { descriviVariante, type Articolo, type Variante } from "@/lib/gestionale/types";
+import { codiceInDocumento, descriviVariante, type Articolo, type Variante } from "@/lib/gestionale/types";
 import {
   TIPI_DOCUMENTO, TIPO_LABEL, TIPO_LABEL_PLURALE, TIPO_RIGA_LABEL, TRASFORMAZIONI, isPassivo,
   annullaDocumento, calcolaTotali, confermaDocumento, creaDocumento, documentiCollegati, elencoDocumenti,
@@ -537,7 +537,8 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
     setRiga(i, {
       variante_id: v.id,
       ...(conMagazzino ? { pezze: [] } : {}),
-      codice: v.codice,
+      // il nostro codice, oppure quello del fornitore se l'articolo o il suo fornitore hanno «usa codice fornitore»
+      codice: codiceInDocumento(v, a, a?.fornitore_id ? anagrafiche.find((x) => x.id === a.fornitore_id) : null),
       descrizione: [a?.nome, descriviVariante(v)].filter(Boolean).join(" — "),
       um: a?.um ?? null,
       ...(prezzo != null ? { prezzo_unitario: prezzo } : {}),
@@ -1197,6 +1198,9 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
   onInvioAperto?: () => void;
 }) => {
   const [tipo, setTipo] = useState<TipoDocumento>("preventivo");
+  /** l'ultimo tipo guardato in ogni famiglia: tornando in Entrata o in Uscita si ritrova quello */
+  const ultimoPerFamiglia = useRef<{ entrata: TipoDocumento; uscita: TipoDocumento }>({ entrata: "bolla_carico", uscita: "preventivo" });
+  ultimoPerFamiglia.current[isPassivo(tipo) ? "entrata" : "uscita"] = tipo;
   const [documenti, setDocumenti] = useState<Documento[]>([]);
   const [loading, setLoading] = useState(true);
   const [aperto, setAperto] = useState<string | null>(documentoIniziale ?? null);
@@ -1279,16 +1283,26 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* due famiglie: quello che esce verso i clienti e quello che entra dai fornitori */}
-        <div className="flex flex-wrap gap-x-5 gap-y-2">
-          {([["Uscita", "verso i clienti", false], ["Entrata", "dai fornitori", true]] as const).map(([titolo, sotto, passivi]) => (
-            <div key={titolo} role="group" aria-label={`Documenti in ${titolo.toLowerCase()}`} className={`flex flex-wrap items-center gap-1.5 rounded-sm border-2 px-2 py-1.5 ${isPassivo(tipo) === passivi ? "border-dept bg-dept-soft/50" : "border-ink/15"}`}>
-              <span className="text-xs font-semibold uppercase tracking-wide pr-1">{titolo} <span className="font-normal normal-case text-muted-foreground">{sotto}</span></span>
-              {TIPI_DOCUMENTO.filter((t) => isPassivo(t) === passivi).map((t) => (
-                <Button key={t} size="sm" variant={tipo === t ? "default" : "outline"} onClick={() => setTipo(t)}>{t === "bolla_carico" ? "DDT in entrata" : TIPO_LABEL_PLURALE[t]}</Button>
-              ))}
-            </div>
-          ))}
+        {/* due porte grandi: Uscita (verso i clienti) ed Entrata (dai fornitori); dentro, i documenti di quella famiglia */}
+        <div className="w-full space-y-2">
+          <div className="grid grid-cols-2 gap-2 max-w-3xl" role="group" aria-label="Entrata o uscita">
+            {([[false, "Uscita", "verso i clienti", ArrowUpFromLine], [true, "Entrata", "dai fornitori", ArrowDownToLine]] as const).map(([passivi, titolo, sotto, Icona]) => {
+              const attiva = isPassivo(tipo) === passivi;
+              return (
+                <button key={titolo} type="button" aria-pressed={attiva}
+                  onClick={() => { if (!attiva) setTipo(ultimoPerFamiglia.current[passivi ? "entrata" : "uscita"]); }}
+                  className={`flex items-center gap-3 rounded-sm border-2 border-l-8 border-dept px-4 py-3 text-left transition-colors ${attiva ? "bg-dept text-dept-foreground shadow-md" : "bg-dept-soft/60 hover:bg-dept-soft"}`}>
+                  <Icona className={`w-7 h-7 shrink-0 ${attiva ? "" : "text-dept"}`} />
+                  <span><span className="block font-display text-xl font-semibold uppercase tracking-wide leading-tight">{titolo}</span><span className={`block text-xs ${attiva ? "text-white/80" : "text-muted-foreground"}`}>{sotto} · {TIPI_DOCUMENTO.filter((t) => isPassivo(t) === passivi).map((t) => (t === "bolla_carico" ? "DDT in entrata" : TIPO_LABEL_PLURALE[t])).join(", ")}</span></span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Tipo di documento">
+            {TIPI_DOCUMENTO.filter((t) => isPassivo(t) === isPassivo(tipo)).map((t) => (
+              <Button key={t} size="sm" variant={tipo === t ? "default" : "outline"} onClick={() => setTipo(t)}>{t === "bolla_carico" ? "DDT in entrata" : TIPO_LABEL_PLURALE[t]}</Button>
+            ))}
+          </div>
         </div>
         {puoScrivere && (
           <Button size="sm" data-nuovo disabled={creando} onClick={nuovo}>

@@ -72,7 +72,12 @@ export async function cercaNelListino(testo: string): Promise<{ articoli: Artico
 
 export async function creaArticolo(dati: NuovoArticolo): Promise<Articolo> {
   const reparti = REPARTI.filter((r) => (dati.reparti ?? []).includes(r));
-  return normalizzaArticolo(esito<Articolo>(await db.from("gest_articoli").insert({ ...dati, reparti }).select("*").single()));
+  // fornitore e «usa codice fornitore» si nominano solo se indicati: così funziona anche dove le colonne non ci sono ancora
+  const { fornitore_id, usa_codice_fornitore, ...resto } = dati;
+  const riga: Record<string, unknown> = { ...resto, reparti };
+  if (fornitore_id) riga.fornitore_id = fornitore_id;
+  if (usa_codice_fornitore) riga.usa_codice_fornitore = true;
+  return normalizzaArticolo(esito<Articolo>(await db.from("gest_articoli").insert(riga).select("*").single()));
 }
 
 /** Mette gli stessi valori su più varianti in un colpo solo. Scrive solo i campi passati. */
@@ -288,4 +293,28 @@ export async function storiaProdotto(variantiIds: string[]): Promise<RigaStoria[
     documento_id: r.documento.id, tipo: r.documento.tipo, numero: r.documento.numero, anno: r.documento.anno, data: r.documento.data,
     riferimento_esterno: r.documento.riferimento_esterno, controparte: r.documento.intestatario?.ragione_sociale ?? "",
   })).sort((a, b) => b.data.localeCompare(a.data));
+}
+
+/** Il fornitore abituale di un articolo e se sui documenti deve uscire col codice del fornitore. */
+export async function impostaFornitoreArticolo(id: string, fornitoreId: string | null, usaCodiceFornitore: boolean): Promise<void> {
+  esito(await db.from("gest_articoli").update({ fornitore_id: fornitoreId, usa_codice_fornitore: usaCodiceFornitore }).eq("id", id));
+}
+/** Sulla scheda di un fornitore: per i suoi articoli vale sempre il suo codice. */
+export async function impostaUsaCodiceFornitore(anagraficaId: string, usa: boolean): Promise<void> {
+  esito(await db.from("gest_anagrafiche").update({ usa_codice_fornitore: usa }).eq("id", anagraficaId));
+}
+/** Da chi è stata comprata ogni variante: dai DDT in entrata e dalle fatture fornitori confermati. Chiave = id della variante. */
+export async function fornitoriDegliAcquisti(): Promise<Record<string, string[]>> {
+  const { data, error } = await db.from("gest_documenti_righe")
+    .select("variante_id, documento:gest_documenti!inner(tipo, stato, intestatario)")
+    .not("variante_id", "is", null).eq("documento.stato", "confermato").in("documento.tipo", ["bolla_carico", "fattura_fornitore"]).limit(5000);
+  if (error) return {};
+  const esitoMappa: Record<string, string[]> = {};
+  for (const r of data as { variante_id: string; documento: { intestatario: { ragione_sociale?: string } | null } }[]) {
+    const nome = r.documento.intestatario?.ragione_sociale?.trim();
+    if (!nome) continue;
+    const l = (esitoMappa[r.variante_id] ??= []);
+    if (!l.includes(nome)) l.push(nome);
+  }
+  return esitoMappa;
 }

@@ -1,6 +1,6 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Boxes, Building2, Pencil, Plus, Loader2, Scissors, Undo2, Archive, Flame, QrCode, DatabaseBackup, Landmark, Warehouse, FileText, Settings } from "lucide-react";
+import { ArrowLeft, Boxes, Building2, ChevronRight, Pencil, Plus, Loader2, Scissors, Undo2, Archive, Flame, QrCode, DatabaseBackup, Landmark, Warehouse, FileText, Settings } from "lucide-react";
 import { usePermissions } from "@/hooks/usePermissions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -82,7 +82,7 @@ const variabiliArea = (codice: string): Record<string, string> => {
 const stileArea = (codice: string) => variabiliArea(codice) as React.CSSProperties;
 const MACRO: { codice: string; nome: string; icona: typeof Boxes; schede: { valore: string; nome: string }[] }[] = [
   { codice: "contabilita", nome: "Contabilità", icona: Landmark, schede: [{ valore: "banche", nome: "Banche" }, { valore: "scadenzario", nome: "Scadenzario" }, { valore: "estratto-conto", nome: "Estratto conto" }, { valore: "prima-nota", nome: "Prima nota" }, { valore: "registri-iva", nome: "Registri IVA" }] },
-  { codice: "magazzino", nome: "Magazzino", icona: Warehouse, schede: [{ valore: "articoli", nome: "Articoli e varianti" }, { valore: "pezze", nome: "Bagni e pezze" }, { valore: "movimenti", nome: "Movimenti" }, { valore: "inventario", nome: "Inventario" }, { valore: "attributi", nome: "Attributi" }] },
+  { codice: "magazzino", nome: "Magazzino", icona: Warehouse, schede: [{ valore: "articoli", nome: "Articoli e varianti" }, { valore: "movimenti", nome: "Movimenti" }, { valore: "inventario", nome: "Inventario" }, { valore: "attributi", nome: "Attributi" }] },
   { codice: "documenti", nome: "Documenti", icona: FileText, schede: [{ valore: "documenti", nome: "Documenti" }, { valore: "anagrafiche", nome: "Clienti e fornitori" }] },
   { codice: "impostazioni", nome: "Impostazioni", icona: Settings, schede: [{ valore: "imp-mail", nome: "Mail" }, { valore: "imp-azienda", nome: "Dati azienda" }, { valore: "imp-iva", nome: "Aliquote IVA" }, { valore: "imp-pagamenti", nome: "Condizioni di pagamento" }, { valore: "imp-avvio", nome: "Avvio e numerazione" }, { valore: "imp-servizi", nome: "Servizi" }, { valore: "imp-magazzino", nome: "Magazzino unico" }, { valore: "imp-copia", nome: "Copia di sicurezza" }, { valore: "archivio", nome: "Importa da Mexal" }] },
 ];
@@ -483,7 +483,7 @@ const Gestionale = () => {
     } catch (e) { toast({ title: "Errore", description: messaggio(e), variant: "destructive" }); }
   };
 
-  // arrivo da un'etichetta: ?pezza=PZ000123 apre Bagni e pezze sulla variante giusta
+  // arrivo da un'etichetta: ?pezza=PZ000123 apre l'articolo sulla variante giusta, coi suoi bagni e pezze
   const pezzaDaAprire = parametri.get("pezza");
   useEffect(() => {
     if (!pezzaDaAprire) return;
@@ -491,9 +491,16 @@ const Gestionale = () => {
       if (!pz) { toast({ title: "Pezza non trovata", description: `Nessuna pezza con codice ${pezzaDaAprire}.`, variant: "destructive" }); return; }
       setVarianteSel(pz.variante_id);
       setPezzaEvidenziata(pz.codice);
-      setTab("pezze");
+      // la pezza sta dentro il suo articolo: si apre la scheda Articoli, cercando quella variante
+      setTab("articoli");
     }).catch((e) => toast({ title: "Errore", description: messaggio(e), variant: "destructive" }));
   }, [pezzaDaAprire]);
+
+  // l'elenco mostra i primi 300 articoli: per essere sicuri che quello della pezza ci sia, lo si cerca per codice della variante
+  useEffect(() => {
+    const v = pezzaEvidenziata ? varianti.find((x) => x.id === varianteSel) : null;
+    if (v) setCercaArticoli(v.codice);
+  }, [pezzaEvidenziata, varianteSel, varianti]);
 
   const dopoMovimento = () => { caricaPezzeVariante(varianteSel); caricaAnagrafiche(); };
 
@@ -545,6 +552,78 @@ const Gestionale = () => {
   };
 
   const stornati = useMemo(() => new Set(movimenti.map((m) => m.storno_di).filter((x): x is number => x != null)), [movimenti]);
+
+  /** Dentro l'articolo, sotto la variante aperta: i suoi bagni, e in ogni bagno le pezze e i tagli. Un bagno contiene pezze e tagli, mai il contrario. */
+  const pannelloPezze = varianteCorrente && (
+    <div className="bg-dept-soft/40 border-y-2 border-dept px-4 py-3 space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="font-display font-semibold">Bagni, pezze e tagli di <span className="font-mono text-sm">{varianteCorrente.codice}</span></p>
+          {pezzaEvidenziata && <p className="text-sm">Pezza <span className="font-mono font-semibold">{pezzaEvidenziata}</span> letta dall'etichetta: è quella evidenziata.</p>}
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <div>
+            <Label htmlFor="formato-etichette">Formato etichette</Label>
+            <select id="formato-etichette"
+              className="h-9 block rounded-md border border-input bg-background px-2 text-sm" value={formatoEtichette}
+              onChange={(e) => { const f = e.target.value as FormatoEtichette; setFormatoEtichette(f); try { localStorage.setItem("gestionale:formato-etichette", f); } catch { /* resta per questa sessione */ } }}
+            >
+              {FORMATI_ETICHETTE.map((f) => <option key={f.codice} value={f.codice}>{f.etichetta}</option>)}
+            </select>
+          </div>
+          <Button size="sm" variant="outline" disabled={!pezze.some((p) => p.stato === "disponibile")} onClick={() => stampaEtichette(pezze.filter((p) => p.stato === "disponibile"))}>
+            <QrCode className="w-4 h-4 mr-1" /> Etichette QR delle pezze disponibili
+          </Button>
+          {puoScrivere && <Button size="sm" onClick={() => setCaricoDialog(true)}><Plus className="w-4 h-4 mr-1" /> Carica pezza</Button>}
+        </div>
+      </div>
+      {loadingPezze ? (
+        <div className="grid place-items-center py-6"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
+      ) : pezze.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nessun bagno e nessuna pezza per questa variante. Con «Carica pezza» si registra la prima: il bagno si scrive lì.</p>
+      ) : (
+        [...new Set(pezze.map((p) => p.codice_bagno ?? ""))].sort((x, y) => x.localeCompare(y)).map((bagno) => {
+          const sue = pezze.filter((p) => (p.codice_bagno ?? "") === bagno);
+          const vive = sue.filter((p) => p.stato === "disponibile");
+          const riepilogo = bagni.find((b) => (b.codice_bagno ?? "") === bagno);
+          return (
+            <section key={bagno || "senza"} className="border-2 border-dept/50 bg-paper rounded-sm">
+              <h3 className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-dept-soft px-3 py-1.5 text-sm font-semibold">
+                <span>{bagno ? `Bagno ${bagno}` : "Senza bagno"}</span>
+                <span className="font-normal text-muted-foreground">{vive.length} {vive.length === 1 ? "pezza o taglio disponibile" : "pezze o tagli disponibili"}</span>
+                {riepilogo?.pezza_piu_lunga_m != null && <span className="font-normal text-muted-foreground">il più lungo: {fmtQta(riepilogo.pezza_piu_lunga_m)} m</span>}
+                <span className="ml-auto tabular-nums">{fmtQta(vive.reduce((t, p) => t + p.residuo_m, 0))} m</span>
+              </h3>
+              <Table>
+                <TableBody>
+                  {sue.map((p) => {
+                    const tagliata = p.residuo_m < p.lunghezza_iniziale_m - 0.0005;
+                    return (
+                      <TableRow key={p.id} className={`${p.stato !== "disponibile" ? "opacity-60" : ""} ${p.codice === pezzaEvidenziata ? "bg-amber-100 dark:bg-amber-900/40" : ""}`}>
+                        <TableCell className="font-mono text-xs">{p.codice}</TableCell>
+                        <TableCell>
+                          {p.stato !== "disponibile" ? <Badge variant="outline">{p.stato}</Badge>
+                            : <span className={`rounded-sm border px-1.5 py-0.5 text-xs ${tagliata ? "border-amber-600 text-amber-800 bg-amber-50" : "border-emerald-700 text-emerald-800 bg-emerald-50"}`}>{tagliata ? "taglio" : "pezza intera"}</span>}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">{p.posizione ?? "—"}</TableCell>
+                        <TableCell className="text-right tabular-nums font-semibold">{fmtQta(p.residuo_m)} m{tagliata && <span className="font-normal text-muted-foreground"> di {fmtQta(p.lunghezza_iniziale_m)}</span>}</TableCell>
+                        <TableCell className="whitespace-nowrap text-right">
+                          <Button size="icon" variant="ghost" className="h-8 w-8" title="Etichetta QR di questa pezza" aria-label={`Etichetta QR di ${p.codice}`} onClick={() => stampaEtichette([p])}><QrCode className="w-4 h-4" /></Button>
+                          {puoScrivere && p.stato === "disponibile" && p.residuo_m > 0 && (
+                            <Button size="sm" variant="outline" onClick={() => setTaglioDi(p)}><Scissors className="w-4 h-4 mr-1" /> Taglia</Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </section>
+          );
+        })
+      )}
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-background pb-9" data-gestionale ref={radice} style={stileArea(macroAttiva.codice)}>
@@ -778,8 +857,16 @@ const Gestionale = () => {
                         </TableHeader>
                         <TableBody>
                           {vs.map((v) => (
-                            <TableRow key={v.id}>
-                              <TableCell className="font-mono text-xs">{v.codice}</TableCell>
+                            <Fragment key={v.id}>
+                            <TableRow className={varianteSel === v.id ? "bg-dept-soft" : ""}>
+                              <TableCell className="font-mono text-xs">
+                                {a.categoria === "tessuto" ? (
+                                  <button type="button" aria-expanded={varianteSel === v.id} title="Bagni, pezze e tagli di questa variante"
+                                    className="inline-flex items-center gap-1 underline-offset-2 hover:underline" onClick={() => { setPezzaEvidenziata(null); setVarianteSel(varianteSel === v.id ? "" : v.id); }}>
+                                    <ChevronRight className={`w-3.5 h-3.5 transition-transform ${varianteSel === v.id ? "rotate-90" : ""}`} /> {v.codice}
+                                  </button>
+                                ) : v.codice}
+                              </TableCell>
                               <TableCell>
                                 <span className="inline-flex items-center gap-1.5">
                                   {v.ignifugo && <Flame className="w-3.5 h-3.5 text-orange-600" aria-label="Ignifugo" />}
@@ -795,6 +882,8 @@ const Gestionale = () => {
                                 )}
                               </TableCell>
                             </TableRow>
+                            {varianteSel === v.id && <TableRow><TableCell colSpan={6} className="p-0">{pannelloPezze}</TableCell></TableRow>}
+                            </Fragment>
                           ))}
                         </TableBody>
                       </Table>
@@ -805,121 +894,6 @@ const Gestionale = () => {
             </TabsContent>
 
             {/* ---------------- Bagni e pezze ---------------- */}
-            <TabsContent value="pezze" className="space-y-4">
-              {pezzaEvidenziata && (
-                <p className="text-sm border-2 border-ink/20 bg-paper rounded-sm px-3 py-2">
-                  Pezza <span className="font-mono font-semibold">{pezzaEvidenziata}</span> letta dall'etichetta: è la riga evidenziata qui sotto.
-                </p>
-              )}
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <div className="min-w-[260px] flex-1 max-w-md">
-                  <Label>Variante tessuto</Label>
-                  <Select value={varianteSel} onValueChange={setVarianteSel}>
-                    <SelectTrigger><SelectValue placeholder="Scegli una variante" /></SelectTrigger>
-                    <SelectContent>
-                      {variantiTessuto.map((v) => (
-                        <SelectItem key={v.id} value={v.id}>{v.codice} — {articoloById.get(v.articolo_id)?.nome} {descriviVariante(v)}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="flex flex-wrap items-end gap-2">
-                  <div>
-                    <Label>Formato etichette</Label>
-                    <select
-                      className="h-9 block rounded-md border border-input bg-background px-2 text-sm" value={formatoEtichette}
-                      onChange={(e) => { const f = e.target.value as FormatoEtichette; setFormatoEtichette(f); try { localStorage.setItem("gestionale:formato-etichette", f); } catch { /* resta per questa sessione */ } }}
-                    >
-                      {FORMATI_ETICHETTE.map((f) => <option key={f.codice} value={f.codice}>{f.etichetta}</option>)}
-                    </select>
-                  </div>
-                  <Button size="sm" variant="outline" disabled={!pezze.some((p) => p.stato === "disponibile")} onClick={() => stampaEtichette(pezze.filter((p) => p.stato === "disponibile"))}>
-                    <QrCode className="w-4 h-4 mr-1" /> Etichette QR delle pezze disponibili
-                  </Button>
-                  {puoScrivere && (
-                    <Button size="sm" data-nuovo disabled={!varianteCorrente} onClick={() => setCaricoDialog(true)}><Plus className="w-4 h-4 mr-1" /> Carica pezza</Button>
-                  )}
-                </div>
-              </div>
-
-              {variantiTessuto.length === 0 && (
-                <p className="text-sm text-muted-foreground">Nessuna variante di tipo tessuto: creala nella scheda Articoli e varianti.</p>
-              )}
-
-              {varianteCorrente && (loadingPezze ? (
-                <div className="grid place-items-center py-10"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
-              ) : (
-                <>
-                  <section className="border-2 border-ink/20 bg-paper rounded-sm">
-                    <h2 className="px-4 py-3 border-b border-ink/10 font-display text-lg font-semibold">Disponibilità per bagno</h2>
-                    {bagni.length === 0 ? (
-                      <p className="px-4 py-3 text-sm text-muted-foreground">Nessuna pezza disponibile.</p>
-                    ) : (
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Bagno</TableHead>
-                            <TableHead className="text-right">Pezze</TableHead>
-                            <TableHead className="text-right">Metri totali</TableHead>
-                            <TableHead className="text-right">Pezza più lunga</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {bagni.map((b) => (
-                            <TableRow key={b.bagno_id ?? "senza"}>
-                              <TableCell>{b.codice_bagno ?? <span className="text-muted-foreground">Senza bagno</span>}</TableCell>
-                              <TableCell className="text-right tabular-nums">{b.pezze}</TableCell>
-                              <TableCell className="text-right tabular-nums">{fmtQta(b.metri)} m</TableCell>
-                              <TableCell className="text-right tabular-nums">{b.pezza_piu_lunga_m != null ? `${fmtQta(b.pezza_piu_lunga_m)} m` : "—"}</TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    )}
-                  </section>
-
-                  <section className="border-2 border-ink/20 bg-paper rounded-sm">
-                    <h2 className="px-4 py-3 border-b border-ink/10 font-display text-lg font-semibold">Pezze</h2>
-                    {pezze.length === 0 ? (
-                      <p className="px-4 py-3 text-sm text-muted-foreground">Nessuna pezza registrata per questa variante.</p>
-                    ) : (
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Codice</TableHead>
-                            <TableHead>Bagno</TableHead>
-                            <TableHead>Posizione</TableHead>
-                            <TableHead className="text-right">Iniziale</TableHead>
-                            <TableHead className="text-right">Residuo</TableHead>
-                            <TableHead>Stato</TableHead>
-                            <TableHead className="w-36" />
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {pezze.map((p) => (
-                            <TableRow key={p.id} className={`${p.stato !== "disponibile" ? "opacity-60" : ""} ${p.codice === pezzaEvidenziata ? "bg-amber-100 dark:bg-amber-900/40" : ""}`}>
-                              <TableCell className="font-mono text-xs">{p.codice}</TableCell>
-                              <TableCell>{p.codice_bagno ?? "—"}</TableCell>
-                              <TableCell>{p.posizione ?? "—"}</TableCell>
-                              <TableCell className="text-right tabular-nums">{fmtQta(p.lunghezza_iniziale_m)} m</TableCell>
-                              <TableCell className="text-right tabular-nums font-semibold">{fmtQta(p.residuo_m)} m</TableCell>
-                              <TableCell><Badge variant={p.stato === "disponibile" ? "default" : "outline"}>{p.stato}</Badge></TableCell>
-                              <TableCell className="whitespace-nowrap text-right">
-                                <Button size="icon" variant="ghost" className="h-8 w-8" title="Etichetta QR di questa pezza" onClick={() => stampaEtichette([p])}><QrCode className="w-4 h-4" /></Button>
-                                {puoScrivere && p.stato === "disponibile" && p.residuo_m > 0 && (
-                                  <Button size="sm" variant="outline" onClick={() => setTaglioDi(p)}><Scissors className="w-4 h-4 mr-1" /> Taglia</Button>
-                                )}
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    )}
-                  </section>
-                </>
-              ))}
-            </TabsContent>
-
             {/* ---------------- Movimenti ---------------- */}
             <TabsContent value="movimenti" className="space-y-3">
               <p className="text-sm text-muted-foreground">

@@ -1,6 +1,6 @@
 // Gestionale — invio delle fatture elettroniche allo SDI tramite un intermediario: Aruba (Fatturazione Elettronica) oppure Openapi (sdi.openapi.it), a scelta dell'amministratore.
 // Nome utente e password di Aruba stanno cifrati in gest_segreti: non vengono mai restituiti al browser né scritti nei log.
-// Azioni: stato, credenziali e ambiente (amministratore), prova, invia, aggiorna, ricevute_elenco, ricevute_file.
+// Azioni: stato, credenziali e ambiente (amministratore), prova, simula_ricevuta (solo in prova), invia, aggiorna, ricevute_elenco, ricevute_file.
 // Più il controllo automatico delle ricevute, chiamato ogni ora dal database con una parola d'ordine.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { avvisiCredenzialiAruba, codiceAccessoAruba } from "./accesso-esito.ts";
@@ -297,7 +297,7 @@ Deno.serve(async (req) => {
       return json({ intermediario: chiE, ambiente, chiave_prova: prova, chiave_produzione: produzione, pronto: ambiente === "prova" ? prova : produzione });
     }
 
-    if (["credenziali", "ambiente", "prova", "intermediario", "chiave", "registra_azienda"].includes(azione)) {
+    if (["credenziali", "ambiente", "prova", "intermediario", "chiave", "registra_azienda", "simula_ricevuta"].includes(azione)) {
       if (!(await eAdmin())) return json({ error: "Lo SDI lo configura solo l'amministratore." }, 403);
       const quale: Ambiente = corpo.ambiente === "produzione" ? "produzione" : "prova";
       if (azione === "intermediario") {
@@ -328,6 +328,30 @@ Deno.serve(async (req) => {
         const d = r.status === 404 ? null : (r.dati?.data ?? {});
         return json({ ambiente: amb, partita_iva: fiscale, registrata: Boolean(d), pec: d?.email ?? null, scaduta: false, scadenza: null,
           descrizione: d ? `Azienda registrata presso Openapi${d.apply_signature ? ", con firma" : ", senza firma"}${d.apply_legal_storage ? ", con conservazione a norma" : ", senza conservazione a norma"}` : "La chiave funziona; l'azienda è ancora da registrare presso Openapi" });
+      }
+      if (azione === "simula_ricevuta") {
+        // Solo in prova: Openapi fa arrivare la fattura finta di un fornitore, per collaudare la ricezione prima di cambiare il codice destinatario.
+        const amb = await ambienteAttivo(admin);
+        if (amb !== "prova") return json({ error: "La fattura finta di un fornitore si può far arrivare solo nell'ambiente di prova." }, 400);
+        const fiscale = await partitaIvaAzienda(admin);
+        const numero = `PROVA-${String(Date.now()).slice(-7)}`;
+        const sede = { indirizzo: "Via di Prova 1", cap: "20145", comune: "Milano", provincia: "MI", nazione: "IT" };
+        const r = await openapi(admin, amb, "/simulate-supplier-invoice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+          fattura_elettronica_header: {
+            dati_trasmissione: { codice_destinatario: "JKKZDGR" },
+            cedente_prestatore: { dati_anagrafici: { id_fiscale_iva: { id_paese: "IT", id_codice: "12345678901" }, anagrafica: { denominazione: "FORNITORE DI PROVA SRL" }, regime_fiscale: "RF01" }, sede },
+            cessionario_committente: { dati_anagrafici: { id_fiscale_iva: { id_paese: "IT", id_codice: fiscale }, anagrafica: { denominazione: "Destinatario di prova" } }, sede },
+          },
+          fattura_elettronica_body: [{
+            dati_generali: { dati_generali_documento: { tipo_documento: "TD01", divisa: "EUR", data: new Date().toISOString().slice(0, 10), numero } },
+            dati_beni_servizi: {
+              dettaglio_linee: [{ numero_linea: 1, descrizione: "Riga di prova per il collaudo della ricezione", prezzo_unitario: "10.00", prezzo_totale: "10.00", aliquota_iva: "22.00" }],
+              dati_riepilogo: [{ aliquota_iva: "22.00", imponibile_importo: "10.00", imposta: "2.20" }],
+            },
+          }],
+        }) });
+        if (!r.ok) return json({ error: motivoOpenapi(r) }, 502);
+        return json({ richiesta: true, numero });
       }
       if (azione === "credenziali") {
         return json({ ok: false, error: "Openapi è l'unico intermediario disponibile: inserisci la chiave in Impostazioni › Servizi." });

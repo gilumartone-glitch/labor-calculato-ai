@@ -61,9 +61,9 @@ export const ArchivioFattureTab = ({ anagrafiche, puoScrivere }: { anagrafiche: 
     } catch (e) { errore(e); } finally { setLavoro(null); if (scegli.current) scegli.current.value = ""; }
   };
 
-  /** Scarica da Aruba le fatture dei fornitori arrivate dallo SDI dalla data scelta (solo quelle non ancora in archivio) e le mostra prima di salvare. */
+  /** Scarica dallo SDI le fatture dei fornitori arrivate dallo SDI dalla data scelta (solo quelle non ancora in archivio) e le mostra prima di salvare. */
   const scaricaDaSdi = async () => {
-    setLavoro("Chiedo l'elenco ad Aruba…");
+    setLavoro("Chiedo l'elenco allo SDI…");
     try {
       const azienda = await leggiAzienda();
       if (!azienda.partita_iva.trim()) throw new Error("Compila prima la partita IVA in Impostazioni › Dati azienda.");

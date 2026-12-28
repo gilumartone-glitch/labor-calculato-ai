@@ -7,13 +7,13 @@ import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
 import { usePermissions } from "@/hooks/usePermissions";
 import { leggiAzienda } from "@/lib/gestionale/azienda";
-import { automaticoSdi, ultimoControlloSdi, type ControlloSdi, provaSdi, registraAziendaSdi, salvaChiaveSdi, scegliAmbienteSdi, statoSdi, type AmbienteSdi, type StatoSdi, type UtenzaSdi } from "@/lib/gestionale/sdi";
+import { automaticoSdi, ultimoControlloSdi, type ControlloSdi, provaSdi, simulaRicevutaSdi, registraAziendaSdi, salvaChiaveSdi, scegliAmbienteSdi, statoSdi, type AmbienteSdi, type StatoSdi, type UtenzaSdi } from "@/lib/gestionale/sdi";
 
 const errore = (e: unknown) => toast({ title: "Errore", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
 const NOME: Record<AmbienteSdi, string> = { prova: "di prova (DEMO)", produzione: "vero" };
 const VUOTE = { utente: "", password: "" };
 
-/** Impostazioni › Servizi: collegamento allo SDI tramite Aruba Fatturazione Elettronica (credenziali, ambiente, prova di accesso). */
+/** Impostazioni › Servizi: collegamento allo SDI tramite Openapi (chiavi, ambiente, prova del collegamento e della ricezione). */
 export const ImpostazioniSdi = () => {
   const { isAdmin } = usePermissions();
   const [stato, setStato] = useState<StatoSdi | null>(null);
@@ -47,6 +47,10 @@ export const ImpostazioniSdi = () => {
     toast({ title: "Credenziali salvate", description: "Ora usa «Prova il collegamento»." });
   });
   const cambiaAmbiente = (q: AmbienteSdi) => fai(async () => { await scegliAmbienteSdi(q); setVersoVero(false); await carica(); });
+  const simula = () => fai(async () => {
+    const r = await simulaRicevutaSdi();
+    toast({ title: "Fattura finta richiesta", description: `Numero ${r.numero}. Tra un minuto premi «Scarica dallo SDI» in Importa da Mexal: deve comparire.` });
+  });
   const prova = () => fai(async () => {
     setUtenza(null); setErroreProva(null);
     try {
@@ -106,6 +110,7 @@ export const ImpostazioniSdi = () => {
             <div className="border-2 border-ink/20 rounded-sm p-3 space-y-2 text-sm">
               <div className="flex flex-wrap items-center gap-3">
                 <Button size="sm" variant="outline" disabled={occupato || !stato.pronto} onClick={prova}>{occupato && <Loader2 className="w-4 h-4 mr-1 animate-spin" />} Prova il collegamento</Button>
+                {stato.ambiente === "prova" && <Button size="sm" variant="outline" disabled={occupato || !stato.pronto} onClick={simula} title="Solo in ambiente di prova: Openapi fa arrivare la fattura finta di un fornitore">Prova la ricezione</Button>}
                 {!stato.pronto && <span className="text-xs text-muted-foreground">Servono prima le credenziali dell'ambiente {NOME[stato.ambiente]}.</span>}
               </div>
               {utenza && (

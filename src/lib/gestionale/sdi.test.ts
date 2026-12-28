@@ -114,8 +114,8 @@ describe("registrazione delle fatture ricevute", () => {
     const { contaRegistrazioni } = await import("./sdi");
     expect(contaRegistrazioni([
       { esito: "registrata", gia: false }, { esito: "registrata", gia: true }, { esito: "da_controllare", gia: false },
-      { esito: "ignorata", gia: false }, { esito: "fuori_periodo" }, { esito: "da_associare", gia: false }, { esito: "da_associare", gia: true },
-    ])).toEqual({ registrate: 1, daControllare: 1, daAssociare: 1 });
-    expect(contaRegistrazioni([])).toEqual({ registrate: 0, daControllare: 0, daAssociare: 0 });
+      { esito: "ignorata", gia: false }, { esito: "fuori_periodo" }, { esito: "da_associare", gia: false }, { esito: "da_associare", gia: true }, { esito: "registrata", gia: false, automatica: true, ddt: 2 },
+    ])).toEqual({ registrate: 2, daControllare: 1, daAssociare: 1, associateDaSole: 1 });
+    expect(contaRegistrazioni([])).toEqual({ registrate: 0, daControllare: 0, daAssociare: 0, associateDaSole: 0 });
   });
 });

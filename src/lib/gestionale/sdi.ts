@@ -142,8 +142,8 @@ export async function automaticoSdi(attivo?: boolean): Promise<boolean | null> {
   if (error) { if (attivo !== undefined) throw new Error(error.message); return null; }
   return data === true;
 }
-export type EsitoArrivo = { lette: number; importate: number; giaPresenti: number; nonLeggibili: number; registrate: number; daControllare: number; daAssociare: number };
-export type EsitoRegistrazione = { esito: "registrata" | "da_controllare" | "ignorata" | "fuori_periodo" | "da_associare"; documento_id?: string | null; motivo?: string | null; avviso?: string | null; gia?: boolean };
+export type EsitoArrivo = { lette: number; importate: number; giaPresenti: number; nonLeggibili: number; registrate: number; daControllare: number; daAssociare: number; associateDaSole: number };
+export type EsitoRegistrazione = { esito: "registrata" | "da_controllare" | "ignorata" | "fuori_periodo" | "da_associare"; documento_id?: string | null; motivo?: string | null; avviso?: string | null; gia?: boolean; /** associata da sola ai DDT in entrata */ automatica?: boolean; ddt?: number };
 /** Registra come fattura fornitore (documento confermato, scadenze, voce in Contabilità) una fattura ricevuta che è in archivio.
  *  Decide tutto il database: senza `forza` registra solo quelle arrivate dallo SDI dal giorno di avvio. */
 export async function registraFatturaRicevuta(storicaId: string, fileSdi: string | null, forza = false): Promise<EsitoRegistrazione> {
@@ -152,10 +152,10 @@ export async function registraFatturaRicevuta(storicaId: string, fileSdi: string
   return data as EsitoRegistrazione;
 }
 /** Somma gli esiti di più registrazioni: contano solo quelle fatte adesso, non quelle già a posto da prima. */
-export function contaRegistrazioni(esiti: EsitoRegistrazione[]): { registrate: number; daControllare: number; daAssociare: number } {
+export function contaRegistrazioni(esiti: EsitoRegistrazione[]): { registrate: number; daControllare: number; daAssociare: number; associateDaSole: number } {
   const nuovi = esiti.filter((e) => !e.gia);
   const quante = (x: EsitoRegistrazione["esito"]) => nuovi.filter((e) => e.esito === x).length;
-  return { registrate: quante("registrata"), daControllare: quante("da_controllare"), daAssociare: quante("da_associare") };
+  return { registrate: quante("registrata"), daControllare: quante("da_controllare"), daAssociare: quante("da_associare"), associateDaSole: nuovi.filter((e) => e.esito === "registrata" && e.automatica).length };
 }
 /** Mette in archivio le fatture che il server ha scaricato da solo. Si chiama all'apertura del Gestionale: se non c'è niente in arrivo non fa nulla. */
 export async function archiviaInArrivo(
@@ -164,7 +164,7 @@ export async function archiviaInArrivo(
 ): Promise<EsitoArrivo | null> {
   const { data, error } = await db.from("gest_sdi_ricevute").select("id, nome_file, contenuto").is("archiviata_il", null).order("scaricata_il").limit(40);
   if (error || !data || data.length === 0 || !azienda.partita_iva.trim()) return null;
-  const esito: EsitoArrivo = { lette: data.length, importate: 0, giaPresenti: 0, nonLeggibili: 0, registrate: 0, daControllare: 0, daAssociare: 0 };
+  const esito: EsitoArrivo = { lette: data.length, importate: 0, giaPresenti: 0, nonLeggibili: 0, registrate: 0, daControllare: 0, daAssociare: 0, associateDaSole: 0 };
   const buoni: string[] = []; const rotti: string[] = []; const fatture = [];
   const ricevute: { chiave: string; file: string }[] = [];
   for (const r of data as { id: string; nome_file: string; contenuto: string }[]) {

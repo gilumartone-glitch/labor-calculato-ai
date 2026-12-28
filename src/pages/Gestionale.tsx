@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Boxes, Building2, Plus, Loader2, Scissors, Undo2, Archive, Flame, QrCode, DatabaseBackup, Landmark, Warehouse, FileText, Settings } from "lucide-react";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -685,14 +685,16 @@ const Gestionale = () => {
     toast({ title: `${fatti} articoli archiviati`, description: falliti.length > 0 ? `${falliti.length} non archiviati: ${falliti.slice(0, 3).join(" · ")}` : "Restano nello storico, non compaiono più negli elenchi.", variant: falliti.length > 0 ? "destructive" : undefined });
     caricaAnagrafiche();
   };
+  // l'elenco è pesante (centinaia di schede): si aggiorna un attimo dopo, così la casella di ricerca non si blocca mentre si scrive
+  const cercaArticoliLenta = useDeferredValue(cercaArticoli);
   const articoliMostrati = useMemo(() => {
-    const parole = cercaArticoli.toLowerCase().split(/\s+/).filter(Boolean);
+    const parole = cercaArticoliLenta.toLowerCase().split(/\s+/).filter(Boolean);
     if (parole.length === 0) return articoli;
     return articoli.filter((a) => {
       const testo = [a.codice, a.nome, CATEGORIA_LABEL[a.categoria], ...varianti.filter((v) => v.articolo_id === a.id).flatMap((v) => [v.codice, v.colore ?? ""])].join(" ").toLowerCase();
       return parole.every((p) => testo.includes(p));
     });
-  }, [articoli, varianti, cercaArticoli]);
+  }, [articoli, varianti, cercaArticoliLenta]);
 
   const storna = async (m: Movimento) => {
     if (!confirm(`Stornare il movimento n. ${m.id} (${m.tipo} ${fmtQta(m.quantita)})? Verrà registrato un movimento uguale e contrario.`)) return;

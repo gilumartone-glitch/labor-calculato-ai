@@ -568,6 +568,13 @@
       "when": 1798467433078,
       "tag": "0080_gestionale_attributi_valori",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1798471337985,
+      "tag": "0081_gestionale_reparti_codice_fornitore",
+      "breakpoints": true
     }
   ]
 }

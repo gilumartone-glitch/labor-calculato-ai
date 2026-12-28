@@ -2682,6 +2682,37 @@ export type Database = {
         }
         Relationships: []
       }
+      gest_reparti: {
+        Row: {
+          archiviato_il: string | null
+          codice: string
+          created_at: string
+          nome: string
+          ordine: number
+          sigla: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          archiviato_il?: string | null
+          codice: string
+          created_at?: string
+          nome: string
+          ordine?: number
+          sigla: string
+          updated_at?: string
+        }
+        Update: {
+          archiviato_il?: string | null
+          codice?: string
+          created_at?: string
+          nome?: string
+          ordine?: number
+          sigla?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       gest_scadenze: {
         Row: {
           anagrafica_id: string | null
@@ -2989,6 +3020,7 @@ export type Database = {
           certificato_rif: string | null
           classe_reazione: string | null
           codice: string
+          codice_fornitore: string | null
           colore: string | null
           costo_um: number | null
           created_at: string
@@ -3013,6 +3045,7 @@ export type Database = {
           certificato_rif?: string | null
           classe_reazione?: string | null
           codice: string
+          codice_fornitore?: string | null
           colore?: string | null
           costo_um?: number | null
           created_at?: string
@@ -3036,6 +3069,7 @@ export type Database = {
           certificato_rif?: string | null
           classe_reazione?: string | null
           codice?: string
+          codice_fornitore?: string | null
           colore?: string | null
           costo_um?: number | null
           created_at?: string

@@ -270,3 +270,22 @@ export async function aggiornaReparto(codice: string, r: { nome?: string; sigla?
   if (r.archiviato_il !== undefined) riga.archiviato_il = r.archiviato_il;
   esito(await db.from("gest_reparti").update(riga).eq("codice", codice));
 }
+
+export type RigaStoria = {
+  id: string; variante_id: string; quantita: number; prezzo_unitario: number; sconto_pct: number; um: string | null;
+  documento_id: string; tipo: string; numero: number | null; anno: number | null; data: string; riferimento_esterno: string | null; controparte: string;
+};
+/** La storia di un prodotto: le righe dei documenti confermati (non i preventivi) in cui compaiono le sue varianti, dalla più recente. */
+export async function storiaProdotto(variantiIds: string[]): Promise<RigaStoria[]> {
+  if (variantiIds.length === 0) return [];
+  const { data, error } = await db.from("gest_documenti_righe")
+    .select("id, variante_id, quantita, prezzo_unitario, sconto_pct, um, documento:gest_documenti!inner(id, tipo, numero, anno, data, stato, riferimento_esterno, intestatario)")
+    .in("variante_id", variantiIds).eq("documento.stato", "confermato").neq("documento.tipo", "preventivo").limit(2000);
+  if (error) throw new Error(error.message);
+  type R = { id: string; variante_id: string; quantita: number; prezzo_unitario: number; sconto_pct: number; um: string | null; documento: { id: string; tipo: string; numero: number | null; anno: number | null; data: string; riferimento_esterno: string | null; intestatario: { ragione_sociale?: string } | null } };
+  return (data as R[]).map((r) => ({
+    id: r.id, variante_id: r.variante_id, quantita: Number(r.quantita), prezzo_unitario: Number(r.prezzo_unitario), sconto_pct: Number(r.sconto_pct) || 0, um: r.um,
+    documento_id: r.documento.id, tipo: r.documento.tipo, numero: r.documento.numero, anno: r.documento.anno, data: r.documento.data,
+    riferimento_esterno: r.documento.riferimento_esterno, controparte: r.documento.intestatario?.ragione_sociale ?? "",
+  })).sort((a, b) => b.data.localeCompare(a.data));
+}

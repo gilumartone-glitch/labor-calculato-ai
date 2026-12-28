@@ -1,4 +1,5 @@
 import { askText } from "@/lib/ask-text";
+import { SceltaVariante } from "./SceltaVariante";
 import { AutofatturaDialog } from "./AutofatturaDialog";
 import { FatturaMexalDialog, RigaFatturaMexal, SceltaPeriodo } from "./FattureMexal";
 import { fattureDaMexal, nelPeriodo, type FatturaDaMexal, type Periodo } from "@/lib/gestionale/prima-nota-storica";
@@ -1012,13 +1013,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
                         <span className="font-mono text-xs text-muted-foreground">{i + 1}</span>
                         <Badge variant="outline" className="justify-self-start">{TIPO_RIGA_LABEL[r.tipo_riga]}</Badge>
                         {daMagazzino && (
-                          <Select value={r.variante_id ?? ""} disabled={!modificabile} onValueChange={(v) => scegliVariante(i, v)}>
-                            <SelectTrigger aria-label="Articolo di magazzino"><SelectValue placeholder="Scegli…" /></SelectTrigger>
-                            <SelectContent>
-                              {varianti.length === 0 && <div className="px-2 py-1.5 text-sm text-muted-foreground">Nessun articolo in magazzino</div>}
-                              {varianti.map((v) => <SelectItem key={v.id} value={v.id}>{v.codice} — {articoloById.get(v.articolo_id)?.nome}</SelectItem>)}
-                            </SelectContent>
-                          </Select>
+                          <SceltaVariante valore={r.variante_id ?? null} varianti={varianti} articoloById={articoloById} disabled={!modificabile} onScelta={(v) => scegliVariante(i, v)} />
                         )}
                         <Input
                           value={r.descrizione} disabled={!modificabile} aria-label="Descrizione"
@@ -1284,9 +1279,15 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
-          {TIPI_DOCUMENTO.map((t) => (
-            <Button key={t} size="sm" variant={tipo === t ? "default" : "outline"} onClick={() => setTipo(t)}>{TIPO_LABEL_PLURALE[t]}</Button>
+        {/* due famiglie: quello che esce verso i clienti e quello che entra dai fornitori */}
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {([["Uscita", "verso i clienti", false], ["Entrata", "dai fornitori", true]] as const).map(([titolo, sotto, passivi]) => (
+            <div key={titolo} role="group" aria-label={`Documenti in ${titolo.toLowerCase()}`} className={`flex flex-wrap items-center gap-1.5 rounded-sm border-2 px-2 py-1.5 ${isPassivo(tipo) === passivi ? "border-dept bg-dept-soft/50" : "border-ink/15"}`}>
+              <span className="text-xs font-semibold uppercase tracking-wide pr-1">{titolo} <span className="font-normal normal-case text-muted-foreground">{sotto}</span></span>
+              {TIPI_DOCUMENTO.filter((t) => isPassivo(t) === passivi).map((t) => (
+                <Button key={t} size="sm" variant={tipo === t ? "default" : "outline"} onClick={() => setTipo(t)}>{t === "bolla_carico" ? "DDT in entrata" : TIPO_LABEL_PLURALE[t]}</Button>
+              ))}
+            </div>
           ))}
         </div>
         {puoScrivere && (

@@ -31,6 +31,7 @@ import { gestisciTasto } from "@/lib/gestionale/tastiera";
 import { ModificaMassivaDialog } from "@/components/gestionale/ModificaMassivaDialog";
 import { AttributiTab } from "@/components/gestionale/AttributiTab";
 import { RepartiTab } from "@/components/gestionale/RepartiTab";
+import { StoriaProdottoDialog } from "@/components/gestionale/StoriaProdottoDialog";
 import { NuovoProdottoDialog } from "@/components/gestionale/NuovoProdottoDialog";
 import { registroAttributi, type Attributo } from "@/lib/gestionale/attributi";
 import { FORMATI_ETICHETTE, creaPdfEtichette, type FormatoEtichette } from "@/lib/gestionale/etichette-pdf";
@@ -411,6 +412,7 @@ const Gestionale = () => {
   const caricaAttributi = useCallback(async () => { const l = await elencoAttributi(); ricordaAttributi(registroAttributi(l ?? [])); setAttributi(l); }, []);
   useEffect(() => { void caricaAttributi(); }, [caricaAttributi]);
   const [nuovoProdotto, setNuovoProdotto] = useState(false);
+  const [storiaDi, setStoriaDi] = useState<Articolo | null>(null);
   // i reparti li gestisce l'operatore (Magazzino › Reparti): null finché la tabella non c'è, e valgono i sei di sempre
   const [repartiElenco, setRepartiElenco] = useState<RepartoScheda[] | null>(null);
   const caricaReparti = useCallback(async () => { const l = await elencoReparti(); ricordaReparti(l ?? []); setRepartiElenco(l); }, []);
@@ -847,6 +849,7 @@ const Gestionale = () => {
                       </div>
                       {puoScrivere && (
                         <div className="flex items-center gap-1">
+                          <Button size="sm" variant="outline" onClick={() => setStoriaDi(a)} title="Da chi è stato comprato, a chi è stato venduto e quando">Storia</Button>
                           <Button size="sm" variant="outline" onClick={() => setRepartiDi(a)} title="Scegli in quali reparti di Vendite si può usare">Reparti</Button>
                           <Button size="sm" variant="outline" onClick={() => setInBloccoDi(a)} title="Metti altezza, spessore o prezzo su tutte le varianti insieme">Tutte le varianti</Button>
                           <Button size="sm" variant="outline" onClick={() => setVarianteDi(a)}><Plus className="w-4 h-4 mr-1" /> Variante</Button>
@@ -974,6 +977,7 @@ const Gestionale = () => {
       </footer>
 
       <ModificaMassivaDialog articoli={articoliSpuntati} varianti={varianti} open={massiva} onClose={() => setMassiva(false)} onSaved={caricaAnagrafiche} />
+      <StoriaProdottoDialog articolo={storiaDi} varianti={varianti} onClose={() => setStoriaDi(null)} onApriDocumento={(id) => { setStoriaDi(null); setParametri((p) => { const n = new URLSearchParams(p); n.set("doc", id); return n; }); setTab("documenti"); }} />
       <NuovoProdottoDialog open={nuovoProdotto || varianteDi !== null} articoloFisso={varianteDi} articoli={articoli} varianti={varianti} attributi={attributi ?? []}
         onClose={() => { setNuovoProdotto(false); setVarianteDi(null); }} onSaved={caricaAnagrafiche} onAttributi={caricaAttributi} />
       <RepartiDialog articolo={repartiDi} onClose={() => setRepartiDi(null)} onSaved={caricaAnagrafiche} />

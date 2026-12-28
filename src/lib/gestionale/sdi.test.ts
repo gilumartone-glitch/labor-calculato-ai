@@ -108,3 +108,14 @@ describe("credito Openapi e nome nei messaggi", () => {
     expect(nomeNeiMessaggi({ denominazione: "TECNOFRA SRLS" })).toBe("TECNOFRA SRLS");
   });
 });
+
+describe("registrazione delle fatture ricevute", () => {
+  it("conta solo quelle fatte adesso", async () => {
+    const { contaRegistrazioni } = await import("./sdi");
+    expect(contaRegistrazioni([
+      { esito: "registrata", gia: false }, { esito: "registrata", gia: true }, { esito: "da_controllare", gia: false },
+      { esito: "ignorata", gia: false }, { esito: "fuori_periodo" },
+    ])).toEqual({ registrate: 1, daControllare: 1 });
+    expect(contaRegistrazioni([])).toEqual({ registrate: 0, daControllare: 0 });
+  });
+});

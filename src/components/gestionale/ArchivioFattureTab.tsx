@@ -1,4 +1,4 @@
-import { scaricaRicevuteSdi } from "@/lib/gestionale/sdi";
+import { archiviaInArrivo, chiudiRicevuta, registraFatturaRicevuta, ricevuteDaControllare, scaricaRicevuteSdi, type RicevutaDaControllare } from "@/lib/gestionale/sdi";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileUp, Loader2, Search, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,23 @@ export const ArchivioFattureTab = ({ anagrafiche, puoScrivere }: { anagrafiche: 
   const [dalSdi, setDalSdi] = useState(() => { const d = new Date(Date.now() - 30 * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
   const [dettaglio, setDettaglio] = useState<Awaited<ReturnType<typeof leggiFatturaStorica>> | null>(null);
   const scegli = useRef<HTMLInputElement>(null);
+  const [daControllare, setDaControllare] = useState<RicevutaDaControllare[] | null>(null);
+  const [daSdi, setDaSdi] = useState(false);
+  const caricaDaControllare = useCallback(() => ricevuteDaControllare().then(setDaControllare).catch(() => setDaControllare(null)), []);
+  useEffect(() => { void caricaDaControllare(); }, [caricaDaControllare]);
+  /** «Registra comunque»: per le fatture con ritenuta o con un totale che non torna, dopo averle guardate. */
+  const registraComunque = async (r: RicevutaDaControllare) => {
+    setLavoro("Registro la fattura…");
+    try {
+      const e = await registraFatturaRicevuta(r.storica_id, null, true);
+      if (e.esito === "registrata") toast({ title: "Fattura fornitore registrata", description: e.avviso ?? "Con le scadenze nello Scadenzario e in Contabilità." });
+      else toast({ title: "Non registrata", description: e.motivo ?? "Va registrata a mano.", variant: "destructive" });
+      await caricaDaControllare();
+    } catch (e) { errore(e); } finally { setLavoro(null); }
+  };
+  const segnaFatta = async (r: RicevutaDaControllare) => {
+    try { await chiudiRicevuta(r.storica_id); await caricaDaControllare(); } catch (e) { errore(e); }
+  };
 
   const carica = useCallback(async () => {
     try { setElenco(await elencoArchivio(filtro)); } catch (e) { errore(e); }
@@ -57,7 +74,7 @@ export const ArchivioFattureTab = ({ anagrafiche, puoScrivere }: { anagrafiche: 
       const grezzi = await Promise.all(Array.from(scelti).map(async (f) => ({ nome: f.name, byte: new Uint8Array(await f.arrayBuffer()) })));
       const file = await spacchetta(grezzi);
       if (file.length === 0) throw new Error("Nei file scelti non ci sono fatture: servono file .xml, .p7m oppure gli zip che li contengono.");
-      setLettura(leggiFile(file, azienda));
+      setDaSdi(false); setLettura(leggiFile(file, azienda));
     } catch (e) { errore(e); } finally { setLavoro(null); if (scegli.current) scegli.current.value = ""; }
   };
 
@@ -74,7 +91,7 @@ export const ArchivioFattureTab = ({ anagrafiche, puoScrivere }: { anagrafiche: 
       if (r.falliti > 0) toast({ title: `${r.falliti} fatture non scaricate`, description: "Riprova tra qualche minuto.", variant: "destructive" });
       if (r.rimaste > 0) toast({ title: `Ne restano altre ${r.rimaste}`, description: "Salva queste e premi di nuovo «Scarica dallo SDI»." });
       const file = await spacchetta(r.file);
-      if (file.length > 0) setLettura(leggiFile(file, azienda));
+      if (file.length > 0) { setDaSdi(true); setLettura(leggiFile(file, azienda)); }
     } catch (e) { errore(e); } finally { setLavoro(null); }
   };
 
@@ -86,7 +103,16 @@ export const ArchivioFattureTab = ({ anagrafiche, puoScrivere }: { anagrafiche: 
       const esito = await importaFatture(lettura.fatture, mappa, (fatte, totale) => setLavoro(`Salvo le fatture… ${fatte} di ${totale}`));
       toast({ title: `${esito.importate} fatture importate`, description: esito.giaPresenti > 0 ? `${esito.giaPresenti} erano già in archivio e non sono state toccate.` : "Controlla i totali per anno con quelli di Mexal." });
       setLettura(null);
-      await Promise.all([carica(), caricaConteggi()]);
+      // quelle scaricate dallo SDI diventano fatture fornitori con le scadenze, come quelle che arrivano da sole
+      if (daSdi) {
+        setDaSdi(false);
+        try {
+          const r = await archiviaInArrivo(await leggiAzienda(), anagrafiche);
+          if (r && r.registrate > 0) toast({ title: `${r.registrate} ${r.registrate === 1 ? "fattura fornitore registrata" : "fatture fornitori registrate"}`, description: "Con le scadenze nello Scadenzario e in Contabilità." });
+          if (r && r.daControllare > 0) toast({ title: `${r.daControllare} da controllare`, description: "Sono nel riquadro «Da controllare» qui sopra.", variant: "destructive" });
+        } catch { /* restano in arrivo: si riprova alla prossima apertura */ }
+      }
+      await Promise.all([carica(), caricaConteggi(), caricaDaControllare()]);
     } catch (e) { errore(e); } finally { setLavoro(null); }
   };
 
@@ -123,6 +149,34 @@ export const ArchivioFattureTab = ({ anagrafiche, puoScrivere }: { anagrafiche: 
         )}
       </div>
 
+      {daControllare && daControllare.length > 0 && (
+        <section aria-label="Fatture dei fornitori da controllare" className="border-2 border-amber-600 bg-amber-50/60 rounded-sm p-3 space-y-2 max-w-5xl">
+          <p className="text-sm font-semibold text-amber-900"><TriangleAlert className="w-4 h-4 inline mr-1" /> Fatture dei fornitori da controllare ({daControllare.length})</p>
+          <p className="text-xs text-muted-foreground">Quelle con «Da registrare» non sono diventate fatture fornitori da sole: non hanno scadenze. Quelle con «Registrata» ci sono, ma c'è qualcosa da guardare nello Scadenzario.</p>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader><TableRow><TableHead>Data</TableHead><TableHead>Numero</TableHead><TableHead>Fornitore</TableHead><TableHead className="text-right">Totale</TableHead><TableHead>Stato</TableHead><TableHead>Perché</TableHead><TableHead /></TableRow></TableHeader>
+              <TableBody>
+                {daControllare.map((r) => (
+                  <TableRow key={r.storica_id}>
+                    <TableCell className="tabular-nums whitespace-nowrap">{dataIt(r.data)}</TableCell>
+                    <TableCell className="font-semibold">{r.numero}</TableCell>
+                    <TableCell>{r.controparte}</TableCell>
+                    <TableCell className="text-right tabular-nums whitespace-nowrap">{eur(r.totale)}</TableCell>
+                    <TableCell><Badge variant="outline" className={r.esito === "registrata" ? "border-emerald-700 text-emerald-800" : "border-amber-700 text-amber-900"}>{r.esito === "registrata" ? "Registrata" : "Da registrare"}</Badge></TableCell>
+                    <TableCell className="text-xs max-w-md">{r.esito === "registrata" ? r.avviso : r.motivo}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right space-x-1">
+                      <Button size="sm" variant="outline" onClick={() => apri(r.storica_id)}>Apri</Button>
+                      {puoScrivere && r.esito === "da_controllare" && <Button size="sm" variant="outline" disabled={lavoro !== null} onClick={() => registraComunque(r)} title="Registra la fattura col totale ricalcolato dal riepilogo IVA, dopo averla controllata">Registra comunque</Button>}
+                      {puoScrivere && r.esito === "da_controllare" && <Button size="sm" variant="outline" onClick={() => segnaFatta(r)} title="L'ho registrata a mano: toglila da questo elenco">Fatta a mano</Button>}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </section>
+      )}
       {perAnno.length > 0 && (
         <div className="border-2 border-ink/20 rounded-sm bg-paper overflow-x-auto max-w-3xl">
           <Table>

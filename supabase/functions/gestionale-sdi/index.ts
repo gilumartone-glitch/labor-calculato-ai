@@ -523,6 +523,12 @@ Deno.serve(async (req) => {
         const base64 = await fileRicevuta(admin, chiE, ambiente, io, nome);
         if (base64) file.push({ nome, base64 }); else falliti.push(nome);
       }
+      // Anche le fatture scaricate a mano restano «in arrivo» sul server: è da lì che il Gestionale sa che vengono dallo SDI
+      // e le registra come fatture fornitori. Se il file c'è già non si tocca.
+      if (file.length > 0) {
+        const { error } = await admin.from("gest_sdi_ricevute").upsert(file.map((f) => ({ ambiente, nome_file: f.nome, contenuto: f.base64 })), { onConflict: "ambiente,nome_file", ignoreDuplicates: true });
+        if (error) console.error("fatture ricevute non annotate", error.message);
+      }
       return json({ ambiente, file, falliti });
     }
 

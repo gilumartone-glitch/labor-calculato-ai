@@ -482,7 +482,7 @@ const ProdBoard = () => {
 
         <div className={`flex flex-col md:flex-row gap-3 md:overflow-x-auto pb-2 md:flex-1 md:min-h-0 ${view === "calendar" ? "hidden" : ""}`}>
           {stages.map((st) => (
-            <div key={st.key} className={`w-full md:min-w-[340px] md:w-[340px] bg-muted/30 border-2 border-ink/15 rounded-sm flex flex-col md:h-full md:min-h-0 ${mobileStage !== null && st.key !== mobileStage ? "hidden md:flex" : ""}`}>
+            <div key={st.key} className={`w-full md:min-w-[340px] md:flex-1 md:basis-[340px] bg-muted/30 border-2 border-ink/15 rounded-sm flex flex-col md:h-full md:min-h-0 ${mobileStage !== null && st.key !== mobileStage ? "hidden md:flex" : ""}`}>
 
               <div className="px-3 py-2.5 border-b-2 border-ink/15 flex items-center justify-between">
                 <div className="font-display font-semibold text-base">{st.label}</div>

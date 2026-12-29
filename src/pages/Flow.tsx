@@ -44,7 +44,7 @@ const Column = ({
   return (
     <div
       ref={setNodeRef}
-      className={`flex flex-col min-w-[280px] w-[280px] bg-muted/30 border-2 rounded-sm transition-colors ${
+      className={`flex flex-col min-w-[280px] flex-1 basis-[280px] bg-muted/30 border-2 rounded-sm transition-colors ${
         isOver ? "border-primary bg-primary/5" : "border-ink/15"
       }`}
     >
@@ -511,7 +511,7 @@ const Flow = () => {
           >
             <div className="flex gap-3 h-[calc(100vh-160px)] min-h-[400px]">
               {STATI.map((s, idx) => (
-                <div key={s.k} className="flex items-stretch gap-3">
+                <div key={s.k} className="flex flex-1 items-stretch gap-3">
                   <Column stato={s.k} label={s.label} sub={s.sub} items={byStato[s.k]}>
                     <SortableContext
                       items={byStato[s.k].map((c) => c.id)}

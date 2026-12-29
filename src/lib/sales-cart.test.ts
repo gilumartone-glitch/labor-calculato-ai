@@ -6,8 +6,8 @@ import type { PieceLine } from "@/components/calculator/types";
 describe("rimozione vendite dal preventivo", () => {
   it("il preventivo cliente antepone la confezione al materiale senza cambiare il prezzo", () => {
     const quote = preventivoDaProgettazione({ jobName: "Prova", quantity: 1, margin: 0, vat: 22, applyVat: true, departments: [{ key: "tappezzeria", label: "Tappezzeria", totals: { total: 100, materials: 0, operations: 0, perimeters: 0, pieces: 100, transports: 0 }, state: { materials: [], operations: [], perimeters: [], transports: [], pieces: [{ id: "p", productName: "Velluto", confectionType: "Fondale", width: 10, height: 10, dimUnit: "cm", quantity: 1, perimeters: [] } as PieceLine] } }] }, []);
-    expect(quote.righe[0].descrizione).toBe("Fondale Velluto — 10 × 10 cm");
-    expect(quote.righe[0].schede_tecniche[0].titolo).toBe("Fondale Velluto");
+    expect(quote.righe[0].descrizione).toBe("FONDALE VELLUTO — 10 × 10 cm");
+    expect(quote.righe[0].schede_tecniche[0].titolo).toBe("FONDALE VELLUTO");
     expect(quote.netto).toBe(100);
   });
   const snapshot = { jobName: "Prova", salesCarts: { tessuti: [{ id: "a", name: "Velluto", qty: 2, priceSell: 30 }, { id: "b", name: "Tela", qty: 1, priceSell: 20 }], danza: [{ id: "c" }] } };

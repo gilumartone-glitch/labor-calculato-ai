@@ -844,7 +844,7 @@ const Index = () => {
       {/* Barra schede progetto + (riga sotto) tab reparti + Storico + Invia al Flow */}
       <DraftTabsBar
         secondaryRow={
-          <div role="navigation" aria-label="Reparti" className="h-full flex flex-wrap items-center content-center gap-1 bg-background border-2 border-dept rounded-sm p-1">
+          <div role="navigation" aria-label="Reparti" className="h-full flex flex-wrap items-stretch content-stretch gap-1.5 bg-background border-2 border-dept rounded-sm p-1.5">
             {/* non è un <nav>: sul telefono lo stile generale dei nav li fa scorrere di lato, qui le schede devono andare a capo e vedersi tutte */}
             {TABS.filter((t) => t.key !== "riepilogo" && canDepartment("progettazione", t.key)).map((t) => {
               const Icon = t.icon;
@@ -854,12 +854,13 @@ const Index = () => {
                   key={t.key}
                   onClick={() => changeTab(t.key)}
                   title={t.label}
-                  className={`relative shrink-0 inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-2 rounded-sm text-[11px] md:text-xs uppercase tracking-wider font-semibold transition-colors ${
-                    isActive ? "bg-dept text-dept-foreground" : "text-ink/60 hover:text-ink"
+                  aria-current={isActive ? "page" : undefined}
+                  className={`relative flex-1 basis-[30%] sm:basis-0 min-w-0 min-h-12 md:min-h-14 inline-flex items-center justify-center gap-2 px-2 md:px-3 py-2 rounded-sm border-2 text-xs md:text-sm xl:text-base uppercase tracking-wider font-semibold transition-colors ${
+                    isActive ? "bg-dept text-dept-foreground border-dept shadow-md" : "bg-muted text-ink/70 border-ink/15 hover:border-dept hover:text-ink"
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">{t.label}</span>
+                  <Icon className="w-5 h-5 shrink-0" />
+                  <span className="hidden sm:inline truncate">{t.label}</span>
                 </button>
               );
             })}

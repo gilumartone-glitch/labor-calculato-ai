@@ -46,9 +46,11 @@ describe("live provider accounts", () => {
     invoke.mockClear();
     invoke.mockResolvedValue({ data: { status: "ready", accounts: [] }, error: null });
     render(<BankAccountsView year={2026} accountingKey="2026" saving={false} onReconciled={vi.fn()} />);
-    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+    // a ogni caricamento l'elenco chiama anche «bank-auto-cash» (registrazione automatica in cassa): qui conta solo che la banca non venga sincronizzata
+    const chiamate = (nome: string) => invoke.mock.calls.filter(call => call[0] === nome).length;
+    await waitFor(() => expect(chiamate("obio-accounts")).toBe(1));
     fireEvent.click(screen.getByRole("button", { name: "Aggiorna elenco" }));
-    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
-    expect(invoke.mock.calls.map(call => call[0])).toEqual(["obio-accounts", "obio-accounts"]);
+    await waitFor(() => expect(chiamate("obio-accounts")).toBe(2));
+    expect(new Set(invoke.mock.calls.map(call => call[0]))).toEqual(new Set(["obio-accounts", "bank-auto-cash"]));
   });
 });

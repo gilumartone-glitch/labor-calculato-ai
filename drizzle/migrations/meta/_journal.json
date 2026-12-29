@@ -645,6 +645,13 @@
       "when": 1798557603440,
       "tag": "0091_gestionale_recupero_crediti",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1798558261432,
+      "tag": "0092_gestionale_associa_competenze",
+      "breakpoints": true
     }
   ]
 }

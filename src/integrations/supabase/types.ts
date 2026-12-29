@@ -5202,6 +5202,10 @@ export type Database = {
         Args: { _ddt_ids: string[]; _forza?: boolean; _storica_id: string }
         Returns: Json
       }
+      gest_associa_scadenza_competenza: {
+        Args: { _chiave: string; _movimento_id: string; _scadenza_id: string }
+        Returns: undefined
+      }
       gest_cambia_numero_documento: {
         Args: { _data: string; _documento_id: string; _numero: number }
         Returns: {
@@ -5294,6 +5298,14 @@ export type Database = {
       gest_collega_scadenza: {
         Args: { _scadenza_id: string }
         Returns: boolean
+      }
+      gest_competenze_collegate: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          chiave: string
+          movimento_id: string
+          scadenza_id: string
+        }[]
       }
       gest_conferma_documento: {
         Args: { _documento_id: string }
@@ -5638,6 +5650,10 @@ export type Database = {
       gest_scadenze_da_fattura_ricevuta: {
         Args: { _doc: string; _storica_id: string }
         Returns: string
+      }
+      gest_scollega_scadenza_competenza: {
+        Args: { _scadenza_id: string }
+        Returns: undefined
       }
       gest_sdi_automatico_stato: {
         Args: { _attivo?: boolean }

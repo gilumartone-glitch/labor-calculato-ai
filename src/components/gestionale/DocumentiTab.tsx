@@ -4,6 +4,8 @@ import { fattureDaAssociare } from "@/lib/gestionale/sdi";
 import { SceltaVariante } from "./SceltaVariante";
 import { AutofatturaDialog } from "./AutofatturaDialog";
 import { FatturaMexalDialog, RigaFatturaMexal, SceltaPeriodo } from "./FattureMexal";
+import { FatturaArchivioDialog, RigaFatturaArchivio } from "./FattureArchivio";
+import { fattureArchivioDelTipo, senzaQuelleInArchivio, type VoceArchivio } from "@/lib/gestionale/archivio-fatture";
 import { fattureDaMexal, nelPeriodo, type FatturaDaMexal, type Periodo } from "@/lib/gestionale/prima-nota-storica";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Workflow, MessageCircle, ArrowLeft, ArrowDownToLine, ArrowUpFromLine, Plus, Loader2, Trash2, Check, Ban, ArrowRight, ChevronDown, ChevronsUpDown, Save, ArrowUp, ArrowDown, UserPlus, FileCode2, Printer, Search, Mail, MailCheck, PencilRuler, Hammer , Pencil } from "lucide-react";
@@ -1218,11 +1220,20 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
   const [periodo, setPeriodo] = useState<Periodo>({ anno: null, mese: null });
   const [diMexal, setDiMexal] = useState<FatturaDaMexal[]>([]);
   const [fatturaMexal, setFatturaMexal] = useState<FatturaDaMexal | null>(null);
+  // le fatture dell'archivio (file XML dell'Agenzia, di PassHub, dello SDI): si vedono qui nel loro mese, senza toccare Scadenzario e Contabilità
+  const [diArchivio, setDiArchivio] = useState<VoceArchivio[]>([]);
+  const [fatturaArchivio, setFatturaArchivio] = useState<VoceArchivio | null>(null);
   useEffect(() => {
     setDiMexal([]);
     if (tipo !== "fattura" && tipo !== "nota_credito" && tipo !== "fattura_fornitore") return;
     let vivo = true;
     fattureDaMexal(tipo).then((f) => { if (vivo) setDiMexal(f); }).catch(errore);
+    return () => { vivo = false; };
+  }, [tipo]);
+  useEffect(() => {
+    setDiArchivio([]);
+    let vivo = true;
+    fattureArchivioDelTipo(tipo).then((f) => { if (vivo) setDiArchivio(f); }).catch(errore);
     return () => { vivo = false; };
   }, [tipo]);
 
@@ -1256,14 +1267,21 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
   const mexalVisibili = useMemo(() => {
     if (stato === "bozza" || stato === "annullato") return [];
     const parole = ricerca.toLowerCase().split(/\s+/).filter(Boolean);
-    return diMexal.filter((f) => nelPeriodo(f.data, periodo) && parole.every((p) => `${f.numero} ${f.controparte} ${f.protocollo ?? ""}`.toLowerCase().includes(p)));
-  }, [diMexal, periodo, ricerca, stato]);
+    // la stessa fattura può esserci due volte, nel file e nella prima nota di Mexal: si mostra quella del file
+    return senzaQuelleInArchivio(diMexal, diArchivio).filter((f) => nelPeriodo(f.data, periodo) && parole.every((p) => `${f.numero} ${f.controparte} ${f.protocollo ?? ""}`.toLowerCase().includes(p)));
+  }, [diMexal, diArchivio, periodo, ricerca, stato]);
+  const archivioVisibili = useMemo(() => {
+    if (stato === "bozza" || stato === "annullato") return [];
+    const parole = ricerca.toLowerCase().split(/\s+/).filter(Boolean);
+    return diArchivio.filter((f) => nelPeriodo(f.data, periodo) && parole.every((p) => `${f.numero} ${f.controparte} ${f.controparte_piva ?? ""} ${f.causale ?? ""}`.toLowerCase().includes(p)));
+  }, [diArchivio, periodo, ricerca, stato]);
   const anniElenco = useMemo(() => {
     const anni = new Set<number>([new Date().getFullYear()]);
     for (const d of documenti) if (d.data) anni.add(Number(d.data.slice(0, 4)));
     for (const f of diMexal) anni.add(Number(f.data.slice(0, 4)));
+    for (const f of diArchivio) anni.add(Number(f.data.slice(0, 4)));
     return [...anni].sort((a, b) => b - a);
-  }, [documenti, diMexal]);
+  }, [documenti, diMexal, diArchivio]);
 
   const nuovo = async () => {
     setCreando(true);
@@ -1332,14 +1350,15 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
         {(["tutti", "bozza", "confermato", "annullato"] as const).map((s) => (
           <Button key={s} size="sm" variant={stato === s ? "default" : "outline"} onClick={() => setStato(s)}>{s === "tutti" ? "Tutti" : s === "bozza" ? "Bozze" : s === "confermato" ? "Confermati" : "Annullati"}</Button>
         ))}
-        {(ricerca || stato !== "tutti" || periodo.anno) && <span className="text-xs text-muted-foreground">{visibiliNelPeriodo.length + mexalVisibili.length} di {documenti.length + diMexal.length}</span>}
+        {(ricerca || stato !== "tutti" || periodo.anno) && <span className="text-xs text-muted-foreground">{visibiliNelPeriodo.length + mexalVisibili.length + archivioVisibili.length} di {documenti.length + senzaQuelleInArchivio(diMexal, diArchivio).length + diArchivio.length}</span>}
       </div>
       <SceltaPeriodo periodo={periodo} onChange={setPeriodo} anni={anniElenco} />
       <FatturaMexalDialog fattura={fatturaMexal} onClose={() => setFatturaMexal(null)} />
+      <FatturaArchivioDialog fattura={fatturaArchivio} onClose={() => setFatturaArchivio(null)} />
 
       {loading ? (
         <div className="grid place-items-center py-16"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
-      ) : documenti.length + diMexal.length === 0 ? (
+      ) : documenti.length + diMexal.length + diArchivio.length === 0 ? (
         <div className="text-center border-2 border-ink/20 bg-paper p-10 rounded-sm text-sm text-muted-foreground">
           Nessun documento di tipo «{TIPO_LABEL[tipo]}».
         </div>
@@ -1358,7 +1377,7 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
               </TableRow>
             </TableHeader>
             <TableBody>
-              {visibiliNelPeriodo.length + mexalVisibili.length === 0 && (
+              {visibiliNelPeriodo.length + mexalVisibili.length + archivioVisibili.length === 0 && (
                 <TableRow><TableCell colSpan={7} className="text-center text-sm text-muted-foreground py-8">Nessun documento corrisponde alla ricerca.</TableCell></TableRow>
               )}
               {visibiliNelPeriodo.map((d) => (
@@ -1375,6 +1394,10 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
                   <TableCell className="text-right tabular-nums">{eur(d.totale)}</TableCell>
                 </TableRow>
               ))}
+              {archivioVisibili.slice(0, 500).map((f) => <RigaFatturaArchivio key={f.id} fattura={f} onApri={setFatturaArchivio} />)}
+              {archivioVisibili.length > 500 && (
+                <TableRow><TableCell colSpan={7} className="text-center text-xs text-muted-foreground py-3">Mostro le prime 500 fatture d'archivio su {archivioVisibili.length}: scegli un anno o un mese, oppure cerca.</TableCell></TableRow>
+              )}
               {mexalVisibili.slice(0, 500).map((f) => <RigaFatturaMexal key={f.id} fattura={f} onApri={setFatturaMexal} />)}
               {mexalVisibili.length > 500 && (
                 <TableRow><TableCell colSpan={7} className="text-center text-xs text-muted-foreground py-3">Mostro le prime 500 fatture di Mexal su {mexalVisibili.length}: scegli un anno o un mese, oppure cerca.</TableCell></TableRow>

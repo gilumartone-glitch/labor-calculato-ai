@@ -3,7 +3,7 @@ import JSZip from "jszip";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
-import { decodificaXml, estraiDaP7m, leggiFatturaXml, leggiFile, riepilogoLettura, senzaAllegati, spacchetta } from "./archivio-fatture";
+import { decodificaXml, estraiDaP7m, leggiFatturaXml, leggiFile, riepilogoLettura, senzaAllegati, spacchetta, chiaveDoppione, FILTRO_ARCHIVIO_PER_TIPO, senzaQuelleInArchivio } from "./archivio-fatture";
 
 const NOI = { partita_iva: "IT 01234567890", codice_fiscale: "01234567890" };
 const soggetto = (tag: string, piva: string, nome: string, paese = "IT") => `<${tag}><DatiAnagrafici><IdFiscaleIVA><IdPaese>${paese}</IdPaese><IdCodice>${piva}</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>${nome}</Denominazione></Anagrafica></DatiAnagrafici><Sede><Indirizzo>Via Roma</Indirizzo><NumeroCivico>1</NumeroCivico><CAP>80100</CAP><Comune>Napoli</Comune><Provincia>NA</Provincia><Nazione>IT</Nazione></Sede></${tag}>`;
@@ -120,5 +120,27 @@ describe("dai file scelti alle fatture", () => {
       { anno: "2024", emesse: 1, ricevute: 0, totaleEmesse: 563.54, totaleRicevute: 0 },
       { anno: "2025", emesse: 0, ricevute: 1, totaleEmesse: 0, totaleRicevute: -100 },   // la nota di credito conta in meno
     ]);
+  });
+});
+
+describe("archivio dentro Documenti", () => {
+  it("ogni fattura va nel suo elenco: emesse, ricevute, note di credito a parte", () => {
+    expect(FILTRO_ARCHIVIO_PER_TIPO.fattura).toEqual({ direzione: "emessa", nota_credito: false });
+    expect(FILTRO_ARCHIVIO_PER_TIPO.nota_credito_fornitore).toEqual({ direzione: "ricevuta", nota_credito: true });
+    expect(FILTRO_ARCHIVIO_PER_TIPO.preventivo).toBeUndefined();
+  });
+  it("la stessa fattura vista nel file e in Mexal si mostra una volta sola (quella del file)", () => {
+    const archivio = [{ data: "2026-07-15", numero: "FPR 0123/26", totale: 1220 }];
+    const mexal = [
+      { id: "a", data: "2026-07-15", numero: "123", totale: 1220 },        // la stessa
+      { id: "b", data: "2026-07-15", numero: "124", totale: 1220 },        // altro numero
+      { id: "c", data: "2026-07-16", numero: "123", totale: 1220 },        // altra data
+      { id: "d", data: "2026-07-15", numero: "123", totale: 1220.5 },      // altro importo
+    ];
+    expect(senzaQuelleInArchivio(mexal, archivio).map((f) => f.id)).toEqual(["b", "c", "d"]);
+    expect(senzaQuelleInArchivio(mexal, [])).toHaveLength(4);
+  });
+  it("una nota di credito col totale negativo in Mexal è la stessa del file col totale positivo", () => {
+    expect(chiaveDoppione({ data: "2026-08-01", numero: "7", totale: -61 })).toBe(chiaveDoppione({ data: "2026-08-01T00:00:00", numero: "NC-007", totale: 61 }));
   });
 });

@@ -359,3 +359,55 @@ export async function conteggiArchivio(): Promise<{ anno: number; direzione: "em
   }
   return [...mappa.values()].sort((a, b) => b.anno - a.anno || a.direzione.localeCompare(b.direzione));
 }
+
+/* ------------------------------------------------------------------ */
+/* L'archivio dentro Documenti                                         */
+/* ------------------------------------------------------------------ */
+
+/** In quale elenco di Documenti sta una fattura dell'archivio: emesse e ricevute, note di credito a parte. */
+export const FILTRO_ARCHIVIO_PER_TIPO: Record<string, { direzione: "emessa" | "ricevuta"; nota_credito: boolean } | undefined> = {
+  fattura: { direzione: "emessa", nota_credito: false },
+  nota_credito: { direzione: "emessa", nota_credito: true },
+  fattura_fornitore: { direzione: "ricevuta", nota_credito: false },
+  nota_credito_fornitore: { direzione: "ricevuta", nota_credito: true },
+};
+
+/**
+ * Le fatture dell'archivio che vanno mostrate nell'elenco dei documenti di quel tipo, ognuna nel suo mese.
+ * Restano fuori quelle che sono già diventate un documento del Gestionale (le ricevute registrate dallo SDI): lì si vede il documento.
+ * Solo lettura: stare nell'elenco non crea scadenze né registrazioni.
+ */
+export async function fattureArchivioDelTipo(tipo: string): Promise<VoceArchivio[]> {
+  const filtro = FILTRO_ARCHIVIO_PER_TIPO[tipo];
+  if (!filtro) return [];
+  const tutte: VoceArchivio[] = [];
+  const PAGINA = 1000;
+  for (let da = 0; ; da += PAGINA) {
+    const { data, error } = await db.from("gest_fatture_storiche").select(COLONNE)
+      .eq("direzione", filtro.direzione).eq("nota_credito", filtro.nota_credito)
+      .order("data", { ascending: false }).order("id").range(da, da + PAGINA - 1);
+    if (error) { if (tabellaAssente(error)) return []; throw new Error(error.message); }
+    tutte.push(...(data as VoceArchivio[]).map((v) => ({ ...v, imponibile: Number(v.imponibile), imposta: Number(v.imposta), totale: Number(v.totale) })));
+    if ((data as unknown[]).length < PAGINA) break;
+  }
+  if (filtro.direzione === "emessa" || tutte.length === 0) return tutte;
+  // quelle già registrate come documento: nell'elenco c'è il documento, non serve la copia d'archivio
+  const registrate = new Set<string>();
+  for (let da = 0; ; da += PAGINA) {
+    const { data, error } = await db.from("gest_fatture_ricevute_registrate").select("storica_id").not("documento_id", "is", null).range(da, da + PAGINA - 1);
+    if (error) break; // tabella non ancora presente: nessuna è registrata
+    for (const r of data as { storica_id: string }[]) registrate.add(r.storica_id);
+    if ((data as unknown[]).length < PAGINA) break;
+  }
+  return registrate.size ? tutte.filter((v) => !registrate.has(v.id)) : tutte;
+}
+
+const primoNumero = (s: string) => (/\d+/.exec(s ?? "")?.[0] ?? "").replace(/^0+(?=\d)/, "");
+/** Chiave per riconoscere la stessa fattura vista due volte (file XML e registrazione di Mexal): data, totale e primo numero del documento. */
+export const chiaveDoppione = (f: { data: string; numero: string; totale: number }) => `${f.data.slice(0, 10)}|${Math.abs(Math.round(f.totale * 100))}|${primoNumero(f.numero)}`;
+/** Dall'elenco di Mexal toglie le fatture che ci sono anche in archivio: nel file c'è di più (righe, pagamento, XML), quindi si mostra quello. */
+export function senzaQuelleInArchivio<T extends { data: string; numero: string; totale: number }>(diMexal: T[], archivio: { data: string; numero: string; totale: number }[]): T[] {
+  if (archivio.length === 0) return diMexal;
+  const presenti = new Set(archivio.map(chiaveDoppione));
+  return diMexal.filter((f) => !presenti.has(chiaveDoppione(f)));
+}

@@ -93,6 +93,7 @@
 
 ### Gestionale — archivio delle fatture degli anni precedenti
 - Le fatture importate da Mexal / Agenzia delle Entrate stanno in `gest_fatture_storiche`, separate dai documenti del Gestionale: non prendono numeri dai numeratori, non muovono il magazzino, non creano scadenze. Non si modificano e non si cancellano.
+- Le fatture dell'archivio si VEDONO anche in Documenti, nel loro mese (richiesta del titolare, 29/12/2026): `fattureArchivioDelTipo` le mette nell'elenco giusto (Uscita › Fatture e Note di credito per le emesse, Entrata › Fatture fornitori e Note di credito dei fornitori per le ricevute) con l'etichetta «archivio» (`RigaFatturaArchivio`, `FatturaArchivioDialog`). È sola lettura: stare nell'elenco non crea scadenze, non entra in Contabilità e non prende numeri. Restano fuori quelle già diventate un documento (ricevute registrate dallo SDI). Se la stessa fattura c'è anche nella prima nota di Mexal si mostra una volta sola, quella del file (`senzaQuelleInArchivio`: stessa data, stesso totale, stesso primo numero).
 - Si importano dai file XML delle fatture elettroniche (anche `.p7m`, anche in zip) da Contabilità › Archivio fatture; la logica è in `src/lib/gestionale/archivio-fatture.ts`. La stessa fattura (chi l'ha emessa, tipo, data, numero) non entra due volte.
 - Emessa o ricevuta si decide confrontando il file con la partita IVA di Impostazioni › Dati azienda. Il contenuto degli allegati non viene conservato.
 - Mai mettere nel repository file di fatture veri o esportazioni di Mexal: il repository è pubblico.

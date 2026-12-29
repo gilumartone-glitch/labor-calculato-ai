@@ -121,7 +121,7 @@ export const AssociaCompetenzeTab = ({ puoScrivere }: { puoScrivere: boolean }) 
         <p className="text-sm text-muted-foreground max-w-3xl">
           Sezione temporanea per il passaggio da Mexal. A sinistra le scadenze non pagate che non hanno ancora la loro voce in Contabilità; scegline una e a destra
           compaiono le voci in competenza che possono essere la sua. Un clic (o Invio) sulla voce giusta le collega: da quel momento, associando il movimento in banca,
-          la scadenza risulta pagata. Niente viene creato o cancellato, a meno che tu scelga «Crea la voce».
+          la scadenza risulta pagata. La voce prende il nome e il numero di fattura dello scadenzario. Niente viene creato o cancellato, a meno che tu scelga «Crea la voce».
         </p>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={occupato || fatte.length === 0} onClick={() => void annullaUltima()} title={fatte[0]?.cosa}><Undo2 className="w-4 h-4 mr-1" /> Annulla l'ultima</Button>

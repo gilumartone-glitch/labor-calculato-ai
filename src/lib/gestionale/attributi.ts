@@ -237,9 +237,22 @@ export function codiceVariante(codiceArticoloBase: string, presi: Iterable<strin
   for (let n = 1; ; n++) { const c = `${base}-${String(n).padStart(2, "0")}`; if (!usati.has(c)) return c; }
 }
 
+/**
+ * «Ignifugo» è un attributo dell'operatore come gli altri (lo riconosce dal nome). Il resto del programma però legge
+ * ancora il sì/no e la classe dalle colonne di sempre: si ricavano dal valore scelto. «No», «Non ignifugo» o nessun
+ * valore = non ignifugo; qualsiasi altro valore = ignifugo, e se non è un semplice «Sì» quel valore è anche la classe.
+ */
+export function ignifugoDaAttributi(valori: ValoriAttributi, attributi: Attributo[]): { ignifugo: boolean; classe: string | null } {
+  const a = attributi.find((x) => piatto(x.nome) === "ignifugo");
+  const v = a?.valori.find((x) => x.id === valori[a.codice]);
+  const t = piatto(v?.etichetta);
+  if (!v || t === "no" || t.startsWith("non ")) return { ignifugo: false, classe: null };
+  return { ignifugo: true, classe: t === "si" || t === "ignifugo" ? null : v.etichetta };
+}
+
 /** Per chi descrive una variante a parole: di ogni attributo il nome, l'ordine, se ha un ruolo, e le scritte dei suoi valori. */
 export function registroAttributi(attributi: Attributo[]): { codice: string; nome: string; ordine: number; conRuolo: boolean; etichette: Record<string, string> }[] {
-  return attributi.map((a) => ({ codice: a.codice, nome: a.nome, ordine: a.ordine, conRuolo: a.ruolo != null, etichette: Object.fromEntries(a.valori.map((v) => [v.id, v.etichetta])) }));
+  return attributi.map((a) => ({ codice: a.codice, nome: a.nome, ordine: a.ordine, conRuolo: a.ruolo != null || piatto(a.nome) === "ignifugo", etichette: Object.fromEntries(a.valori.map((v) => [v.id, v.etichetta])) }));
 }
 
 const lettere = (t: string | null | undefined, quante: number): string => piatto(t).replace(/[^a-z0-9]/g, "").slice(0, quante).toUpperCase();

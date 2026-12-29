@@ -7,13 +7,13 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { toast } from "@/hooks/use-toast";
 import { creaArticolo, creaVariante } from "@/lib/gestionale/api";
 import { Plus } from "lucide-react";
-import { attributiVisibili, baseDaAttributi, codiceAMano, codiceArticolo, codiceAutomatico, codiceLibero, codiceVariante, piatto, sigleProdotto, pulisciValori, trovaArticolo, trovaVariante, valoriInOrdine, type Attributo } from "@/lib/gestionale/attributi";
+import { attributiVisibili, baseDaAttributi, ignifugoDaAttributi, codiceAMano, codiceArticolo, codiceAutomatico, codiceLibero, codiceVariante, piatto, sigleProdotto, pulisciValori, trovaArticolo, trovaVariante, valoriInOrdine, type Attributo } from "@/lib/gestionale/attributi";
 import { NuovoValoreAttributo } from "./NuovoValoreAttributo";
 import { CATEGORIA_LABEL, REPARTI, REPARTO_LABEL, REPARTO_SIGLA, descriviVariante, numeroOppureNull, type Articolo, type Categoria, type Reparto, type UnitaMisura, type Variante } from "@/lib/gestionale/types";
 
 const UM_DEFAULT: Record<Categoria, UnitaMisura> = { tessuto: "m", pannello: "pz", altro: "pz" };
 const UM_NOME: Record<string, string> = { m: "metro", m2: "m²", pz: "pezzo" };
-const BASE_VUOTA = { ignifugo: false, classe: "", certificato: "", costo: "", prezzo: "" };
+const BASE_VUOTA = { costo: "", prezzo: "" };
 const selectCls = "h-10 w-full rounded-sm border border-input bg-background px-3 text-sm";
 
 /**
@@ -80,7 +80,9 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
   const comeFornitore = obbligoFornitore || (articolo ? Boolean(articolo.usa_codice_fornitore) : usaCodFor);
   const codiceScelto = comeFornitore ? codiceAMano(codiceFornitore) : codiceMano.trim() ? codiceAMano(codiceMano) : codiceAuto;
   const codicePreso = Boolean((comeFornitore || codiceMano.trim()) && codiceScelto && codiciPresi.some((c) => c.toUpperCase() === codiceScelto));
-  const giaPresente = articolo ? trovaVariante(tutteLeVarianti, articolo.id, base, f.ignifugo, valoriExtra) : null;
+  // «Ignifugo» è un attributo dell'operatore: da lì si ricavano il sì/no e la classe che il resto del programma legge
+  const ign = ignifugoDaAttributi(valoriExtra, miei);
+  const giaPresente = articolo ? trovaVariante(tutteLeVarianti, articolo.id, base, ign.ignifugo, valoriExtra) : null;
 
   const proposte = useMemo(() => {
     const n = piatto(nome);
@@ -104,8 +106,8 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
         setArticoloAppena(a); nuovoArticolo = true;
       }
       const v = await creaVariante({
-        articolo_id: a.id, codice: codiceScelto, codice_fornitore: codiceFornitore.replace(/\s+/g, " ").trim() || null, ...base, ignifugo: f.ignifugo,
-        classe_reazione: f.ignifugo ? f.classe.trim() || null : null, certificato_rif: f.ignifugo ? f.certificato.trim() || null : null,
+        articolo_id: a.id, codice: codiceScelto, codice_fornitore: codiceFornitore.replace(/\s+/g, " ").trim() || null, ...base, ignifugo: ign.ignifugo,
+        classe_reazione: ign.classe, certificato_rif: null,
         costo_um: numeroOppureNull(f.costo), prezzo_um: numeroOppureNull(f.prezzo), attributi: valoriExtra,
       });
       setAppena((p) => [...p, v]);
@@ -205,13 +207,6 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
                 </div>
               ))}
             </div>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.ignifugo} onChange={(e) => set("ignifugo", e.target.checked)} /> Ignifugo</label>
-            {f.ignifugo && (
-              <div className="grid grid-cols-2 gap-3">
-                <div><Label htmlFor="np-cl">Classe di reazione al fuoco</Label><Input id="np-cl" value={f.classe} onChange={(e) => set("classe", e.target.value)} placeholder="Classe 1" /></div>
-                <div><Label htmlFor="np-cert">Rif. certificato / omologazione</Label><Input id="np-cert" value={f.certificato} onChange={(e) => set("certificato", e.target.value)} /></div>
-              </div>
-            )}
           </fieldset>
           <div className="grid grid-cols-2 gap-3">
             <div><Label htmlFor="np-costo">Costo al {UM_NOME[unita] ?? unita} (€)</Label><Input id="np-costo" inputMode="decimal" value={f.costo} onChange={(e) => set("costo", e.target.value)} /></div>

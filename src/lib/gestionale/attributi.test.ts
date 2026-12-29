@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  attributiVisibili, baseDaAttributi, codiceAMano, codiceAutomatico, codiceLibero, sigleProdotto, BASE_VUOTA, codiceArticolo, codiceDaNome, codiceVariante, componiValore, controllaAttributo, dipendeDa, millimetriPer,
+  attributiVisibili, baseDaAttributi, ignifugoDaAttributi, codiceAMano, codiceAutomatico, codiceLibero, sigleProdotto, BASE_VUOTA, codiceArticolo, codiceDaNome, codiceVariante, componiValore, controllaAttributo, dipendeDa, millimetriPer,
   pulisciUnita, pulisciValori, registroAttributi, trovaArticolo, trovaVariante, valoreUguale, valoriInOrdine, type Attributo, type ValoreAttributo,
 } from "./attributi";
 import { codiceInDocumento, descriviVariante, ricordaAttributi, type Articolo, type Variante } from "./types";
@@ -164,5 +164,22 @@ describe("codice sui documenti", () => {
   it("senza codice del fornitore resta il nostro anche con l'opzione accesa", () => {
     expect(codiceInDocumento({ codice: "A1", codice_fornitore: "  " }, { usa_codice_fornitore: true })).toBe("A1");
     expect(codiceInDocumento({ codice: "A1" }, null, { usa_codice_fornitore: true })).toBe("A1");
+  });
+});
+
+describe("ignifugo come attributo dell'operatore", () => {
+  const ign = att("ignifugo", { nome: "Ignifugo", valori: [val("si", "ignifugo", "Sì"), val("no", "ignifugo", "No"), val("c1", "ignifugo", "Classe 1"), val("non", "ignifugo", "Non ignifugo")] });
+  it("ricava sì/no e classe dal valore scelto", () => {
+    expect(ignifugoDaAttributi({ ignifugo: "si" }, [ign])).toEqual({ ignifugo: true, classe: null });
+    expect(ignifugoDaAttributi({ ignifugo: "c1" }, [ign])).toEqual({ ignifugo: true, classe: "Classe 1" });
+    expect(ignifugoDaAttributi({ ignifugo: "no" }, [ign])).toEqual({ ignifugo: false, classe: null });
+    expect(ignifugoDaAttributi({ ignifugo: "non" }, [ign])).toEqual({ ignifugo: false, classe: null });
+    expect(ignifugoDaAttributi({}, [ign])).toEqual({ ignifugo: false, classe: null });
+    expect(ignifugoDaAttributi({ ignifugo: "si" }, [])).toEqual({ ignifugo: false, classe: null });
+  });
+  it("nella descrizione della variante non compare due volte", () => {
+    ricordaAttributi(registroAttributi([ign]));
+    expect(descriviVariante(va("v", { ignifugo: true, classe_reazione: "Classe 1", attributi: { ignifugo: "c1" } }))).toBe("ignifugo Classe 1");
+    ricordaAttributi([]);
   });
 });

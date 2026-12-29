@@ -1,3 +1,4 @@
+import { soloConPermesso } from '../_shared/accesso.ts';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -138,6 +139,7 @@ const friendlyMetaError = (error: MetaApiError) => {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  { const no = await soloConPermesso(req, 'marketing', 'write'); if (no) return no; }
 
   try {
     const PAGE_ID = Deno.env.get('META_PAGE_ID');

@@ -134,7 +134,9 @@ export const SocialPanel = () => {
   const wooFetch = async (params: Record<string, string>) => {
     const qs = new URLSearchParams(params).toString();
     const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/woo-products${qs ? `?${qs}` : ""}`;
-    return fetch(url, { headers: { Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY } });
+    // la funzione risponde solo a chi è entrato nell'app: si manda l'accesso della persona, non la sola chiave pubblica
+    const { data: sessione } = await supabase.auth.getSession();
+    return fetch(url, { headers: { Authorization: `Bearer ${sessione.session?.access_token ?? import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY } });
   };
 
   const loadCategories = async () => {

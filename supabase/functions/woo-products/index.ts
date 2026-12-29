@@ -1,3 +1,4 @@
+import { soloConPermesso } from '../_shared/accesso.ts';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 
 const jsonResponse = (body: unknown, status = 200) =>
@@ -27,6 +28,7 @@ const simplify = (p: any) => ({
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  { const no = await soloConPermesso(req, 'marketing', 'read'); if (no) return no; }
 
   try {
     const baseUrl = Deno.env.get('WOOCOMMERCE_URL');

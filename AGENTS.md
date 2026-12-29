@@ -194,3 +194,8 @@
 - La pubblicazione social riusa `social-generate` (didascalia) e `social-publish` (slide 1080×1350 composte nel browser, la prima col titolo).
 
 - Importazione una tantum della vecchia galleria Envira del sito: pulsante «Importa dal sito» (`ImportaGalleriaDialog`, elenco in `src/lib/marketing/lavoriImport.ts`). Le immagini di tecnofra.it non hanno CORS: le scarica la edge function autenticata `lavori-importa` (solo admin o Marketing in scrittura, solo URL `https://tecnofra.it/wp-content/uploads/…`).
+
+### Sicurezza delle funzioni (29/12/2026)
+- La chiave pubblica del sito (anon) è nel codice del sito: chiunque può averla. Una funzione che fa qualcosa di più che leggere dati pubblici deve controllare CHI chiama, non solo che la chiave sia valida: `soloConPermesso(req, pagina, livello)` in `supabase/functions/_shared/accesso.ts` (persona entrata nell'app + permesso sulla pagina, o amministratore). `social-publish`, `social-generate` e `woo-products` lo usano; dal browser si chiamano con l'accesso della persona (`supabase.functions.invoke`, oppure il gettone della sessione nelle `fetch`), mai con la sola chiave pubblica.
+- `send-transactional-email` la chiama il trigger delle notifiche con la chiave pubblica: per questo NON si fida del corpo della richiesta. Spedisce solo una notifica che esiste in `prod_notifications`, creata da meno di 15 minuti, al suo destinatario vero, con testo e collegamento presi dal database. Non togliere quel controllo e non aggiungere altri modelli senza un controllo equivalente.
+- Funzioni pubbliche per scelta (senza login): `gestionale-documento`, `gestionale-pagamento` (`apri`/`esito`), `lavori-foto`, `handle-email-unsubscribe`: ognuna serve solo ciò che corrisponde a un codice o a un lavoro pubblicato.

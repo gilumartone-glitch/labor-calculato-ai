@@ -120,6 +120,37 @@ Deno.serve(async (req) => {
   // Create Supabase client with service role (bypasses RLS)
   const supabase = createClient(supabaseUrl, supabaseServiceKey)
 
+  // SICUREZZA. Questa funzione si raggiunge con la chiave pubblica del sito (la usa il trigger delle notifiche),
+  // quindi non ci si fida di quello che arriva: si spedisce solo una notifica che esiste davvero nel database,
+  // appena creata, al suo destinatario, con il SUO testo e il SUO collegamento. Senza questo controllo chiunque
+  // avesse la chiave pubblica potrebbe far partire dal dominio aziendale email con testo e link a piacere.
+  {
+    const rifiuta = () =>
+      new Response(JSON.stringify({ error: 'Richiesta non riconosciuta.' }), {
+        status: 403,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    const m = /^notif-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(String(idempotencyKey))
+    if (templateName !== 'notification' || !m) return rifiuta()
+    const { data: notifica } = await supabase
+      .from('prod_notifications')
+      .select('id, user_id, message, link, created_at')
+      .eq('id', m[1])
+      .maybeSingle()
+    if (!notifica) return rifiuta()
+    if (Date.now() - new Date(notifica.created_at).getTime() > 15 * 60_000) return rifiuta()
+    const { data: destinatario } = await supabase.auth.admin.getUserById(notifica.user_id)
+    const emailVera = destinatario?.user?.email?.toLowerCase()
+    if (!emailVera || emailVera !== String(effectiveRecipient).toLowerCase()) return rifiuta()
+    templateData = {
+      ...templateData,
+      title: String(templateData.title ?? '').slice(0, 80) || undefined,
+      message: notifica.message,
+      ctaLabel: "Apri nell'app",
+      ctaUrl: `https://flow.tecnofra.it${notifica.link && String(notifica.link).startsWith('/') ? notifica.link : '/produzione'}`,
+    }
+  }
+
   // 2. Check suppression list (fail-closed: if we can't verify, don't send)
   const { data: suppressed, error: suppressionError } = await supabase
     .from('suppressed_emails')

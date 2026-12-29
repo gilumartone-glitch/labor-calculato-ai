@@ -1,9 +1,11 @@
+import { soloConPermesso } from '../_shared/accesso.ts';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 
 const AI_URL = 'https://ai.gateway.lovable.dev/v1/chat/completions';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  { const no = await soloConPermesso(req, 'marketing', 'write'); if (no) return no; }
 
   try {
     const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');

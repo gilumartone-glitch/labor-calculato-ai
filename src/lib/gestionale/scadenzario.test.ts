@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
-import { anteprimaScadenze, giorniDaRate, rateDaGiorni, riepilogoScadenze, type Scadenza } from "./scadenzario";
+import { anteprimaScadenze, giorniDaRate, rateDaGiorni, rateDaImportare, rateNonPiuInMexal, riepilogoScadenze, type Scadenza } from "./scadenzario";
+import type { ScadenzarioMexal } from "./mexal-export";
 
 describe("scadenzario del Gestionale", () => {
   it("trasforma «30/60/90» in rate che sommano 100", () => {
@@ -48,5 +49,25 @@ describe("scadenzario del Gestionale", () => {
       s({ verso: "pagamento", residuo: 300, stato: "parziale" }), s({ verso: "pagamento", residuo: 20, stato: "scaduta" }),
       s({ residuo: -30, stato: "aperta" }),
     ])).toEqual({ daIncassare: 120.3, incassiScaduti: 50.2, daPagare: 320, pagamentiScaduti: 20 });
+  });
+});
+
+describe("rate non più aperte in Mexal", () => {
+  const rata = (numero: string, scadenza: string, importo: number) => ({ scadenza, pagamento: "BONIFICO", tipo_documento: "FE", serie: "1", numero, data_documento: "2026-10-01", protocollo: null, conto: "501.00001", nome: "CLIENTE", importo });
+  const stampa = (rate: ReturnType<typeof rata>[]): ScadenzarioMexal => ({ verso: "incasso", data_stampa: "2026-12-29", rate, totale_stampa: 0, totale: 0, quadra: true });
+  const prima = stampa([rata("10", "2026-10-31", 100), rata("11", "2026-11-30", 200), rata("12", "2026-12-15", 300)]);
+  const nelGestionale = rateDaImportare(prima).map((r, i) => ({ id: `s${i}`, chiave_esterna: r.chiave, intestatario: r.nome, riferimento: r.riferimento, data_scadenza: r.scadenza, importo: r.importo }));
+
+  it("trova quelle sparite dalla stampa nuova e lascia stare le altre", () => {
+    const dopo = stampa([rata("11", "2026-11-30", 200), rata("13", "2026-12-20", 50)]);
+    expect(rateNonPiuInMexal(dopo, nelGestionale).map((r) => r.id)).toEqual(["s0", "s2"]);
+  });
+  it("una rata spostata di data in Mexal risulta chiusa: quella nuova entra con l'importazione", () => {
+    const dopo = stampa([rata("10", "2026-12-31", 100), rata("11", "2026-11-30", 200), rata("12", "2026-12-15", 300)]);
+    expect(rateNonPiuInMexal(dopo, nelGestionale).map((r) => r.id)).toEqual(["s0"]);
+  });
+  it("non tocca le rate dell'altro verso né quelle senza chiave", () => {
+    const fornitori: ScadenzarioMexal = { ...stampa([]), verso: "pagamento" };
+    expect(rateNonPiuInMexal(fornitori, [...nelGestionale, { ...nelGestionale[0], id: "x", chiave_esterna: null }])).toEqual([]);
   });
 });

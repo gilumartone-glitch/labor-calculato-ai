@@ -224,6 +224,40 @@ export async function importaRateMexal(scadenzario: ScadenzarioMexal): Promise<{
   return { importate, giaPresenti: rate.length - importate };
 }
 
+export type RataMexalNelGestionale = { id: string; chiave_esterna: string | null; intestatario: string | null; riferimento: string | null; data_scadenza: string; importo: number };
+
+/** Le rate di Mexal ancora vive nello scadenzario (non annullate), per un verso. */
+export async function rateMexalNelGestionale(verso: Verso): Promise<RataMexalNelGestionale[]> {
+  const tutte: RataMexalNelGestionale[] = [];
+  for (let da = 0; ; da += 1000) {
+    const righe = (esito(await db.from("gest_scadenze").select("id, chiave_esterna, intestatario, riferimento, data_scadenza, importo")
+      .eq("origine", "mexal").eq("verso", verso).is("annullata_il", null).order("data_scadenza").order("id").range(da, da + 999)) ?? []) as RataMexalNelGestionale[];
+    tutte.push(...righe.map((r) => ({ ...r, importo: Number(r.importo) })));
+    if (righe.length < 1000) break;
+  }
+  return tutte;
+}
+
+/**
+ * Le rate di Mexal che il Gestionale tiene aperte ma che nella stampa nuova non ci sono più:
+ * in Mexal sono state incassate, pagate o spostate. Vale solo per una stampa completa (senza filtri).
+ */
+export function rateNonPiuInMexal(scadenzario: ScadenzarioMexal, nelGestionale: RataMexalNelGestionale[]): RataMexalNelGestionale[] {
+  const inStampa = new Set(rateDaImportare(scadenzario).map((r) => r.chiave));
+  return nelGestionale.filter((r) => r.chiave_esterna && r.chiave_esterna.startsWith(`mexal|${scadenzario.verso}|`) && !inStampa.has(r.chiave_esterna));
+}
+
+/** Chiude (annulla, restano in archivio) le rate non più aperte in Mexal. Quelle con incassi o pagamenti nel Gestionale restano dove sono. */
+export async function chiudiRateNonPiuInMexal(rate: RataMexalNelGestionale[]): Promise<{ chiuse: number; rimaste: { rata: RataMexalNelGestionale; motivo: string }[] }> {
+  let chiuse = 0;
+  const rimaste: { rata: RataMexalNelGestionale; motivo: string }[] = [];
+  for (const rata of rate) {
+    try { await annullaRataMexal(rata.id); chiuse += 1; }
+    catch (e) { rimaste.push({ rata, motivo: e instanceof Error ? e.message : String(e) }); }
+  }
+  return { chiuse, rimaste };
+}
+
 /** Annulla una rata di Mexal importata per errore (resta in archivio). Non si può se ha incassi o pagamenti. */
 export async function annullaRataMexal(scadenzaId: string): Promise<void> {
   esito(await db.rpc("gest_annulla_rata_mexal", { _scadenza_id: scadenzaId }));

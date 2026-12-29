@@ -3170,6 +3170,8 @@ const SalariesTable = ({ salaries, setSalaries, processed, setProcessed, payDate
   const [openMonth, setOpenMonth] = useState<number>(now.getMonth());
   const [year, setYear] = useState<number>(defaultYear ?? now.getFullYear());
   const [dipendenti, setDipendenti] = useState<Dipendente[]>([]);
+  // finché l'elenco dei dipendenti non è arrivato le paghe orarie valgono zero: i totali ricalcolati non sono ancora veri
+  const [dipendentiPronti, setDipendentiPronti] = useState(false);
   const [breakdownFor, setBreakdownFor] = useState<ComputedSalary | null>(null);
   const [historyFor, setHistoryFor] = useState<{ name: string; dipendenteId?: string } | null>(null);
 
@@ -3177,7 +3179,7 @@ const SalariesTable = ({ salaries, setSalaries, processed, setProcessed, payDate
     let mounted = true;
     const loadDipendenti = () => {
       fetchDipendenti(false).then((rows) => {
-        if (mounted) setDipendenti(rows);
+        if (mounted) { setDipendenti(rows); setDipendentiPronti(true); }
       }).catch(() => {
         if (mounted) setDipendenti([]);
       });
@@ -3251,7 +3253,8 @@ const SalariesTable = ({ salaries, setSalaries, processed, setProcessed, payDate
   // movimenti virtuali (cassa/competenza) usavano importi obsoleti e non
   // corrispondevano ai totali mostrati in tabella.
   useEffect(() => {
-    if (!useSavedRows) return;
+    // senza le paghe dei dipendenti il ricalcolo darebbe totali sbagliati, che verrebbero salvati sopra quelli giusti
+    if (!useSavedRows || !dipendentiPronti) return;
     const patches = new Map<string, number>();
     const freshByKey = new Map(computedRows.map((c) => [c.name.trim().toLowerCase(), c] as const));
     displayRows.forEach(({ salary, saved }) => {
@@ -3266,7 +3269,7 @@ const SalariesTable = ({ salaries, setSalaries, processed, setProcessed, payDate
     if (patches.size === 0) return;
     setSalaries(salaries.map((s) => patches.has(s.id) ? { ...s, totale: patches.get(s.id)! } : s));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [displayRows, useSavedRows]);
+  }, [displayRows, useSavedRows, dipendentiPronti]);
 
 
   const persistRow = (c: ComputedSalary, patch: Partial<Salary>) => {

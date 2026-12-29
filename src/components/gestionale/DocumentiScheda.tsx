@@ -103,7 +103,7 @@ export const DocumentiScheda = ({ onNumeri, vecchi }: {
   );
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-3 sm:px-6 lg:px-8 pt-3">
+    <div className="w-full px-3 sm:px-6 lg:px-8 pt-3">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-2 border-primary bg-primary/10 rounded-sm px-4 py-3">
         <span className="font-display text-base font-semibold text-ink">Documenti</span>
         {docs === null ? <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" /> : (

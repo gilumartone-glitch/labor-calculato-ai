@@ -68,7 +68,7 @@ const ProdLogistica = () => {
 
   return (
     <ProdLayout>
-      <div className="p-6 space-y-4 max-w-5xl mx-auto">
+      <div className="p-6 space-y-4 w-full">
         <div>
           <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-primary">// Produzione</div>
           <h1 className="font-display text-2xl font-semibold flex items-center gap-2"><Truck className="w-6 h-6" /> Logistica</h1>

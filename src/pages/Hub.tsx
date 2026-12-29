@@ -65,7 +65,7 @@ const Hub = () => {
   return (
     <div className="min-h-screen bg-background">
       <header className="app-header border-b-2 border-ink bg-paper">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 py-3 sm:py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="w-full px-3 sm:px-6 lg:px-8 py-3 sm:py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="min-w-0">
             <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-primary mb-1">// Officina · Tecnofra</div>
             <h1 className="font-display text-xl sm:text-2xl font-semibold leading-none">Hub</h1>
@@ -84,7 +84,7 @@ const Hub = () => {
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-3 sm:px-6 py-5 sm:py-10">
+      <main className="w-full px-3 sm:px-6 lg:px-8 py-5 sm:py-10">
 
         {visible.length === 0 ? (
           <div className="text-center border-2 border-ink/20 bg-paper p-10 rounded-sm">
@@ -93,7 +93,7 @@ const Hub = () => {
             <p className="text-sm text-muted-foreground">Chiedi a un amministratore di assegnarti i permessi.</p>
           </div>
         ) : (
-          <div className={`grid gap-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3`}>
+          <div className={`grid gap-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-[1900px]:grid-cols-5`}>
             {visible.map(({ key, label, description, to, Icon, color, iconBg }) => (
               <Link
                 key={key}

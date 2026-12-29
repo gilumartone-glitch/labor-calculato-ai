@@ -641,7 +641,7 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
     <>
       {!embedded && (
         <header className="sticky top-0 z-20 border-b-2 border-dept bg-paper">
-          <div className="container flex items-center justify-between gap-4 py-4">
+          <div className="w-full px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-4 py-4">
             <div className="flex items-center gap-3">
               <div className="grid h-10 w-10 place-items-center rounded-sm bg-dept text-dept-foreground"><Hammer className="h-5 w-5" /></div>
               <div>
@@ -658,7 +658,7 @@ export default function Falegnameria({ embedded = false, labCatalog, labPieces }
         </header>
       )}
 
-        <main className={embedded ? "grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]" : "container grid gap-6 py-8 xl:grid-cols-[minmax(0,1fr)_360px]"}>
+        <main className={embedded ? "grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]" : "w-full px-3 sm:px-6 lg:px-8 grid gap-6 py-8 xl:grid-cols-[minmax(0,1fr)_360px]"}>
         <section className="space-y-6">
           <Card className="border-2 border-dept shadow-soft">
             <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between">

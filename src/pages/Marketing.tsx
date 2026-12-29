@@ -33,7 +33,7 @@ const Marketing = () => {
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b-2 border-ink bg-paper">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
+        <div className="w-full px-3 sm:px-6 lg:px-8 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div>
               <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-primary mb-1">// Marketing</div>
@@ -42,7 +42,7 @@ const Marketing = () => {
           </div>
         </div>
       </header>
-      <main className="max-w-6xl mx-auto px-6 py-8">
+      <main className="w-full px-3 sm:px-6 lg:px-8 py-8">
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList>
             <TabsTrigger value="newsletter" className="gap-1.5"><Mail className="w-4 h-4" /> Newsletter</TabsTrigger>

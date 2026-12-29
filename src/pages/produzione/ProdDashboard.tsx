@@ -35,7 +35,7 @@ const ProdDashboard = () => {
 
   return (
     <ProdLayout>
-      <div className="p-6 space-y-5 max-w-7xl mx-auto">
+      <div className="p-6 space-y-5 w-full">
         <div className="flex items-center justify-between">
           <div>
             <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-primary">// Produzione</div>

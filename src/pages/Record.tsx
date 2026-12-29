@@ -96,7 +96,7 @@ const RecordPage = () => {
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b-2 border-ink bg-paper">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 py-3 flex items-center justify-between gap-3">
+        <div className="w-full px-3 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link to="/hub" className="inline-flex items-center gap-1 text-xs uppercase tracking-wider text-muted-foreground hover:text-ink">
               <ArrowLeft className="w-3 h-3" /> Hub
@@ -109,7 +109,7 @@ const RecordPage = () => {
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-3 sm:px-6 py-6 space-y-4">
+      <main className="w-full px-3 sm:px-6 lg:px-8 py-6 space-y-4">
         <div className="flex flex-wrap gap-2 items-center">
           <div className="relative flex-1 min-w-[200px]">
             <Search className="absolute left-2 top-2.5 w-4 h-4 text-muted-foreground" />

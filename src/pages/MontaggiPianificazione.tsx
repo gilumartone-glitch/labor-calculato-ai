@@ -29,7 +29,7 @@ export default function MontaggiPianificazione() {
   return (
     <div data-dept="montaggi" className="min-h-screen bg-dept-soft/50 text-foreground">
       <header className="sticky top-0 z-20 border-b-2 border-dept bg-paper">
-        <div className="container flex items-center justify-between gap-4 py-4">
+        <div className="w-full px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-4 py-4">
           <div className="flex items-center gap-3">
             <div className="grid h-10 w-10 place-items-center rounded-sm bg-dept text-dept-foreground"><HardHat className="h-5 w-5" /></div>
             <div>
@@ -44,7 +44,7 @@ export default function MontaggiPianificazione() {
         </div>
       </header>
 
-      <main className="container py-8 space-y-6">
+      <main className="w-full px-3 sm:px-6 lg:px-8 py-8 space-y-6">
 
 
         <div className="space-y-3">

@@ -228,7 +228,7 @@ export default function Dipendenti() {
 
     <div className="min-h-screen bg-background">
       <header className="app-header border-b-2 border-ink bg-paper">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="w-full px-3 sm:px-6 lg:px-8 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link to="/hub" className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted-foreground hover:text-ink">
               <ArrowLeft className="w-3 h-3" /> Hub
@@ -246,7 +246,7 @@ export default function Dipendenti() {
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-3 sm:px-6 py-6 sm:py-10 space-y-6">
+      <main className="w-full px-3 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
         <Card className="border-2 border-ink/20 bg-paper">
           <CardContent className="pt-6">
             <div className="flex flex-wrap gap-2 items-center">

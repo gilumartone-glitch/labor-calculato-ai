@@ -157,7 +157,7 @@ const Inner = () => {
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b-2 border-ink bg-paper sticky top-0 z-10">
-        <div className="max-w-6xl mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="w-full px-3 sm:px-6 lg:px-8 py-5 flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="font-display text-3xl font-bold inline-flex items-center gap-3">
               <ShieldCheck className="w-7 h-7" /> Gestione utenti
@@ -170,7 +170,7 @@ const Inner = () => {
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-6 py-6 space-y-6">
+      <main className="w-full px-3 sm:px-6 lg:px-8 py-6 space-y-6">
         {showCreate && (
           <section className="border-2 border-ink bg-paper p-6 space-y-5 rounded-sm">
             <div className="flex items-center justify-between">

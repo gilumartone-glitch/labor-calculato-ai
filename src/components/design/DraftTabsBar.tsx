@@ -1091,7 +1091,7 @@ export const DraftTabsBar = ({ secondaryRow, sopraInvia }: { secondaryRow?: Reac
   return (
     <>
       <div className="border-b-2 border-ink/20 bg-paper">
-        <div className="mx-auto w-full max-w-7xl px-3 sm:px-6 lg:px-8 py-2 flex items-center gap-2 flex-wrap">
+        <div className="w-full px-3 sm:px-6 lg:px-8 py-2 flex items-center gap-2 flex-wrap">
           <span className="font-mono text-[10px] uppercase tracking-[0.25em] text-muted-foreground mr-2">
             // Schede progetto
           </span>
@@ -1313,7 +1313,7 @@ export const DraftTabsBar = ({ secondaryRow, sopraInvia }: { secondaryRow?: Reac
         </div>
 
         {/* Seconda riga: a sinistra le schede dei reparti (vanno a capo, mai da scorrere), a destra i due pulsanti grandi uno sull'altro: Riepilogo e Invia al Flow */}
-        <div className="mx-auto w-full max-w-7xl px-3 sm:px-6 lg:px-8 pb-2 flex items-stretch gap-2 border-t border-ink/10 pt-2">
+        <div className="w-full px-3 sm:px-6 lg:px-8 pb-2 flex items-stretch gap-2 border-t border-ink/10 pt-2">
           <div className="flex-1 min-w-0">{secondaryRow}</div>
           <div className="shrink-0 flex flex-col gap-1.5 w-36 sm:w-48">
           {sopraInvia}

@@ -45,6 +45,7 @@ import { ImportaArticoliMexal } from "@/components/gestionale/ImportaArticoliMex
 import { ImpostazioniAvvio, ImpostazioniClaude, ImpostazioniIva, ImpostazioniServizi } from "@/components/gestionale/ImpostazioniGenerali";
 import { ImpostazioniSdi } from "@/components/gestionale/ImpostazioniSdi";
 import { AvvisoCreditoOpenapi } from "@/components/gestionale/AvvisoCreditoOpenapi";
+import { AvvisoCopiaNotturna, CopiaNotturna } from "@/components/gestionale/CopiaNotturna";
 import { ImpostazioniPagamentoOnline } from "@/components/gestionale/ImpostazioniPagamentoOnline";
 import { ImpostazioniWhatsApp } from "@/components/gestionale/ImpostazioniWhatsApp";
 import { PonteMagazzino } from "@/components/gestionale/PonteMagazzino";
@@ -682,6 +683,7 @@ const Gestionale = () => {
 
       <main className="w-full px-3 sm:px-6 2xl:px-8 py-5">
         <AvvisoCreditoOpenapi />
+        <AvvisoCopiaNotturna />
         {loading ? (
           <div className="grid place-items-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
         ) : (
@@ -765,6 +767,7 @@ const Gestionale = () => {
                 {" "}Le password delle caselle email non entrano nella copia.
               </p>
               <Button data-nuovo onClick={() => setCopiaSicurezza(true)}><DatabaseBackup className="w-4 h-4 mr-1" /> Apri la copia di sicurezza</Button>
+              <div className="pt-6 mt-6 border-t-2 border-ink/15"><CopiaNotturna /></div>
             </TabsContent>
 
             <TabsContent value="documenti">

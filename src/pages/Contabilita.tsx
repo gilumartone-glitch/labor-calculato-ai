@@ -2345,7 +2345,10 @@ const MonthSection = ({ row: r, movements, salaries, setMovements, salaryPayDate
   const [openGroup, setOpenGroup] = useState<{ label: string; ids: string[]; type: MovementType; status: MovementStatus } | null>(null);
   const [groupRenameDraft, setGroupRenameDraft] = useState("");
   useEffect(() => { setGroupRenameDraft(openGroup?.label ?? ""); }, [openGroup]);
-  const groupKey = (description: string) => normalizeText(description).trim();
+  // Le voci collegate allo scadenzario si chiamano «NOME - FATTURA 12/2026»: si raggruppano per il solo nome,
+  // altrimenti ogni fattura farebbe gruppo a sé.
+  const groupName = (description: string) => description.replace(/\s+-\s+(FATTURA|NOTA DI CREDITO)\b.*$/i, "").trim() || description;
+  const groupKey = (description: string) => normalizeText(groupName(description)).trim();
   const openGroupItems = useMemo(
     () => openGroup ? openGroup.ids.map((id) => movements.find((m) => m.id === id)).filter(Boolean) as CashMovement[] : [],
     [openGroup, movements],
@@ -2356,7 +2359,8 @@ const MonthSection = ({ row: r, movements, salaries, setMovements, salaryPayDate
     const newName = groupRenameDraft.trim();
     if (!newName || newName === openGroup.label) return;
     const ids = new Set(openGroup.ids);
-    setMovements((prev) => prev.map((m) => ids.has(m.id) ? { ...m, description: newName } : m));
+    // Si cambia il nome, il numero della fattura in coda resta.
+    setMovements((prev) => prev.map((m) => ids.has(m.id) ? { ...m, description: newName + m.description.slice(groupName(m.description).length) } : m));
     setOpenGroup({ ...openGroup, label: newName });
     toast.success(`Voci rinominate in "${newName}"`);
   };
@@ -2649,7 +2653,7 @@ const MonthSection = ({ row: r, movements, salaries, setMovements, salaryPayDate
             if (items.length === 1) return renderRow(items[0]);
             const total = items.reduce((s, m) => s + m.amount, 0);
             const groupId = `${type}-${status}-${k}`;
-            const label = items[0].description || "(senza voce)";
+            const label = groupName(items[0].description) || "(senza voce)";
             const openDetail = () => setOpenGroup({ label, ids: items.map((m) => m.id), type, status });
             return (
               <div key={groupId} className="border-b border-border pb-0.5 text-sm last:border-b-0">

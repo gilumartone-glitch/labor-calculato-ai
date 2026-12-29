@@ -655,7 +655,7 @@ const Gestionale = () => {
   return (
     <div className="min-h-screen bg-background pb-9" data-gestionale ref={radice} style={stileArea(macroAttiva.codice)}>
       <header className="border-b-4 border-dept bg-paper">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex items-center gap-3">
+        <div className="w-full px-3 sm:px-6 2xl:px-8 py-3 flex items-center gap-3">
           <Link to="/hub" className="inline-flex items-center gap-1 text-xs uppercase tracking-wider text-muted-foreground hover:text-ink">
             <ArrowLeft className="w-3 h-3" /> Hub
           </Link>
@@ -680,7 +680,7 @@ const Gestionale = () => {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-3 sm:px-6 py-5">
+      <main className="w-full px-3 sm:px-6 2xl:px-8 py-5">
         <AvvisoCreditoOpenapi />
         {loading ? (
           <div className="grid place-items-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>

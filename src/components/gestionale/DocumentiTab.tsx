@@ -1291,7 +1291,7 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* due porte grandi: Uscita (verso i clienti) ed Entrata (dai fornitori); dentro, i documenti di quella famiglia */}
         <div className="w-full space-y-2">
-          <div className="grid grid-cols-2 gap-2 max-w-3xl" role="group" aria-label="Entrata o uscita">
+          <div className="grid grid-cols-2 gap-2 max-w-3xl mx-auto" role="group" aria-label="Entrata o uscita">
             {([[false, "Uscita", "verso i clienti", ArrowUpFromLine], [true, "Entrata", "dai fornitori", ArrowDownToLine]] as const).map(([passivi, titolo, sotto, Icona]) => {
               const attiva = isPassivo(tipo) === passivi;
               return (
@@ -1304,7 +1304,7 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
               );
             })}
           </div>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Tipo di documento">
+          <div className="flex flex-wrap justify-center gap-1.5" role="group" aria-label="Tipo di documento">
             {TIPI_DOCUMENTO.filter((t) => isPassivo(t) === isPassivo(tipo)).map((t) => (
               <Button key={t} size="sm" variant={tipo === t && !vistaAssociare ? "default" : "outline"} onClick={() => { setVistaAssociare(false); setTipo(t); }}>{t === "bolla_carico" ? "DDT in entrata" : TIPO_LABEL_PLURALE[t]}</Button>
             ))}

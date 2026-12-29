@@ -610,6 +610,13 @@
       "when": 1798540175746,
       "tag": "0086_gestionale_copia_notturna",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1798541430408,
+      "tag": "0087_gestionale_copia_utenti",
+      "breakpoints": true
     }
   ]
 }

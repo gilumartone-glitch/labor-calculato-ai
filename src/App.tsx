@@ -30,6 +30,12 @@ const Montaggi = lazy(() => import("./pages/Montaggi.tsx"));
 const MontaggiPianificazione = lazy(() => import("./pages/MontaggiPianificazione.tsx"));
 const Contabilita = lazy(() => import("./pages/Contabilita.tsx"));
 /** La Contabilità ora sta dentro il Gestionale: chi può entrarci viene portato lì; gli altri continuano a vederla nella sua pagina. */
+/** Lo stesso per il Magazzino dell'Hub: per chi entra nel Gestionale è la scheda «Scorte e sfridi» dell'area Magazzino. */
+const MagazzinoOGestionale = () => {
+  const { can, loading } = usePermissions();
+  if (loading) return null;
+  return can("gestionale") ? <Navigate to="/gestionale?scheda=mag-scorte" replace /> : <MagazzinoView />;
+};
 const ContabilitaOGestionale = () => {
   const { can } = usePermissions();
   return can("gestionale") ? <Navigate to="/gestionale?scheda=cont-generale" replace /> : <Contabilita />;
@@ -88,7 +94,7 @@ const App = () => (
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/eb-callback" element={<BankCallback />} />
             <Route path="/hub" element={<Hub />} />
-            <Route path="/magazzino" element={<MagazzinoView />} />
+            <Route path="/magazzino" element={<MagazzinoOGestionale />} />
             <Route path="/marketing" element={<Marketing />} />
             <Route path="/record" element={<Record />} />
             <Route path="/dipendenti" element={<RouteGuard page="dipendenti"><Dipendenti /></RouteGuard>} />

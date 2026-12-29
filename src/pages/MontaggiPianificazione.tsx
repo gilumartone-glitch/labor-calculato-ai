@@ -2,6 +2,7 @@ import { useState } from "react";
 import { HardHat } from "lucide-react";
 import { toast } from "sonner";
 import { HubLink } from "@/components/HubLink";
+import { ProdLayout } from "@/components/produzione/ProdLayout";
 import { AdminUsersLink } from "@/components/AdminUsersLink";
 import { CalendarGlobalView } from "@/components/montaggi/CalendarGlobalView";
 
@@ -26,8 +27,10 @@ export default function MontaggiPianificazione() {
     setSelected((cur) => (cur.includes(r) ? cur.filter((x) => x !== r) : [...cur, r]));
   };
 
+  // dentro lo stesso menu di Flow e Produzione: è una delle tre parti della stessa area
   return (
-    <div data-dept="montaggi" className="min-h-screen bg-dept-soft/50 text-foreground">
+    <ProdLayout>
+    <div data-dept="montaggi" className="min-h-full bg-dept-soft/50 text-foreground">
       <header className="sticky top-0 z-20 border-b-2 border-dept bg-paper">
         <div className="w-full px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-4 py-4">
           <div className="flex items-center gap-3">
@@ -89,5 +92,6 @@ export default function MontaggiPianificazione() {
         </div>
       </main>
     </div>
+    </ProdLayout>
   );
 }

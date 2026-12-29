@@ -10,23 +10,24 @@ import { useProdStore } from "@/lib/produzione/store";
 import { supabase } from "@/integrations/supabase/client";
 import { NotificationsBell } from "./NotificationsBell";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
+/** Un menu solo per Flow, Pianificazione e Produzione, diviso in tre gruppi. */
 const NAV = [
-  { to: "/produzione", end: true, label: "Dashboard", Icon: LayoutDashboard },
-  { to: "/produzione/oggi", label: "Le mie Attività", Icon: CalendarClock },
-  { to: "/produzione/board", label: "Flow Board", Icon: Workflow },
-  { to: "/produzione/tasks", label: "Task", Icon: ListChecks },
-  { to: "/produzione/magazzino", label: "Magazzino", Icon: Package },
-  { to: "/produzione/acquisti", label: "Acquisti", Icon: ShoppingCart },
-  { to: "/produzione/trova-materiale", label: "Trova materiale", Icon: Wand2 },
-  { to: "/produzione/chat", label: "Chat", Icon: MessagesSquare },
-  { to: "/produzione/preparazione", label: "Preparazione", Icon: PackageCheck },
-  { to: "/produzione/logistica", label: "Logistica", Icon: Truck },
-  { to: "/produzione/amministrazione", label: "Amministrazione", Icon: FileText },
-  { to: "/produzione/log", label: "Log Attività", Icon: ScrollText },
-  { to: "/montaggi-pianificazione", label: "Pianificazione", Icon: CalendarRange },
-];
+  { gruppo: "Flow", to: "/produzione/oggi", label: "Le mie Attività", Icon: CalendarClock },
+  { gruppo: "Flow", to: "/produzione/board", label: "Flow Board", Icon: Workflow },
+  { gruppo: "Flow", to: "/produzione/tasks", label: "Task", Icon: ListChecks },
+  { gruppo: "Flow", to: "/produzione/chat", label: "Chat", Icon: MessagesSquare },
+  { gruppo: "Pianificazione", to: "/montaggi-pianificazione", label: "Calendario e cantieri", Icon: CalendarRange },
+  { gruppo: "Produzione", to: "/produzione", end: true, label: "Dashboard", Icon: LayoutDashboard },
+  { gruppo: "Produzione", to: "/produzione/preparazione", label: "Preparazione", Icon: PackageCheck },
+  { gruppo: "Produzione", to: "/produzione/logistica", label: "Logistica", Icon: Truck },
+  { gruppo: "Produzione", to: "/produzione/acquisti", label: "Acquisti", Icon: ShoppingCart },
+  { gruppo: "Produzione", to: "/produzione/magazzino", label: "Magazzino", Icon: Package },
+  { gruppo: "Produzione", to: "/produzione/trova-materiale", label: "Trova materiale", Icon: Wand2 },
+  { gruppo: "Produzione", to: "/produzione/amministrazione", label: "Amministrazione", Icon: FileText },
+  { gruppo: "Produzione", to: "/produzione/log", label: "Log Attività", Icon: ScrollText },
+] as { gruppo: string; to: string; end?: boolean; label: string; Icon: typeof Package }[];
 
 export const ProdLayout = ({ children }: { children: ReactNode }) => {
   const { user, signOut } = useAuth();
@@ -58,13 +59,16 @@ export const ProdLayout = ({ children }: { children: ReactNode }) => {
             Produzione <span className="text-primary">·</span>
           </div>
           <div className="font-mono text-[9px] uppercase tracking-widest text-muted-foreground mt-1">
-            Flow Manager
+            Flow · Pianificazione · Produzione
           </div>
         </div>
 
         <nav className="flex-1 p-2 space-y-0.5">
-          {NAV.map(({ to, end, label, Icon }) => {
+          {NAV.map(({ gruppo, to, end, label, Icon }, i) => {
             const isFlowBoard = to === "/produzione/board";
+            const titolo = i === 0 || NAV[i - 1].gruppo !== gruppo
+              ? <div key={`g-${gruppo}`} className={`px-3 pb-1 font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground ${i === 0 ? "pt-1" : "pt-4 mt-2 border-t border-ink/15"}`}>{gruppo}</div>
+              : null;
             if (isFlowBoard) {
               return (
                 <NavLink
@@ -86,8 +90,9 @@ export const ProdLayout = ({ children }: { children: ReactNode }) => {
               );
             }
             return (
+              <Fragment key={to}>
+              {titolo}
               <NavLink
-                key={to}
                 to={to}
                 end={end}
                 onClick={onNavigate}
@@ -100,6 +105,7 @@ export const ProdLayout = ({ children }: { children: ReactNode }) => {
                 <Icon className="w-3.5 h-3.5" />
                 {label}
               </NavLink>
+              </Fragment>
             );
           })}
         </nav>

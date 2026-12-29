@@ -21,10 +21,9 @@ type Tile = {
 
 const TILES: Tile[] = [
   { key: "preventivi",   label: "Progettazione", description: "Schede progetto multiple: calcolo, listini, materiali",          to: "/preventivi",   Icon: Calculator, color: "bg-[hsl(184_85%_32%)] text-white border-[hsl(184_85%_22%)]", iconBg: "bg-[hsl(184_85%_22%)]" },
-  { key: "flow",         label: "Flow · Produzione", description: "Le mie attività, board, officina per reparto, materiali, magazzino, bolle",                  to: "/produzione/oggi",          Icon: Workflow,   color: "bg-[hsl(225_58%_42%)] text-white border-[hsl(225_58%_28%)]", iconBg: "bg-[hsl(225_58%_28%)]" },
+  { key: "flow",         label: "Produzione", description: "Flow · Pianificazione · Produzione: attività, board, calendario dei cantieri, officina, logistica",                  to: "/produzione/oggi",          Icon: Workflow,   color: "bg-[hsl(225_58%_42%)] text-white border-[hsl(225_58%_28%)]", iconBg: "bg-[hsl(225_58%_28%)]" },
   { key: "contabilita",  label: "Contabilità",   description: "Cassa, competenza e movimenti",                                  to: "/contabilita",  Icon: Landmark,   color: "bg-[hsl(145_42%_34%)] text-white border-[hsl(145_42%_22%)]", iconBg: "bg-[hsl(145_42%_22%)]" },
   
-  { key: "pianificazione", label: "Pianificazione", description: "Cantieri, operai e calendario settimanale per montaggi, laboratorio e tappezzeria", to: "/montaggi-pianificazione", Icon: HardHat, color: "bg-[hsl(35_80%_42%)] text-white border-[hsl(35_80%_28%)]", iconBg: "bg-[hsl(35_80%_28%)]" },
   { key: "dipendenti",   label: "Dipendenti",    description: "Anagrafica dipendenti con reparti, funzione e costi orari", to: "/dipendenti", Icon: Users, color: "bg-[hsl(15_70%_42%)] text-white border-[hsl(15_70%_28%)]", iconBg: "bg-[hsl(15_70%_28%)]" },
   { key: "gestionale",   label: "Gestionale",    description: "Articoli e varianti, bagni e pezze, movimenti di magazzino", to: "/gestionale", Icon: Boxes, color: "bg-[hsl(200_60%_30%)] text-white border-[hsl(200_60%_20%)]", iconBg: "bg-[hsl(200_60%_20%)]" },
 ];
@@ -57,16 +56,21 @@ const Hub = () => {
     );
   }
 
-  // la Contabilità sta dentro il Gestionale: il suo pulsante resta solo a chi nel Gestionale non può entrare
-  // Flow e Produzione sono la stessa applicazione (stesso menu): un pulsante solo. Chi ha il Flow parte dalle sue attività, chi ha solo la Produzione dalla dashboard.
+  // la Contabilità e il Magazzino stanno dentro il Gestionale: i loro pulsanti restano solo a chi nel Gestionale non può entrare.
+  // Flow, Pianificazione e Produzione sono un'area sola (stesso menu, diviso in tre gruppi): un pulsante, che porta alla prima parte che la persona può aprire.
+  const nelGestionale = can("gestionale", "read");
+  const produzioneDa = can("flow", "read") ? "/produzione/oggi" : can("produzione", "read") ? "/produzione" : can("pianificazione", "read") ? "/montaggi-pianificazione" : null;
   const visible = TILES
-    .filter((t) => (t.key === "flow" ? can("flow", "read") || can("produzione", "read") : can(t.key, "read")) && !(t.key === "contabilita" && can("gestionale", "read")))
-    .map((t) => (t.key === "flow" && !can("flow", "read") ? { ...t, to: "/produzione" } : t));
-  const showMagazzino = isAdmin || approved;
+    .filter((t) => (t.key === "flow" ? produzioneDa !== null : can(t.key, "read")) && !(t.key === "contabilita" && nelGestionale))
+    .map((t) => (t.key === "flow" && produzioneDa ? { ...t, to: produzioneDa } : t));
+  const showMagazzino = (isAdmin || approved) && !nelGestionale;
+  // i pulsanti riempiono la pagina: il numero di colonne segue quanti sono
+  const quanti = visible.length + (showMagazzino ? 1 : 0) + (isAdmin || approved ? 2 : 0);
+  const colonne = quanti <= 4 ? 2 : quanti <= 6 ? 3 : quanti <= 8 ? 4 : 5;
   
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background flex flex-col">
       <header className="app-header border-b-2 border-ink bg-paper">
         <div className="w-full px-3 sm:px-6 lg:px-8 py-3 sm:py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="min-w-0">
@@ -87,7 +91,7 @@ const Hub = () => {
         </div>
       </header>
 
-      <main className="w-full px-3 sm:px-6 lg:px-8 py-5 sm:py-10">
+      <main className="w-full flex-1 flex flex-col px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
 
         {visible.length === 0 ? (
           <div className="text-center border-2 border-ink/20 bg-paper p-10 rounded-sm">
@@ -96,28 +100,28 @@ const Hub = () => {
             <p className="text-sm text-muted-foreground">Chiedi a un amministratore di assegnarti i permessi.</p>
           </div>
         ) : (
-          <div className={`grid gap-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-[1900px]:grid-cols-5`}>
+          <div className="hub-griglia grid flex-1 gap-4 sm:gap-5 grid-cols-1 sm:grid-cols-2 lg:auto-rows-fr lg:[grid-template-columns:repeat(var(--colonne),minmax(0,1fr))]" style={{ "--colonne": colonne } as React.CSSProperties}>
             {visible.map(({ key, label, description, to, Icon, color, iconBg }) => (
               <Link
                 key={key}
                 to={to}
-                className={`group relative border-2 ${color} p-5 sm:p-7 rounded-sm shadow-soft hover:shadow-md hover:-translate-y-0.5 transition-all`}
+                className={`group relative border-2 ${color} p-5 sm:p-7 lg:p-9 rounded-sm shadow-soft hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col min-h-[9rem]`}
               >
                 <div className="flex items-start justify-between mb-5">
                   <div className={`w-14 h-14 rounded-sm ${iconBg} text-white grid place-items-center`}>
                     <Icon className="w-7 h-7" />
                   </div>
-                  <span className="font-mono text-[10px] uppercase tracking-widest text-white/70">{key}</span>
+                  <span className="font-mono text-[10px] uppercase tracking-widest text-white/70">{key === "flow" ? "produzione" : key}</span>
                 </div>
-                <h3 className="font-display text-2xl font-semibold leading-tight mb-1">{label}</h3>
-                <p className="text-sm text-white/80">{description}</p>
+                <h3 className="font-display text-2xl lg:text-4xl font-semibold leading-tight mb-1 lg:mb-2 mt-auto">{label}</h3>
+                <p className="text-sm lg:text-base text-white/80 pr-16">{description}</p>
                 <span className="absolute bottom-4 right-5 font-mono text-[11px] uppercase tracking-widest text-white/60 group-hover:text-white">Apri →</span>
               </Link>
             ))}
             {showMagazzino && (
               <Link
                 to="/magazzino"
-                className="group relative border-2 bg-[hsl(260_45%_42%)] text-white border-[hsl(260_45%_28%)] p-5 sm:p-7 rounded-sm shadow-soft hover:shadow-md hover:-translate-y-0.5 transition-all"
+                className="group relative border-2 bg-[hsl(260_45%_42%)] text-white border-[hsl(260_45%_28%)] p-5 sm:p-7 lg:p-9 rounded-sm shadow-soft hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col min-h-[9rem]"
               >
                 <div className="flex items-start justify-between mb-5">
                   <div className="w-14 h-14 rounded-sm bg-[hsl(260_45%_28%)] text-white grid place-items-center">
@@ -125,15 +129,15 @@ const Hub = () => {
                   </div>
                   <span className="font-mono text-[10px] uppercase tracking-widest text-white/70">magazzino</span>
                 </div>
-                <h3 className="font-display text-2xl font-semibold leading-tight mb-1">Magazzino</h3>
-                <p className="text-sm text-white/80">Scorte di Laboratorio e Tappezzeria, sotto-soglia e sfridi</p>
+                <h3 className="font-display text-2xl lg:text-4xl font-semibold leading-tight mb-1 lg:mb-2 mt-auto">Magazzino</h3>
+                <p className="text-sm lg:text-base text-white/80 pr-16">Scorte di Laboratorio e Tappezzeria, sotto-soglia e sfridi</p>
                 <span className="absolute bottom-4 right-5 font-mono text-[11px] uppercase tracking-widest text-white/60 group-hover:text-white">Apri →</span>
               </Link>
             )}
             {(isAdmin || approved) && (
               <Link
                 to="/marketing"
-                className="group relative border-2 bg-[hsl(340_72%_44%)] text-white border-[hsl(340_72%_30%)] p-5 sm:p-7 rounded-sm shadow-soft hover:shadow-md hover:-translate-y-0.5 transition-all"
+                className="group relative border-2 bg-[hsl(340_72%_44%)] text-white border-[hsl(340_72%_30%)] p-5 sm:p-7 lg:p-9 rounded-sm shadow-soft hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col min-h-[9rem]"
               >
                 <div className="flex items-start justify-between mb-5">
                   <div className="w-14 h-14 rounded-sm bg-[hsl(340_72%_30%)] text-white grid place-items-center">
@@ -141,15 +145,15 @@ const Hub = () => {
                   </div>
                   <span className="font-mono text-[10px] uppercase tracking-widest text-white/70">marketing</span>
                 </div>
-                <h3 className="font-display text-2xl font-semibold leading-tight mb-1">Marketing</h3>
-                <p className="text-sm text-white/80">Newsletter Mailchimp e rubrica contatti per categoria</p>
+                <h3 className="font-display text-2xl lg:text-4xl font-semibold leading-tight mb-1 lg:mb-2 mt-auto">Marketing</h3>
+                <p className="text-sm lg:text-base text-white/80 pr-16">Newsletter Mailchimp e rubrica contatti per categoria</p>
                 <span className="absolute bottom-4 right-5 font-mono text-[11px] uppercase tracking-widest text-white/60 group-hover:text-white">Apri →</span>
               </Link>
             )}
             {(isAdmin || approved) && (
               <Link
                 to="/record"
-                className="group relative border-2 bg-[hsl(210_25%_28%)] text-white border-[hsl(210_25%_18%)] p-5 sm:p-7 rounded-sm shadow-soft hover:shadow-md hover:-translate-y-0.5 transition-all"
+                className="group relative border-2 bg-[hsl(210_25%_28%)] text-white border-[hsl(210_25%_18%)] p-5 sm:p-7 lg:p-9 rounded-sm shadow-soft hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col min-h-[9rem]"
               >
                 <div className="flex items-start justify-between mb-5">
                   <div className="w-14 h-14 rounded-sm bg-[hsl(210_25%_18%)] text-white grid place-items-center">
@@ -157,8 +161,8 @@ const Hub = () => {
                   </div>
                   <span className="font-mono text-[10px] uppercase tracking-widest text-white/70">record</span>
                 </div>
-                <h3 className="font-display text-2xl font-semibold leading-tight mb-1">Record</h3>
-                <p className="text-sm text-white/80">Promemoria personali su clienti/fornitori: pagamenti, scadenze, note</p>
+                <h3 className="font-display text-2xl lg:text-4xl font-semibold leading-tight mb-1 lg:mb-2 mt-auto">Record</h3>
+                <p className="text-sm lg:text-base text-white/80 pr-16">Promemoria personali su clienti/fornitori: pagamenti, scadenze, note</p>
                 <span className="absolute bottom-4 right-5 font-mono text-[11px] uppercase tracking-widest text-white/60 group-hover:text-white">Apri →</span>
               </Link>
             )}

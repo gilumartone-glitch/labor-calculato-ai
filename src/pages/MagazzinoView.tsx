@@ -23,7 +23,8 @@ const TABS: InvDept[] = ["stampa", "tappezzeria", "falegnameria"];
 /** «Tutto»: la fotografia del magazzino unico. Le altre schede restano quelle di officina. */
 type Scheda = "tutto" | InvDept;
 
-const MagazzinoView = () => {
+/** `integrata`: la stessa pagina dentro il Gestionale (area Magazzino), senza la sua intestazione. */
+const MagazzinoView = ({ integrata = false }: { integrata?: boolean } = {}) => {
   const { user, loading: authLoading } = useAuth();
   const { loading: permLoading, isAdmin, approved } = usePermissions();
   const [tab, setTab] = useState<Scheda>("tutto");
@@ -51,8 +52,8 @@ const MagazzinoView = () => {
   if (!isAdmin && !approved) return <Navigate to="/hub" replace />;
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="border-b-2 border-ink bg-paper">
+    <div className={integrata ? "" : "min-h-screen bg-background"}>
+      <header className={integrata ? "hidden" : "border-b-2 border-ink bg-paper"}>
         <div className="w-full px-8 py-4 flex items-center justify-between gap-4">
           <div>
             <div className="font-mono text-[10px] uppercase tracking-[0.25em] text-primary">// Postazione</div>
@@ -67,7 +68,7 @@ const MagazzinoView = () => {
         </div>
       </header>
 
-      <main className="w-full px-8 py-6 space-y-5">
+      <main className={integrata ? "w-full py-3 space-y-5" : "w-full px-8 py-6 space-y-5"}>
         <div className="flex gap-1 border-b-2 border-ink/15 overflow-x-auto">
           <button
             onClick={() => setTab("tutto")}

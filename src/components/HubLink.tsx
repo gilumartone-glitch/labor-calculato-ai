@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { contatoreEsc, passoInterno, qualcosaAperto } from "@/lib/indietro";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, LayoutGrid } from "lucide-react";
 
@@ -24,11 +25,32 @@ export const FloatingHubButton = () => {
 
   if (hidden) return null;
 
+  // un passo solo: prima quello interno alla pagina (se ne ha), poi la pagina precedente
   const goBack = () => {
+    if (passoInterno()) return;
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
     if (idx > 0) navigate(-1);
     else navigate("/hub");
   };
+  const goBackRef = useRef(goBack); goBackRef.current = goBack;
+  // Esc = indietro di un passo, come la freccia; tre Esc di fila = Hub
+  useEffect(() => {
+    if (hidden) return;
+    const terzo = contatoreEsc();
+    const giu = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (qualcosaAperto()) return;
+      if (terzo()) { e.preventDefault(); e.stopPropagation(); navigate("/hub"); return; }
+      // il Gestionale fa da sé il suo passo (vedi Gestionale.tsx)
+      if (document.querySelector("[data-gestionale]")) return;
+      const dove = e.target as HTMLElement | null;
+      if (dove?.matches?.("input, textarea, select, [contenteditable='true']")) { dove.blur(); return; }
+      // lasciamo alla pagina la prima parola: se l'ha usato lei (un riquadro suo da chiudere) non si esce
+      setTimeout(() => { if (!e.defaultPrevented && !qualcosaAperto()) goBackRef.current(); }, 0);
+    };
+    window.addEventListener("keydown", giu, true);
+    return () => window.removeEventListener("keydown", giu, true);
+  }, [hidden, navigate]);
 
   return (
     <div

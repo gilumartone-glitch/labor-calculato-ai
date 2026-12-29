@@ -28,6 +28,7 @@ import { BankBalances } from "@/components/contabilita/BankBalances";
 import { canViewBankAccounts } from "@/lib/bank-management";
 import { useAuth } from "@/hooks/useAuth";
 import { gestisciTasto } from "@/lib/gestionale/tastiera";
+import { ascoltaIndietro, qualcosaAperto } from "@/lib/indietro";
 import { ModificaMassivaDialog } from "@/components/gestionale/ModificaMassivaDialog";
 import { AttributiTab } from "@/components/gestionale/AttributiTab";
 import { RepartiTab } from "@/components/gestionale/RepartiTab";
@@ -87,7 +88,7 @@ const variabiliArea = (codice: string): Record<string, string> => {
 const stileArea = (codice: string) => variabiliArea(codice) as React.CSSProperties;
 const MACRO: { codice: string; nome: string; icona: typeof Boxes; schede: { valore: string; nome: string }[] }[] = [
   { codice: "contabilita", nome: "Contabilità", icona: Landmark, schede: [{ valore: "cont-generale", nome: "Cassa e competenze" }, { valore: "banche", nome: "Banche" }, { valore: "scadenzario", nome: "Scadenzario" }, { valore: "cont-stipendi", nome: "Stipendi" }, { valore: "estratto-conto", nome: "Estratto conto" }, { valore: "prima-nota", nome: "Prima nota" }, { valore: "registri-iva", nome: "Registri IVA" }] },
-  { codice: "magazzino", nome: "Magazzino", icona: Warehouse, schede: [{ valore: "articoli", nome: "Articoli e varianti" }, { valore: "movimenti", nome: "Movimenti" }, { valore: "inventario", nome: "Inventario" }, { valore: "attributi", nome: "Attributi" }, { valore: "reparti", nome: "Reparti" }] },
+  { codice: "magazzino", nome: "Magazzino", icona: Warehouse, schede: [{ valore: "articoli", nome: "Articoli e varianti" }, { valore: "movimenti", nome: "Movimenti" }, { valore: "inventario", nome: "Inventario" }, { valore: "attributi", nome: "Attributi" }, { valore: "reparti", nome: "Reparti" }, { valore: "mag-scorte", nome: "Scorte e sfridi" }] },
   { codice: "documenti", nome: "Documenti", icona: FileText, schede: [{ valore: "documenti", nome: "Documenti" }] },
   { codice: "anagrafica", nome: "Anagrafica", icona: Users, schede: [{ valore: "anagrafiche", nome: "Clienti e fornitori" }] },
   { codice: "impostazioni", nome: "Impostazioni", icona: Settings, schede: [{ valore: "imp-mail", nome: "Mail" }, { valore: "imp-azienda", nome: "Dati azienda" }, { valore: "imp-iva", nome: "Aliquote IVA" }, { valore: "imp-pagamenti", nome: "Condizioni di pagamento" }, { valore: "imp-avvio", nome: "Avvio e numerazione" }, { valore: "imp-servizi", nome: "Servizi" }, { valore: "imp-magazzino", nome: "Magazzino unico" }, { valore: "imp-copia", nome: "Copia di sicurezza" }, { valore: "archivio", nome: "Importa da Mexal" }] },
@@ -327,6 +328,8 @@ const TaglioDialog = ({ pezza, onClose, onSaved }: { pezza: PezzaGiacenza | null
 /* ------------------------------------------------------------------ */
 /** La Contabilità di cassa e competenze: prima era una pagina a parte, ora è una scheda dell'area Contabilità. */
 const ContabilitaGenerale = lazy(() => import("./Contabilita"));
+/** Il «Magazzino virtuale» dell'Hub (scorte per reparto, sotto-soglia, sfridi): ora è una scheda dell'area Magazzino. */
+const MagazzinoScorte = lazy(() => import("./MagazzinoView"));
 
 const Gestionale = () => {
   const { can } = usePermissions();
@@ -355,6 +358,14 @@ const Gestionale = () => {
   const setTab = useCallback((t: string) => { setCasa(false); setTabGrezzo(t); }, []);
   const casaRef = useRef(casa); casaRef.current = casa;
   const navigate = useNavigate();
+  // la freccia «indietro» in basso fa lo stesso passo di Esc: documento → elenco → quattro pulsanti; da lì la lascia tornare alla pagina precedente
+  useEffect(() => ascoltaIndietro(() => {
+    if (qualcosaAperto()) return false;
+    const chiudi = Array.from(radice.current?.querySelectorAll<HTMLElement>("[data-esc]") ?? []).find((el) => !el.closest("[hidden]"));
+    if (chiudi) { chiudi.click(); return true; }
+    if (!casaRef.current) { setCasa(true); return true; }
+    return false;
+  }), []);
   // Alt+0 riporta alla pagina dei quattro pulsanti
   useEffect(() => {
     const giu = (e: KeyboardEvent) => {
@@ -399,14 +410,15 @@ const Gestionale = () => {
   useEffect(() => {
     const tasto = (e: KeyboardEvent) => {
       if (!radice.current || gestisciTasto(e, radice.current)) return;
-      // Esc torna indietro di un passo anche dove non c'è un elenco a cui tornare: dall'area alla pagina dei quattro pulsanti, da lì all'Hub
+      // Esc torna indietro di un passo solo: dall'area alla pagina dei quattro pulsanti, da lì alla pagina precedente (tre Esc di fila: Hub, vedi HubLink)
       if (e.key !== "Escape" || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
-      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]')) return;
+      if (qualcosaAperto()) return;
       const dove = e.target as HTMLElement | null;
       // dentro un campo il primo Esc lascia il campo, il secondo torna indietro
       if (dove?.matches?.("input, textarea, select, [contenteditable='true']")) { dove.blur(); return; }
       e.preventDefault();
-      if (casaRef.current) navigate("/hub"); else setCasa(true);
+      if (casaRef.current) { if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) navigate(-1); else navigate("/hub"); }
+      else setCasa(true);
     };
     document.addEventListener("keydown", tasto, true);
     return () => document.removeEventListener("keydown", tasto, true);
@@ -724,7 +736,7 @@ const Gestionale = () => {
           <div className="grid place-items-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
         ) : (<>
           {/* La pagina iniziale: quattro pulsanti grandi, uno per area. Sotto, le aree restano montate (nascoste): il lavoro aperto non si perde. */}
-          {casa && <div data-casa className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-5xl mx-auto py-6" aria-label="Aree del Gestionale">
+          {casa && <div data-casa className="grid grid-cols-1 sm:grid-cols-2 sm:auto-rows-fr gap-4 py-2 sm:min-h-[calc(100vh-11rem)]" aria-label="Aree del Gestionale">
             {macro.map((m, i) => m.codice === "impostazioni" ? null : (
               <button
                 key={m.codice} type="button" data-macro={i + 1}
@@ -876,6 +888,11 @@ const Gestionale = () => {
               </TabsContent>
             )}
 
+            <TabsContent value="mag-scorte">
+              <Suspense fallback={<div className="grid place-items-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>}>
+                <MagazzinoScorte integrata />
+              </Suspense>
+            </TabsContent>
             <TabsContent value="reparti"><RepartiTab reparti={repartiElenco} articoli={articoli} puoScrivere={puoScrivere} onChanged={caricaReparti} /></TabsContent>
             <TabsContent value="attributi"><AttributiTab attributi={attributi} puoScrivere={puoScrivere} onChanged={caricaAttributi} /></TabsContent>
             <TabsContent value="inventario">

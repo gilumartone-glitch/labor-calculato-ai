@@ -1275,6 +1275,14 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
     const parole = ricerca.toLowerCase().split(/\s+/).filter(Boolean);
     return diArchivio.filter((f) => nelPeriodo(f.data, periodo) && parole.every((p) => `${f.numero} ${f.controparte} ${f.controparte_piva ?? ""} ${f.causale ?? ""}`.toLowerCase().includes(p)));
   }, [diArchivio, periodo, ricerca, stato]);
+  // un elenco solo: i documenti fatti qui e le fatture importate stanno insieme, in ordine di data, come se fossero nati tutti nel Gestionale
+  const righeUnite = useMemo(() => {
+    const righe: ({ data: string; documento: (typeof visibiliNelPeriodo)[number]; archivio?: undefined } | { data: string; archivio: VoceArchivio; documento?: undefined })[] = [
+      ...visibiliNelPeriodo.map((d) => ({ data: (d.data ?? "").slice(0, 10), documento: d })),
+      ...archivioVisibili.slice(0, 500).map((f) => ({ data: f.data.slice(0, 10), archivio: f })),
+    ];
+    return archivioVisibili.length === 0 ? righe : righe.sort((x, y) => (x.data < y.data ? 1 : x.data > y.data ? -1 : 0));
+  }, [visibiliNelPeriodo, archivioVisibili]);
   const anniElenco = useMemo(() => {
     const anni = new Set<number>([new Date().getFullYear()]);
     for (const d of documenti) if (d.data) anni.add(Number(d.data.slice(0, 4)));
@@ -1380,7 +1388,7 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
               {visibiliNelPeriodo.length + mexalVisibili.length + archivioVisibili.length === 0 && (
                 <TableRow><TableCell colSpan={7} className="text-center text-sm text-muted-foreground py-8">Nessun documento corrisponde alla ricerca.</TableCell></TableRow>
               )}
-              {visibiliNelPeriodo.map((d) => (
+              {righeUnite.map((r) => r.archivio ? <RigaFatturaArchivio key={r.archivio.id} fattura={r.archivio} onApri={setFatturaArchivio} /> : ((d: (typeof visibiliNelPeriodo)[number]) => (
                 <TableRow key={d.id} data-elenco tabIndex={0} className={`cursor-pointer focus:outline-none focus:bg-muted focus:shadow-[inset_3px_0_0_0_hsl(var(--foreground))] ${d.stato === "annullato" ? "opacity-60" : ""}`} onClick={() => setAperto(d.id)}>
                   <TableCell className="font-mono text-xs">{d.numero != null ? `${d.numero}${d.serie ? `/${d.serie}` : ""}/${d.anno}` : "—"}</TableCell>
                   <TableCell className="whitespace-nowrap">{fmtData(d.data)}</TableCell>
@@ -1393,10 +1401,9 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
                   <TableCell><Badge variant={STATO_VARIANT[d.stato]}>{d.stato}</Badge></TableCell>
                   <TableCell className="text-right tabular-nums">{eur(d.totale)}</TableCell>
                 </TableRow>
-              ))}
-              {archivioVisibili.slice(0, 500).map((f) => <RigaFatturaArchivio key={f.id} fattura={f} onApri={setFatturaArchivio} />)}
+              ))(r.documento))}
               {archivioVisibili.length > 500 && (
-                <TableRow><TableCell colSpan={7} className="text-center text-xs text-muted-foreground py-3">Mostro le prime 500 fatture d'archivio su {archivioVisibili.length}: scegli un anno o un mese, oppure cerca.</TableCell></TableRow>
+                <TableRow><TableCell colSpan={7} className="text-center text-xs text-muted-foreground py-3">Mostro le prime 500 fatture importate su {archivioVisibili.length}: scegli un anno o un mese, oppure cerca.</TableCell></TableRow>
               )}
               {mexalVisibili.slice(0, 500).map((f) => <RigaFatturaMexal key={f.id} fattura={f} onApri={setFatturaMexal} />)}
               {mexalVisibili.length > 500 && (

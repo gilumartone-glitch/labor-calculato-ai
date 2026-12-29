@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, Loader2 } from "lucide-react";
+import { Download, Loader2, Lock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,23 +11,28 @@ import { leggiFatturaStorica, MODALITA_PAGAMENTO_FE, TIPO_DOCUMENTO_FE, type Voc
 const dataIt = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
 const n = (v: number | null | undefined, dec = 2) => (v == null ? "" : v.toLocaleString("it-IT", { minimumFractionDigits: dec, maximumFractionDigits: dec > 2 ? dec : 4 }));
 
-/** Una fattura dell'archivio (file XML dell'Agenzia, di PassHub o dello SDI) dentro l'elenco dei documenti, nel suo mese. */
+/**
+ * Una fattura importata (file XML dell'Agenzia, di PassHub o dello SDI) dentro l'elenco dei documenti:
+ * stessa riga di un documento confermato fatto nel Gestionale, col lucchetto perché è di sola lettura.
+ */
 export const RigaFatturaArchivio = ({ fattura, onApri }: { fattura: VoceArchivio; onApri: (f: VoceArchivio) => void }) => (
   <TableRow
     data-elenco
     tabIndex={0}
-    className="cursor-pointer focus:outline-none focus:bg-muted"
+    className="cursor-pointer focus:outline-none focus:bg-muted focus:shadow-[inset_3px_0_0_0_hsl(var(--foreground))]"
     onClick={() => onApri(fattura)}
     onKeyDown={(e) => { if (e.key === "Enter") onApri(fattura); }}
   >
     <TableCell className="font-mono text-xs">{fattura.numero || "—"}</TableCell>
     <TableCell className="whitespace-nowrap">{dataIt(fattura.data)}</TableCell>
     <TableCell className="font-medium">{fattura.controparte || "—"}</TableCell>
-    <TableCell className="max-w-[220px] text-xs text-muted-foreground truncate">{fattura.causale ?? ""}</TableCell>
+    <TableCell className="max-w-[220px]"><div className="truncate">{fattura.causale || "—"}</div></TableCell>
     <TableCell />
     <TableCell>
-      <Badge variant="outline">archivio</Badge>
-      {fattura.tipo_documento && fattura.tipo_documento !== "TD01" && <Badge variant="outline" className="ml-1">{TIPO_DOCUMENTO_FE[fattura.tipo_documento] ?? fattura.tipo_documento}</Badge>}
+      <span className="inline-flex items-center gap-1">
+        <Badge>confermato</Badge>
+        <Lock className="w-3.5 h-3.5 text-muted-foreground" aria-label="Sola lettura" />
+      </span>
     </TableCell>
     <TableCell className="text-right tabular-nums">{eur(fattura.totale)}</TableCell>
   </TableRow>
@@ -55,7 +60,13 @@ export const FatturaArchivioDialog = ({ fattura, onClose }: { fattura: VoceArchi
       <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
         {fattura && (
           <>
-            <DialogHeader><DialogTitle>{TIPO_DOCUMENTO_FE[fattura.tipo_documento] ?? fattura.tipo_documento} n. {fattura.numero} del {dataIt(fattura.data)} — {fattura.direzione === "emessa" ? "emessa a" : "ricevuta da"} {fattura.controparte}</DialogTitle></DialogHeader>
+            <DialogHeader>
+              <DialogTitle className="flex flex-wrap items-center gap-2">
+                <span>{TIPO_DOCUMENTO_FE[fattura.tipo_documento] ?? fattura.tipo_documento} n. {fattura.numero} del {dataIt(fattura.data)} — {fattura.controparte}</span>
+                <Badge>confermato</Badge>
+                <Badge variant="outline"><Lock className="w-3 h-3 mr-1" /> sola lettura</Badge>
+              </DialogTitle>
+            </DialogHeader>
             {!dettaglio ? <div className="grid place-items-center py-10"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div> : (
               <div className="space-y-3 text-sm">
                 <p className="text-muted-foreground">
@@ -73,11 +84,11 @@ export const FatturaArchivioDialog = ({ fattura, onClose }: { fattura: VoceArchi
                 </div>
                 <div className="grid md:grid-cols-2 gap-4">
                   <div>
-                    <p className="font-semibold mb-1">Pagamento scritto nel file</p>
+                    <p className="font-semibold mb-1">Pagamento</p>
                     {dettaglio.dati.pagamento.rate.length === 0 ? <p className="text-muted-foreground">Non indicato.</p> : (
                       <ul className="space-y-0.5">{dettaglio.dati.pagamento.rate.map((r, i) => <li key={i}>{[r.scadenza ? dataIt(r.scadenza) : "senza scadenza", r.importo != null ? eur(r.importo) : "", r.modalita ? MODALITA_PAGAMENTO_FE[r.modalita] ?? r.modalita : ""].filter(Boolean).join(" · ")}</li>)}</ul>
                     )}
-                    <p className="text-xs text-muted-foreground mt-1">È una fattura d'archivio: non è nello Scadenzario e non muove la Contabilità.</p>
+                    <p className="text-xs text-muted-foreground mt-1">Fattura importata: non si modifica e non è nello Scadenzario.</p>
                   </div>
                   <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 self-start">
                     <dt>Imponibile</dt><dd className="text-right tabular-nums">{eur(dettaglio.imponibile)}</dd>

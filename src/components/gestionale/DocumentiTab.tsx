@@ -68,7 +68,7 @@ const STATO_VARIANT: Record<Documento["stato"], "default" | "outline" | "destruc
   bozza: "outline", confermato: "default", annullato: "destructive",
 };
 
-const testataDa = (d: Documento): Testata => ({
+export const testataDa = (d: Documento): Testata => ({
   data: d.data, anagrafica_id: d.anagrafica_id, oggetto: d.oggetto, riferimento_esterno: d.riferimento_esterno,
   data_esterna: d.data_esterna, pagamento: d.pagamento, condizione_pagamento_id: d.condizione_pagamento_id, validita_giorni: d.validita_giorni,
   consegna_prevista: d.consegna_prevista, destinazione: d.destinazione, causale_trasporto: d.causale_trasporto,

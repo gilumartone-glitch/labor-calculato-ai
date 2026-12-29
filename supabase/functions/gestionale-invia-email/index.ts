@@ -12,6 +12,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import nodemailer from "npm:nodemailer@6.9.16";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { emailHtmlConLogo, interpretaLogo, LOGO_CID } from "../_shared/email-logo.ts";
+import { htmlSollecito } from "../_shared/email-sollecito.ts";
 
 const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
@@ -185,6 +186,24 @@ Deno.serve(async (req) => {
     if (!oggetto || oggetto.length > 200) return json({ error: "L'oggetto è obbligatorio (massimo 200 caratteri)." }, 400);
     if (!testo.trim() || testo.length > 20000) return json({ error: "Il messaggio è obbligatorio (massimo 20.000 caratteri)." }, 400);
 
+    // Sollecito di pagamento: più PDF insieme (le fatture scadute e l'estratto conto) e l'impaginazione col carattere dei documenti.
+    const sollecito = corpo.stile === "sollecito";
+    const altri: { filename: string; content: Uint8Array; contentType: string }[] = [];
+    if (Array.isArray(corpo.allegati)) {
+      if (corpo.allegati.length > 15) return json({ error: "Troppi allegati: al massimo 15." }, 400);
+      let peso = 0;
+      for (const x of corpo.allegati as { nome?: unknown; base64?: unknown }[]) {
+        let nome = String(x?.nome ?? "documento.pdf").replace(/[^\w.\- ]+/g, "_").slice(0, 120) || "documento.pdf";
+        if (!nome.toLowerCase().endsWith(".pdf")) nome += ".pdf";
+        let byte: Uint8Array;
+        try { byte = daB64(String(x?.base64 ?? "")); } catch { return json({ error: `Allegato «${nome}» non leggibile.` }, 400); }
+        if (byte.length < 5 || new TextDecoder().decode(byte.slice(0, 5)) !== "%PDF-") return json({ error: `L'allegato «${nome}» deve essere un PDF.` }, 400);
+        peso += byte.length;
+        if (peso > 15 * 1024 * 1024) return json({ error: "Gli allegati insieme superano i 15 MB." }, 400);
+        altri.push({ filename: nome, content: byte, contentType: "application/pdf" });
+      }
+    }
+
     let pdf: Uint8Array | null = null;
     let nomeAllegato: string | null = null;
     if (allegato) {
@@ -202,7 +221,7 @@ Deno.serve(async (req) => {
     const registra = (esito: "inviata" | "errore", extra: { errore?: string; message_id?: string }) =>
       admin.from("gest_email_inviate").insert({
         documento_id: documentoId, contesto, anagrafica_id: anagraficaId, mittente: da, destinatari: a, copia: cc,
-        oggetto, testo, allegato_nome: nomeAllegato, esito, errore: extra.errore ?? null, message_id: extra.message_id ?? null, inviata_da: chi.user.id,
+        oggetto, testo, allegato_nome: [nomeAllegato, ...altri.map((x) => x.filename)].filter(Boolean).join(", ").slice(0, 500) || null, esito, errore: extra.errore ?? null, message_id: extra.message_id ?? null, inviata_da: chi.user.id,
       });
 
     try {
@@ -213,6 +232,7 @@ Deno.serve(async (req) => {
       if (logoSalvato?.valore && !logo) throw new Error("Il logo della firma non è valido: caricalo di nuovo in Impostazioni > Mail.");
       const attachments = [
         ...(pdf && nomeAllegato ? [{ filename: nomeAllegato, content: pdf, contentType: "application/pdf" }] : []),
+        ...altri,
         ...(logo ? [{ ...logo, content: logo.base64, encoding: "base64", cid: LOGO_CID, contentDisposition: "inline" }] : []),
       ];
       const esito = await trasporto(smtp, casella).sendMail({
@@ -221,7 +241,7 @@ Deno.serve(async (req) => {
         // una copia torna alla casella che spedisce: con l'SMTP il messaggio non finisce da solo nella posta inviata
         bcc: corpo.copia_al_mittente === false ? undefined : da,
         subject: oggetto, text: testo,
-        html: logo ? emailHtmlConLogo(testo) : undefined,
+        html: sollecito ? htmlSollecito(testo, logo ? `cid:${LOGO_CID}` : null) : logo ? emailHtmlConLogo(testo) : undefined,
         attachments: attachments.length ? attachments : undefined,
       });
       const { error: erroreRegistro } = await registra("inviata", { message_id: esito.messageId });

@@ -1,3 +1,4 @@
+import { impostaEsonero } from "@/lib/gestionale/recupero-crediti-dati";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { impostaUsaCodiceFornitore } from "@/lib/gestionale/api";
 import { Plus, Loader2, Pencil, Archive, Search, Upload, Wand2 } from "lucide-react";
@@ -111,11 +112,14 @@ export const AnagraficaDialog = ({ open, anagrafica, predefinito, nomeIniziale, 
     setSpedizioni([]);
     if (anagrafica) void elencoDestinazioni(anagrafica.id).then((d) => setSpedizioni(d.map((x) => ({ id: x.id, luogo: x, predefinita: x.predefinita }))));
     setUsaCodFor(Boolean(anagrafica?.usa_codice_fornitore));
+    setEsonera(Boolean(anagrafica?.esonera_recupero_crediti));
     if (anagrafica) setF(daAnagrafica(anagrafica));
     else setF({ ...VUOTA, ragione_sociale: nomeIniziale?.trim() ?? "", is_cliente: predefinito !== "fornitore", is_fornitore: predefinito === "fornitore" });
   }, [open, anagrafica, predefinito]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [usaCodFor, setUsaCodFor] = useState(false);
+  // niente solleciti di pagamento a questo cliente (Contabilità › Recupero crediti)
+  const [esonera, setEsonera] = useState(false);
   const testo = (k: CampoTesto) => (f[k] as string | null) ?? "";
   const setTesto = (k: CampoTesto, v: string) => setF((p) => ({ ...p, [k]: k === "ragione_sociale" || k === "nazione" ? v : v.trim() === "" ? null : v }));
 
@@ -154,6 +158,12 @@ export const AnagraficaDialog = ({ open, anagrafica, predefinito, nomeIniziale, 
       if (voluto !== Boolean(anagrafica?.usa_codice_fornitore)) {
         try { await impostaUsaCodiceFornitore(salvata.id, voluto); salvata.usa_codice_fornitore = voluto; }
         catch (e) { toast({ title: "Scheda salvata, opzione del codice fornitore no", description: messaggio(e), variant: "destructive" }); }
+      }
+      // anche l'esonero dal recupero crediti si salva a parte, e solo se è cambiato
+      const esonero = f.is_cliente && esonera;
+      if (esonero !== Boolean(anagrafica?.esonera_recupero_crediti)) {
+        try { await impostaEsonero(salvata.id, esonero); salvata.esonera_recupero_crediti = esonero; }
+        catch (e) { toast({ title: "Scheda salvata, esonero dal recupero crediti no", description: messaggio(e), variant: "destructive" }); }
       }
       onSaved(salvata);
       onOpenChange(false);
@@ -198,6 +208,11 @@ export const AnagraficaDialog = ({ open, anagrafica, predefinito, nomeIniziale, 
             <label className="flex items-center gap-2 text-sm">
               <Switch checked={f.is_fornitore} onCheckedChange={(v) => setF((p) => ({ ...p, is_fornitore: v }))} /> Fornitore
             </label>
+            {f.is_cliente && (
+              <label className="flex items-center gap-2 text-sm" title="A questo cliente non partono gli avvisi per le fatture scadute (Contabilità › Recupero crediti)">
+                <Switch checked={esonera} onCheckedChange={setEsonera} /> Esonera dal recupero crediti
+              </label>
+            )}
             {f.is_fornitore && (
               <label className="flex items-center gap-2 text-sm" title="Sui documenti, anche quelli ai clienti, i suoi articoli escono col suo codice al posto del nostro">
                 <Switch checked={usaCodFor} onCheckedChange={setUsaCodFor} /> Usa sempre il codice del fornitore per i suoi articoli

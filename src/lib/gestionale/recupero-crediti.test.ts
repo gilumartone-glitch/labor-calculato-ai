@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avvisoDovuto, emailSollecito, htmlSollecito, numeroRomano } from "./recupero-crediti";
+import { avvisoDovuto, clientiDaSollecitare, emailSollecito, htmlSollecito, numeroRomano, prossimoNumero, type RataPerSollecito } from "./recupero-crediti";
 import type { DatiAzienda } from "./fattura-pa";
 
 const azienda = { denominazione: "ESEMPIO SRL", nome_breve: "Esempio Srl", indirizzo: "Via Roma 1", cap: "80100", comune: "Napoli", provincia: "NA", partita_iva: "01234567890", telefono: "081000000", email: "info@esempio.it", pec: "esempio@pec.it", sito: "www.esempio.it", sede_operativa: "", whatsapp: "", iban: "IT00X0000000000000000000000", banca: "Banca" } as unknown as DatiAzienda;
@@ -49,5 +49,43 @@ describe("recupero crediti", () => {
     expect(h.indexOf("<img")).toBeLessThan(h.indexOf("Ufficio Amministrazione"));
     expect(h.indexOf("border-top")).toBeLessThan(h.indexOf("P.IVA e C.F."));
     expect(h).not.toContain("--<br>");
+  });
+  it("il numero dell'avviso sale finché resta aperta una delle rate già sollecitate, poi riparte da I", () => {
+    expect(prossimoNumero([], ["a"])).toBe(1);
+    expect(prossimoNumero([{ scadenze: ["a", "b"] }, { scadenze: ["a"] }], ["a", "c"])).toBe(3);
+    expect(prossimoNumero([{ scadenze: ["a", "b"] }], ["c"])).toBe(1);
+  });
+  const rata = (id: string, cliente: string, scadenza: string, residuo: number, altro: Partial<RataPerSollecito> = {}): RataPerSollecito => ({
+    id, documento_id: `doc-${id}`, origine: "documento", anagrafica_id: cliente, verso: "incasso", data_scadenza: scadenza, importo: residuo, residuo,
+    ragione_sociale: cliente, documento_numero: 5, documento_anno: 2026, documento_serie: "", documento_data: "2026-11-01", riferimento_esterno: null, ...altro,
+  });
+  const schede = [
+    { id: "A", ragione_sociale: "Alfa", email: "a@a.it" }, { id: "B", ragione_sociale: "Beta", email: "", pec: "" },
+    { id: "C", ragione_sociale: "Gamma", email: "c@c.it", esonera_recupero_crediti: true }, { id: "D", ragione_sociale: "Delta", email: "d@d.it" },
+  ];
+  it("un cliente per riga con tutte le sue rate scadute, anche quelle di Mexal; fuori le saldate, i pagamenti e le non scadute", () => {
+    const elenco = clientiDaSollecitare([
+      rata("1", "A", "2026-12-01", 100), rata("2", "A", "2026-11-01", 50, { origine: "mexal", documento_id: null, documento_numero: null, riferimento_esterno: "FE 77" }),
+      rata("3", "A", "2026-12-31", 999), rata("4", "A", "2026-10-01", 0), rata("5", "A", "2026-10-01", 80, { verso: "pagamento" }),
+    ], schede, [], "2026-12-29");
+    expect(elenco).toHaveLength(1);
+    expect(elenco[0]).toMatchObject({ cliente: "Alfa", totale: 150, piuVecchia: "2026-11-01", numeroAvviso: 1, stato: "da_inviare", tra: 0 });
+    expect(elenco[0].fatture.map((f) => [f.numero, f.daMexal])).toEqual([["77", true], ["5/2026", false]]);
+  });
+  it("lo stato dice che cosa fare: da inviare, in attesa della settimana, senza email, esonerato", () => {
+    const elenco = clientiDaSollecitare(
+      [rata("1", "A", "2026-12-01", 100), rata("2", "B", "2026-12-01", 100), rata("3", "C", "2026-12-01", 100), rata("4", "D", "2026-12-26", 100)],
+      schede, [{ anagrafica_id: "A", numero_avviso: 1, scadenze: ["1"], creato_il: "2026-12-25T09:00:00Z" }], "2026-12-29");
+    const per = Object.fromEntries(elenco.map((c) => [c.cliente, c]));
+    expect(per.Alfa).toMatchObject({ stato: "in_attesa", tra: 3, numeroAvviso: 2, ultimoAvviso: "2026-12-25" });
+    expect(per.Beta.stato).toBe("senza_email");
+    expect(per.Gamma.stato).toBe("esonerato");
+    expect(per.Delta).toMatchObject({ stato: "in_attesa", tra: 2 });   // scaduta da 3 giorni: il primo avviso parte al quinto
+  });
+  it("se delle fatture di Mexal manca il PDF il testo non promette copie che non ci sono", () => {
+    const base = { numeroAvviso: 1, alGiorno: "2026-12-29", cliente: "C", fatture: [f("1", "2026-12-01", 50), f("2", "2026-12-02", 60)] };
+    expect(emailSollecito({ ...base, copieAllegate: 0 }, azienda).testo).toContain("copia delle fatture è disponibile a richiesta");
+    expect(emailSollecito({ ...base, copieAllegate: 1 }, azienda).testo).toContain("copia delle fatture più recenti");
+    expect(emailSollecito(base, azienda).testo).toContain("copia di ciascuna fattura");
   });
 });

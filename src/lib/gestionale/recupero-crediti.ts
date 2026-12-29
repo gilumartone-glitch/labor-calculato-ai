@@ -6,6 +6,8 @@
  * Qui ci sono solo le regole e il testo: niente invii.
  */
 import { nomeNeiMessaggi, type DatiAzienda } from "./fattura-pa";
+// l'HTML lo compone lo stesso file che usa la funzione di invio: anteprima e email vera sono identiche
+export { FONT_EMAIL, htmlSollecito } from "../../../supabase/functions/_shared/email-sollecito";
 
 export const GIORNI_PRIMO_AVVISO = 5;
 export const GIORNI_TRA_AVVISI = 7;
@@ -32,7 +34,11 @@ export function avvisoDovuto(c: { esonerato: boolean; scadenze: string[]; ultimo
 }
 
 export type FatturaScaduta = { numero: string; data: string; scadenza: string; importo: number; residuo: number };
-export type Sollecito = { numeroAvviso: number; alGiorno: string; cliente: string; fatture: FatturaScaduta[] };
+export type Sollecito = {
+  numeroAvviso: number; alGiorno: string; cliente: string; fatture: FatturaScaduta[];
+  /** quante copie di fattura sono davvero allegate: delle fatture nate in Mexal il PDF non c'è. Se manca: tutte. */
+  copieAllegate?: number;
+};
 
 const dataIt = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 const euro = (n: number) => `${n.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always" } as unknown as Intl.NumberFormatOptions)} €`;
@@ -50,8 +56,6 @@ export function calceAzienda(a: Pick<DatiAzienda, "denominazione" | "indirizzo" 
   ].filter(Boolean);
 }
 
-/** Il carattere dei documenti stampati (Ubuntu), con i ripieghi per i programmi di posta che non lo hanno. */
-export const FONT_EMAIL = "Ubuntu, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
 /**
  * Oggetto e testo dell'avviso, in tono formale. UNA email per cliente con tutte le sue fatture scadute, mai una per fattura.
@@ -83,7 +87,11 @@ export function emailSollecito(s: Sollecito, azienda: DatiAzienda): { oggetto: s
     "",
     `Totale scaduto al ${dataIt(s.alGiorno)}: ${euro(totale)}`,
     "",
-    `Alleghiamo ${una ? "copia della fattura" : "copia di ciascuna fattura"} e il Vostro estratto conto aggiornato.`,
+    (s.copieAllegate ?? s.fatture.length) >= s.fatture.length
+      ? `Alleghiamo ${una ? "copia della fattura" : "copia di ciascuna fattura"} e il Vostro estratto conto aggiornato.`
+      : (s.copieAllegate ?? 0) > 0
+        ? "Alleghiamo il Vostro estratto conto aggiornato e copia delle fatture più recenti; le altre sono disponibili a richiesta."
+        : "Alleghiamo il Vostro estratto conto aggiornato; copia delle fatture è disponibile a richiesta.",
     ...(banca.length ? ["", ...banca] : []),
     "",
     "Qualora il pagamento fosse già stato disposto, Vi preghiamo di considerare priva di effetto la presente e di trasmetterci copia della contabile. Restiamo a disposizione per ogni chiarimento.",
@@ -99,19 +107,73 @@ export function emailSollecito(s: Sollecito, azienda: DatiAzienda): { oggetto: s
   return { oggetto: `${romano} avviso - ${cosa} - ${una ? `fattura n. ${s.fatture[0].numero}` : `${s.fatture.length} fatture scadute`} - ${nomeNeiMessaggi(azienda)}`, testo };
 }
 
-const escHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/* ------------------------------------------------------------------ */
+/* Chi va sollecitato oggi                                             */
+/* ------------------------------------------------------------------ */
+
+/** Quello che serve di una rata dello Scadenzario (anche quelle arrivate da Mexal, che non hanno un documento). */
+export type RataPerSollecito = {
+  id: string; documento_id: string | null; origine?: "documento" | "mexal"; anagrafica_id: string | null; verso: "incasso" | "pagamento";
+  data_scadenza: string; importo: number; residuo: number; ragione_sociale: string | null;
+  documento_numero: number | null; documento_anno: number | null; documento_serie: string; documento_data: string; riferimento_esterno: string | null;
+};
+export type SollecitoPassato = { anagrafica_id: string; numero_avviso: number; scadenze: string[]; creato_il: string };
+export type FatturaDaSollecitare = FatturaScaduta & { scadenza_id: string; documento_id: string | null; daMexal: boolean };
+export type StatoSollecito = "da_inviare" | "in_attesa" | "esonerato" | "senza_email";
+export type ClienteDaSollecitare = {
+  anagrafica_id: string; cliente: string; email: string; esonerato: boolean;
+  fatture: FatturaDaSollecitare[]; totale: number; piuVecchia: string;
+  numeroAvviso: number; ultimoAvviso: string | null; stato: StatoSollecito;
+  /** giorni che mancano al prossimo avviso (0 = oggi) */
+  tra: number;
+};
+
+/** Il numero del prossimo avviso: uno in più di quelli già mandati per almeno una delle stesse rate. Saldate tutte, si riparte da I. */
+export function prossimoNumero(passati: Pick<SollecitoPassato, "scadenze">[], rateAperte: string[]): number {
+  const aperte = new Set(rateAperte);
+  return 1 + passati.filter((p) => p.scadenze.some((id) => aperte.has(id))).length;
+}
+
+const numeroFattura = (r: RataPerSollecito): string =>
+  r.documento_numero != null ? `${r.documento_numero}${r.documento_serie ? `/${r.documento_serie}` : ""}/${r.documento_anno ?? ""}`.replace(/\/$/, "")
+    : (r.riferimento_esterno ?? "").replace(/^\S+\s/, "").trim() || "—";
+
 /**
- * Lo stesso testo in HTML, col carattere dei documenti e il logo subito dopo i saluti. `logo` è l'indirizzo dell'immagine
- * (nell'invio vero `cid:…`). I dati in calce escono più piccoli e grigi.
+ * Un cliente per riga, con tutte le sue rate scadute da incassare (anche quelle di Mexal), dal credito più vecchio.
+ * Solo importi ancora da incassare: le rate saldate e le note di credito non entrano.
  */
-export function htmlSollecito(testo: string, logo: string | null): string {
-  const righe = testo.split("\n");
-  const saluti = righe.findIndex((r) => /^Distinti saluti/.test(r));
-  const calce = righe.indexOf("--");
-  const blocco = (r: string[]) => r.map(escHtml).join("<br>");
-  const corpo = saluti < 0 ? righe : righe.slice(0, saluti + 1);
-  const firma = saluti < 0 ? [] : righe.slice(saluti + 1, calce < 0 ? undefined : calce).filter((r, i, a) => r !== "" || i < a.length - 1);
-  const piede = calce < 0 ? [] : righe.slice(calce + 1);
-  const img = logo ? `<img src="${escHtml(logo)}" alt="Logo" style="max-width:240px;max-height:120px;width:auto;height:auto;display:block;margin:10px 0">` : "";
-  return `<div style="font-family:${FONT_EMAIL};font-size:14px;line-height:1.55;color:#1b1b1b"><div>${blocco(corpo)}</div>${img}<div>${blocco(firma)}</div>${piede.length ? `<div style="margin-top:14px;padding-top:10px;border-top:1px solid #cfd8dc;font-size:12px;line-height:1.5;color:#555">${blocco(piede)}</div>` : ""}</div>`;
+export function clientiDaSollecitare(
+  rate: RataPerSollecito[],
+  anagrafiche: { id: string; ragione_sociale: string; email?: string | null; pec?: string | null; esonera_recupero_crediti?: boolean }[],
+  passati: SollecitoPassato[], oggi: string,
+): ClienteDaSollecitare[] {
+  const scheda = new Map(anagrafiche.map((a) => [a.id, a]));
+  const perCliente = new Map<string, RataPerSollecito[]>();
+  for (const r of rate) {
+    if (r.verso !== "incasso" || !r.anagrafica_id || r.residuo <= 0.004 || r.data_scadenza.slice(0, 10) >= oggi) continue;
+    perCliente.set(r.anagrafica_id, [...(perCliente.get(r.anagrafica_id) ?? []), r]);
+  }
+  const elenco: ClienteDaSollecitare[] = [];
+  for (const [id, sue] of perCliente) {
+    const a = scheda.get(id);
+    const fatture = sue.sort((x, y) => x.data_scadenza.localeCompare(y.data_scadenza)).map((r) => ({
+      scadenza_id: r.id, documento_id: r.documento_id, daMexal: r.origine === "mexal" || !r.documento_id,
+      numero: numeroFattura(r), data: (r.documento_data ?? "").slice(0, 10), scadenza: r.data_scadenza.slice(0, 10), importo: r.importo, residuo: r.residuo,
+    }));
+    const miei = passati.filter((p) => p.anagrafica_id === id).sort((x, y) => y.creato_il.localeCompare(x.creato_il));
+    const inCorso = miei.filter((p) => p.scadenze.some((s) => fatture.some((f) => f.scadenza_id === s)));
+    const ultimoAvviso = inCorso[0]?.creato_il.slice(0, 10) ?? null;
+    const esonerato = Boolean(a?.esonera_recupero_crediti);
+    const email = (a?.email ?? "").trim() || (a?.pec ?? "").trim();
+    const piuVecchia = fatture[0].scadenza;
+    const tra = ultimoAvviso ? Math.max(0, GIORNI_TRA_AVVISI - giorniTra(ultimoAvviso, oggi)) : Math.max(0, GIORNI_PRIMO_AVVISO - giorniTra(piuVecchia, oggi));
+    elenco.push({
+      anagrafica_id: id, cliente: a?.ragione_sociale ?? sue[0].ragione_sociale ?? "—", email, esonerato, fatture,
+      totale: Math.round(fatture.reduce((t, f) => t + f.residuo, 0) * 100) / 100, piuVecchia,
+      numeroAvviso: prossimoNumero(miei, fatture.map((f) => f.scadenza_id)), ultimoAvviso,
+      stato: esonerato ? "esonerato" : !email ? "senza_email" : tra === 0 ? "da_inviare" : "in_attesa", tra,
+    });
+  }
+  const ordine: Record<StatoSollecito, number> = { da_inviare: 0, senza_email: 1, in_attesa: 2, esonerato: 3 };
+  return elenco.sort((x, y) => ordine[x.stato] - ordine[y.stato] || x.piuVecchia.localeCompare(y.piuVecchia));
 }

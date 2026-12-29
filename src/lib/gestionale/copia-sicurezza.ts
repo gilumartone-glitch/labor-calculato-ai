@@ -49,6 +49,7 @@ export const TABELLE_COPIA: { nome: string; ordine: string[]; facoltativa?: bool
   { nome: "gest_sdi_ricevute", ordine: ["id"], facoltativa: true, pagina: 100 },
   { nome: "gest_fatture_ricevute_registrate", ordine: ["storica_id"], facoltativa: true },
   { nome: "gest_ddt_fatturati", ordine: ["ddt_id"], facoltativa: true },
+  { nome: "gest_solleciti", ordine: ["id"], facoltativa: true },
   { nome: "gest_sdi_controlli", ordine: ["id"], facoltativa: true },
   { nome: "gest_reparti", ordine: ["codice"], facoltativa: true },
   { nome: "gest_attributi", ordine: ["codice"], facoltativa: true },
@@ -199,5 +200,5 @@ export const ETICHETTA_TABELLA: Record<string, string> = {
   gest_numeratori: "Numeratori", gest_documenti: "Documenti", gest_documenti_righe: "Righe dei documenti",
   gest_documenti_righe_pezze: "Pezze nelle righe", gest_movimenti: "Movimenti di magazzino", gest_scadenze: "Scadenze",
   gest_pagamenti: "Incassi e pagamenti", gest_prima_nota: "Prima nota", gest_storico: "Storico delle modifiche",
-  gest_email_inviate: "Email inviate", gest_caselle_email: "Caselle email", gest_fatture_storiche: "Archivio fatture", gest_reparti: "Reparti", gest_attributi: "Attributi dei prodotti", gest_attributi_valori: "Valori degli attributi", gest_fatture_ricevute_registrate: "Fatture fornitori registrate dallo SDI", gest_ddt_fatturati: "DDT in entrata fatturati", gest_registrazioni_storiche: "Prima nota di Mexal", gest_autofatture: "Autofatture", gest_sdi_invii: "Invii allo SDI", gest_sdi_ricevute: "Fatture in arrivo dallo SDI", gest_sdi_controlli: "Controlli automatici SDI",
+  gest_solleciti: "Avvisi di recupero crediti", gest_email_inviate: "Email inviate", gest_caselle_email: "Caselle email", gest_fatture_storiche: "Archivio fatture", gest_reparti: "Reparti", gest_attributi: "Attributi dei prodotti", gest_attributi_valori: "Valori degli attributi", gest_fatture_ricevute_registrate: "Fatture fornitori registrate dallo SDI", gest_ddt_fatturati: "DDT in entrata fatturati", gest_registrazioni_storiche: "Prima nota di Mexal", gest_autofatture: "Autofatture", gest_sdi_invii: "Invii allo SDI", gest_sdi_ricevute: "Fatture in arrivo dallo SDI", gest_sdi_controlli: "Controlli automatici SDI",
 };

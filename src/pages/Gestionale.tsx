@@ -30,6 +30,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { gestisciTasto } from "@/lib/gestionale/tastiera";
 import { ascoltaIndietro, qualcosaAperto } from "@/lib/indietro";
 import { RecuperoCreditiTab } from "@/components/gestionale/RecuperoCreditiTab";
+import { AssociaCompetenzeTab } from "@/components/gestionale/AssociaCompetenzeTab";
 import { ModificaMassivaDialog } from "@/components/gestionale/ModificaMassivaDialog";
 import { AttributiTab } from "@/components/gestionale/AttributiTab";
 import { RepartiTab } from "@/components/gestionale/RepartiTab";
@@ -88,7 +89,7 @@ const variabiliArea = (codice: string): Record<string, string> => {
 };
 const stileArea = (codice: string) => variabiliArea(codice) as React.CSSProperties;
 const MACRO: { codice: string; nome: string; icona: typeof Boxes; schede: { valore: string; nome: string }[] }[] = [
-  { codice: "contabilita", nome: "Contabilità", icona: Landmark, schede: [{ valore: "cont-generale", nome: "Cassa e competenze" }, { valore: "banche", nome: "Banche" }, { valore: "scadenzario", nome: "Scadenzario" }, { valore: "recupero", nome: "Recupero crediti" }, { valore: "cont-stipendi", nome: "Stipendi" }, { valore: "estratto-conto", nome: "Estratto conto" }, { valore: "prima-nota", nome: "Prima nota" }, { valore: "registri-iva", nome: "Registri IVA" }] },
+  { codice: "contabilita", nome: "Contabilità", icona: Landmark, schede: [{ valore: "cont-generale", nome: "Cassa e competenze" }, { valore: "banche", nome: "Banche" }, { valore: "scadenzario", nome: "Scadenzario" }, { valore: "recupero", nome: "Recupero crediti" }, { valore: "associa-competenze", nome: "Associa competenze" }, { valore: "cont-stipendi", nome: "Stipendi" }, { valore: "estratto-conto", nome: "Estratto conto" }, { valore: "prima-nota", nome: "Prima nota" }, { valore: "registri-iva", nome: "Registri IVA" }] },
   { codice: "magazzino", nome: "Magazzino", icona: Warehouse, schede: [{ valore: "articoli", nome: "Articoli e varianti" }, { valore: "movimenti", nome: "Movimenti" }, { valore: "inventario", nome: "Inventario" }, { valore: "attributi", nome: "Attributi" }, { valore: "reparti", nome: "Reparti" }, { valore: "mag-scorte", nome: "Scorte e sfridi" }] },
   { codice: "documenti", nome: "Documenti", icona: FileText, schede: [{ valore: "documenti", nome: "Documenti" }] },
   { codice: "anagrafica", nome: "Anagrafica", icona: Users, schede: [{ valore: "anagrafiche", nome: "Clienti e fornitori" }] },
@@ -863,6 +864,9 @@ const Gestionale = () => {
             <TabsContent value="scadenzario">
               <ScadenzarioTab condizioni={condizioni} puoScrivere={puoScrivere} onCondizioniChanged={caricaCondizioni} />
             </TabsContent>
+
+            {/* TEMPORANEA: finito il passaggio da Mexal questa scheda si toglie (vedi associa-competenze.ts) */}
+            <TabsContent value="associa-competenze"><AssociaCompetenzeTab puoScrivere={puoScrivere} /></TabsContent>
 
             <TabsContent value="recupero">
               <RecuperoCreditiTab anagrafiche={anagrafiche} aliquote={aliquote} condizioni={condizioni} puoScrivere={puoScrivere} onAnagraficheChanged={caricaClientiFornitori} />

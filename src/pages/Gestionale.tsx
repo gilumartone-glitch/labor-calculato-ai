@@ -653,7 +653,7 @@ const Gestionale = () => {
   );
 
   return (
-    <div className="min-h-screen bg-background pb-9" data-gestionale ref={radice} style={stileArea(macroAttiva.codice)}>
+    <div className="min-h-screen bg-background md:pb-9" data-gestionale ref={radice} style={stileArea(macroAttiva.codice)}>
       <header className="border-b-4 border-dept bg-paper">
         <div className="w-full px-3 sm:px-6 2xl:px-8 py-3 flex items-center gap-3">
           <Link to="/hub" className="inline-flex items-center gap-1 text-xs uppercase tracking-wider text-muted-foreground hover:text-ink">
@@ -997,7 +997,7 @@ const Gestionale = () => {
       </main>
       <DatiAziendaDialog open={datiAzienda} onOpenChange={setDatiAzienda} />
       <CopiaSicurezzaDialog open={copiaSicurezza} onOpenChange={setCopiaSicurezza} />
-      <footer className="fixed bottom-0 inset-x-0 z-30 border-t-2 border-ink bg-paper/95 backdrop-blur px-3 py-1.5 text-[11px] text-muted-foreground flex flex-wrap gap-x-4 gap-y-0.5 justify-center">
+      <footer className="hidden md:flex fixed bottom-0 inset-x-0 z-30 border-t-2 border-ink bg-paper/95 backdrop-blur px-3 py-1.5 text-[11px] text-muted-foreground flex-wrap gap-x-4 gap-y-0.5 justify-center">
         {[["F10", "salva / conferma"], ["Invio", "campo successivo"], ["↑ ↓ ← →", "campi, pulsanti, righe delle tabelle"], ["Pag↑ Pag↓", "10 righe"], ["Tab", "comando successivo"], ["F1 F2 F3 F4", "aree"], ["Maiusc+F1…", "schede dell'area"], ["F5", "nuovo"], ["F7", "cerca"], ["F6", "trasforma in"], ["F8", "email"], ["F9", "stampa PDF"], ["Ctrl+Invio", "nuova riga"], ["Ctrl+Canc", "togli riga"], ["Esc", "indietro"]].map(([t, d]) => (
           <span key={t}><kbd className="font-mono font-semibold text-foreground border border-ink/30 rounded-sm px-1">{t}</kbd> {d}</span>
         ))}

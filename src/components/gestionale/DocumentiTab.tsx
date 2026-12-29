@@ -4,6 +4,7 @@ import { fattureDaAssociare } from "@/lib/gestionale/sdi";
 import { SceltaVariante } from "./SceltaVariante";
 import { AutofatturaDialog } from "./AutofatturaDialog";
 import { FatturaMexalDialog, RigaFatturaMexal, SceltaPeriodo } from "./FattureMexal";
+import { prenotaLancioFlow } from "@/lib/apri-documento-cliente";
 import { FatturaArchivioDialog, RigaFatturaArchivio } from "./FattureArchivio";
 import { fattureArchivioDelTipo, senzaQuelleInArchivio, type VoceArchivio } from "@/lib/gestionale/archivio-fatture";
 import { fattureDaMexal, nelPeriodo, type FatturaDaMexal, type Periodo } from "@/lib/gestionale/prima-nota-storica";
@@ -27,7 +28,7 @@ import {
   annullaDocumento, calcolaTotali, confermaDocumento, creaDocumento, documentiCollegati, elencoDocumenti,
   chiudiImpegno, famigliaDocumenti, filtraDocumenti, generaScadenze, importoRiga, leggiDocumento, muoveMagazzino, percorsoDocumento, rigaVuota, salvaBozza, modificaConfermato, sommaPezze, testoPercorso, titoloDocumento, trasformaDocumento,
   type AliquotaIva, type Anagrafica, type Documento, type NodoPercorso, type PassoPercorso, type PezzaRiga, type RiepilogoIva, type RigaBozza, type Testata,
-  type TipoDocumento, type TipoRiga,
+  type TipoDocumento, type TipoRiga, TIPO_BREVE, numeroDocumento,
 } from "@/lib/gestionale/documenti";
 import { elencoPezze } from "@/lib/gestionale/api";
 import { anteprimaScadenze, type CondizionePagamento } from "@/lib/gestionale/scadenzario";
@@ -218,11 +219,18 @@ type EditorProps = {
   inviaSubito?: ModoInvio | null;
   /** l'invio automatico si è aperto: chi ha chiesto l'apertura la considera fatta */
   onInvioAperto?: () => void;
+  /** la scheda di lavoro di questo documento è quella che si vede: le altre restano aperte ma ferme */
+  attivo?: boolean;
+  /** il nome da scrivere sulla linguetta della scheda di lavoro */
+  onTitolo?: (titolo: string) => void;
 };
 
 const quandoInvio = (iso: string) => new Date(iso).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, articoli, varianti, puoScrivere, onBack, onApri, onAnagraficheChanged, inviaSubito, onInvioAperto }: EditorProps) => {
+const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, articoli, varianti, puoScrivere, onBack, onApri, onAnagraficheChanged, inviaSubito, onInvioAperto, attivo = true, onTitolo }: EditorProps) => {
+  // più documenti possono essere aperti insieme: ognuno cerca i suoi campi solo dentro la sua scheda di lavoro
+  const attivoRef = useRef(attivo); attivoRef.current = attivo;
+  const qui = useCallback((): ParentNode => document.querySelector<HTMLElement>(`[data-scheda-doc="${documentoId}"]`) ?? document, [documentoId]);
   const [loading, setLoading] = useState(true);
   const [documento, setDocumento] = useState<Documento | null>(null);
   const [testata, setTestata] = useState<Testata | null>(null);
@@ -260,7 +268,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   const rigaDaFocalizzare = useRef<number | null>(null);
   const azioneTastiera = useRef<(a: AzioneTastiera) => void>(() => {});
   useEffect(() => {
-    const ascolta = (e: Event) => azioneTastiera.current((e as CustomEvent<AzioneTastiera>).detail);
+    const ascolta = (e: Event) => { if (attivoRef.current) azioneTastiera.current((e as CustomEvent<AzioneTastiera>).detail); };
     window.addEventListener(EVENTO_TASTIERA, ascolta);
     return () => window.removeEventListener(EVENTO_TASTIERA, ascolta);
   }, []);
@@ -268,17 +276,17 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
     const i = rigaDaFocalizzare.current;
     if (i == null) return;
     rigaDaFocalizzare.current = null;
-    document.querySelector<HTMLElement>(`[data-riga="${i}"] button[role="combobox"]:not(:disabled), [data-riga="${i}"] input:not(:disabled)`)?.focus();
+    qui().querySelector<HTMLElement>(`[data-riga="${i}"] button[role="combobox"]:not(:disabled), [data-riga="${i}"] input:not(:disabled)`)?.focus();
   }, [righe.length]);
   // all'apertura il cursore è già al posto giusto: sul cliente se manca, altrimenti sulla prima riga
   useEffect(() => {
-    if (loading) return;
+    if (loading || !attivoRef.current) return;
     const t = setTimeout(() => {
-      const cliente = document.querySelector<HTMLElement>("[data-gestionale] [data-cliente]:not(:disabled)");
+      const cliente = qui().querySelector<HTMLElement>("[data-cliente]:not(:disabled)");
       const primo = documento?.anagrafica_id
-        ? document.querySelector<HTMLElement>('[data-riga="0"] input:not(:disabled)') ?? cliente
+        ? qui().querySelector<HTMLElement>('[data-riga="0"] input:not(:disabled)') ?? cliente
         : cliente;
-      (primo ?? document.querySelector<HTMLElement>("[data-gestionale] [data-esc]"))?.focus();
+      (primo ?? qui().querySelector<HTMLElement>("[data-esc]"))?.focus();
     }, 50);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -333,6 +341,12 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   const invioAperto = useRef(false);
   const whatsappFatto = useRef(false);
   // la richiesta si legge una volta, all'apertura: poi chi l'ha fatta la ritira (anche dall'indirizzo della pagina)
+  const onTitoloRef = useRef(onTitolo); onTitoloRef.current = onTitolo;
+  useEffect(() => {
+    if (!documento) return;
+    const chi = documento.intestatario?.ragione_sociale ?? anagrafiche.find((a) => a.id === documento.anagrafica_id)?.ragione_sociale ?? "";
+    onTitoloRef.current?.(`${documento.numero != null ? `${TIPO_BREVE[documento.tipo]} ${numeroDocumento(documento)}` : `${TIPO_BREVE[documento.tipo]} bozza`}${chi ? ` · ${chi}` : ""}`);
+  }, [documento, anagrafiche]);
   const modoInvio = useRef<ModoInvio | null>(inviaSubito ?? null);
   // l'anteprima è appena stata guardata in Progettazione, prima di dare il numero: qui non si ripete
   const anteprimaGiaVista = useRef(false);
@@ -344,7 +358,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
     const quale = modo === "whatsapp" ? "[data-whatsapp]" : "[data-email]";
     const t = setTimeout(() => {
       anteprimaGiaVista.current = true;
-      document.querySelector<HTMLButtonElement>(`[data-gestionale] ${quale}, ${quale}`)?.click();
+      qui().querySelector<HTMLButtonElement>(quale)?.click();
       onInvioAperto?.();
     }, 150);
     return () => clearTimeout(t);
@@ -432,7 +446,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
       navigate(`/preventivi?draft=${documento.design_draft_id}`);
     } catch (e) { errore(e); } finally { setOccupato(false); }
   };
-  /** Dalla conferma d'ordine al Flow: si passa dalla scheda di Progettazione, dove si lancia la commessa. */
+  /** Dal preventivo o dalla conferma d'ordine al Flow: si passa dalla scheda di Progettazione, dove il lancio si apre da solo. */
   const alFlow = async () => {
     if (!documento?.design_draft_id) return;
     setOccupato(true);
@@ -442,7 +456,9 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
         toast({ title: "Scheda non più disponibile", description: "In Progettazione questa scheda non c'è più: può essere già stata inviata al Flow, archiviata o di un altro utente.", variant: "destructive" });
         return;
       }
-      toast({ title: `Apro «${scheda.nome}» in Progettazione`, description: "Riepilogo generale › «Trasforma in commessa nel Flow»." });
+      // in Progettazione il lancio parte da solo; dal preventivo nasce prima la conferma d'ordine, col numero automatico
+      prenotaLancioFlow(documento.design_draft_id);
+      toast({ title: `Apro «${scheda.nome}» in Progettazione`, description: documento.tipo === "preventivo" ? "Creo la conferma d'ordine col numero automatico e apro l'invio al Flow." : "Apro l'invio al Flow." });
       navigate(`/preventivi?draft=${documento.design_draft_id}`);
     } catch (e) { errore(e); } finally { setOccupato(false); }
   };
@@ -628,7 +644,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
       {/* Barra del documento */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <Button size="sm" variant="ghost" data-esc onClick={indietro}><ArrowLeft className="w-4 h-4 mr-1" /> Elenco</Button>
+          <Button size="sm" variant="ghost" data-esc onClick={indietro} title="Chiude questa scheda di lavoro e torna all'elenco (Esc)"><ArrowLeft className="w-4 h-4 mr-1" /> Chiudi</Button>
           <h2 className="font-display text-xl font-semibold truncate">{titoloDocumento(documento)}</h2>
           <Badge variant={STATO_VARIANT[documento.stato]}>{documento.stato}</Badge>
         </div>
@@ -675,8 +691,8 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
               <FileCode2 className="w-4 h-4 mr-1" /> Autofattura
             </Button>
           )}
-          {puoScrivere && documento.tipo === "ordine" && documento.stato === "confermato" && documento.design_draft_id && (
-            <Button size="sm" variant="outline" disabled={occupato} onClick={alFlow} title="Apre la scheda di Progettazione di questo ordine, da dove si lancia la commessa nel Flow">
+          {puoScrivere && (documento.tipo === "ordine" || documento.tipo === "preventivo") && documento.stato === "confermato" && documento.design_draft_id && (
+            <Button size="sm" variant="outline" disabled={occupato} onClick={alFlow} title={documento.tipo === "preventivo" ? "Manda il lavoro al Flow: la conferma d'ordine nasce da sola, col numero automatico" : "Apre la scheda di Progettazione di questo ordine e l'invio al Flow"}>
               <Workflow className="w-4 h-4 mr-1" /> Manda al Flow
             </Button>
           )}
@@ -1188,7 +1204,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
 /* ------------------------------------------------------------------ */
 /* Elenco documenti                                                    */
 /* ------------------------------------------------------------------ */
-const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, puoScrivere, onAnagraficheChanged, documentoIniziale, inviaSubito, onInvioAperto }: {
+const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, puoScrivere, onAnagraficheChanged, documentoIniziale, richiestaApertura, inviaSubito, onInvioAperto }: {
   anagrafiche: Anagrafica[];
   aliquote: AliquotaIva[];
   condizioni: CondizionePagamento[];
@@ -1198,6 +1214,8 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
   onAnagraficheChanged: () => void;
   /** Documento da aprire subito (es. arrivando da Progettazione). */
   documentoIniziale?: string | null;
+  /** cambia a ogni richiesta di apertura, anche dello stesso documento */
+  richiestaApertura?: number;
   inviaSubito?: ModoInvio | null;
   onInvioAperto?: () => void;
 }) => {
@@ -1211,7 +1229,40 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
   ultimoPerFamiglia.current[isPassivo(tipo) ? "entrata" : "uscita"] = tipo;
   const [documenti, setDocumenti] = useState<Documento[]>([]);
   const [loading, setLoading] = useState(true);
-  const [aperto, setAperto] = useState<string | null>(documentoIniziale ?? null);
+  // Schede di lavoro: più documenti aperti insieme, ognuno nella sua linguetta. `aperto` è quello che si vede (null = l'elenco).
+  const [schede, setSchede] = useState<{ id: string; titolo: string }[]>(() => (documentoIniziale ? [{ id: documentoIniziale, titolo: "Documento" }] : []));
+  const [aperto, setApertoGrezzo] = useState<string | null>(documentoIniziale ?? null);
+  const setAperto = useCallback((id: string | null) => {
+    if (id) setSchede((l) => (l.some((x) => x.id === id) ? l : [...l, { id, titolo: "Documento" }]));
+    setApertoGrezzo(id);
+  }, []);
+  const chiudiScheda = useCallback((id: string) => {
+    setSchede((l) => l.filter((x) => x.id !== id));
+    setApertoGrezzo((a) => (a === id ? null : a));
+  }, []);
+  const titolaScheda = useCallback((id: string, titolo: string) => setSchede((l) => l.map((x) => (x.id === id && x.titolo !== titolo ? { ...x, titolo } : x))), []);
+  // un documento chiesto da fuori (Prima nota, Estratto conto, Progettazione) si apre in una scheda nuova, senza chiudere le altre
+  const primaRichiesta = useRef(true);
+  useEffect(() => {
+    if (primaRichiesta.current) { primaRichiesta.current = false; return; }
+    if (documentoIniziale) setAperto(documentoIniziale);
+  }, [documentoIniziale, richiestaApertura, setAperto]);
+  // Alt+Pag↓ e Alt+Pag↑ passano da una scheda di lavoro all'altra (l'elenco è la prima)
+  const radiceSchede = useRef<HTMLDivElement>(null);
+  const giro = useRef<(string | null)[]>([]); giro.current = [null, ...schede.map((x) => x.id)];
+  const apertoRef = useRef(aperto); apertoRef.current = aperto;
+  useEffect(() => {
+    const giu = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || (e.key !== "PageDown" && e.key !== "PageUp")) return;
+      if (!radiceSchede.current || radiceSchede.current.closest("[hidden]") || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      const l = giro.current; if (l.length < 2) return;
+      e.preventDefault(); e.stopPropagation();
+      const i = l.indexOf(apertoRef.current);
+      setApertoGrezzo(l[(i + (e.key === "PageDown" ? 1 : l.length - 1)) % l.length]);
+    };
+    window.addEventListener("keydown", giu, true);
+    return () => window.removeEventListener("keydown", giu, true);
+  }, []);
   const [creando, setCreando] = useState(false);
   const [famiglia, setFamiglia] = useState<Map<string, NodoPercorso>>(new Map());
   const [ricerca, setRicerca] = useState("");
@@ -1253,7 +1304,8 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
     if (aperto || loading) return;
     const t = setTimeout(() => {
       if (document.activeElement && document.activeElement !== document.body && !document.activeElement.matches("[data-esc], [data-f10], [data-elenco]")) return;
-      document.querySelector<HTMLElement>("[data-gestionale] [data-elenco]")?.focus();
+      if (radiceSchede.current?.closest("[hidden]")) return;
+      radiceSchede.current?.querySelector<HTMLElement>("[data-elenco]")?.focus();
     }, 50);
     return () => clearTimeout(t);
   }, [aperto, loading, documenti]);
@@ -1296,24 +1348,47 @@ const DocumentiTab = ({ anagrafiche, aliquote, condizioni, articoli, varianti, p
     try { setAperto(await creaDocumento(tipo)); } catch (e) { errore(e); } finally { setCreando(false); }
   };
 
-  if (aperto) {
-    return (
-      <DocumentoEditor
-        key={aperto}
-        documentoId={aperto}
-        anagrafiche={anagrafiche} aliquote={aliquote} condizioni={condizioni} articoli={articoli} varianti={varianti}
-        puoScrivere={puoScrivere}
-        onBack={() => setAperto(null)}
-        onApri={(id, t) => { setTipo(t); setAperto(id); }}
-        inviaSubito={aperto === documentoIniziale ? inviaSubito : null}
-        onInvioAperto={onInvioAperto}
-        onAnagraficheChanged={onAnagraficheChanged}
-      />
-    );
-  }
+  /** Le linguette delle schede di lavoro e i documenti aperti: quelli che non si vedono restano montati, col loro lavoro a metà. */
+  const lavoro = (
+    <>
+      {schede.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 border-b-2 border-dept pb-1" role="group" aria-label="Schede di lavoro">
+          <button type="button" aria-pressed={aperto === null} onClick={() => setApertoGrezzo(null)}
+            className={`h-9 rounded-sm border-2 px-3 text-sm font-semibold ${aperto === null ? "border-dept bg-dept text-dept-foreground" : "border-ink/20 bg-muted text-foreground hover:bg-muted/70"}`}>
+            Elenco
+          </button>
+          {schede.map((x) => (
+            <span key={x.id} className={`inline-flex items-center h-9 rounded-sm border-2 text-sm ${aperto === x.id ? "border-dept bg-dept text-dept-foreground" : "border-ink/20 bg-muted text-foreground"}`}>
+              <button type="button" aria-pressed={aperto === x.id} onClick={() => setApertoGrezzo(x.id)} className="h-full max-w-[18rem] truncate rounded-sm px-3 font-semibold" title={x.titolo}>{x.titolo}</button>
+              <button type="button" onClick={() => { const b = document.querySelector<HTMLElement>(`[data-scheda-doc="${x.id}"] [data-esc]`); if (b) b.click(); else chiudiScheda(x.id); }} className="h-full rounded-sm px-2 opacity-70 hover:opacity-100" aria-label={`Chiudi la scheda ${x.titolo}`} title="Chiudi la scheda">×</button>
+            </span>
+          ))}
+          <span className="ml-auto hidden lg:inline text-xs text-muted-foreground">Alt+Pag↓ / Alt+Pag↑ cambia scheda</span>
+        </div>
+      )}
+      {schede.map((x) => (
+        <div key={x.id} data-scheda-doc={x.id} hidden={aperto !== x.id}>
+          <DocumentoEditor
+            documentoId={x.id}
+            attivo={aperto === x.id}
+            onTitolo={(t) => titolaScheda(x.id, t)}
+            anagrafiche={anagrafiche} aliquote={aliquote} condizioni={condizioni} articoli={articoli} varianti={varianti}
+            puoScrivere={puoScrivere}
+            onBack={() => chiudiScheda(x.id)}
+            onApri={(id, t) => { setTipo(t); setAperto(id); }}
+            inviaSubito={x.id === documentoIniziale ? inviaSubito : null}
+            onInvioAperto={onInvioAperto}
+            onAnagraficheChanged={onAnagraficheChanged}
+          />
+        </div>
+      ))}
+    </>
+  );
+  if (aperto) return <div ref={radiceSchede} className="space-y-3">{lavoro}</div>;
 
   return (
-    <div className="space-y-4">
+    <div ref={radiceSchede} className="space-y-4">
+      {lavoro}
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* due porte grandi: Uscita (verso i clienti) ed Entrata (dai fornitori); dentro, i documenti di quella famiglia */}
         <div className="w-full space-y-2">

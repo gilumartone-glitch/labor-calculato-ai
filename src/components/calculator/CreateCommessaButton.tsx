@@ -6,8 +6,9 @@ import { Workflow, Loader2, PackageCheck } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { documentiCorrenti, documentiDellaScheda, numeroConData, ordineDaPreventivo, type DocumentoScheda } from "@/lib/gestionale/da-progettazione";
-import { numeroDocumento } from "@/lib/gestionale/documenti";
-import { avvisaDocumentiScheda, chiediDocumentoCliente, schedaAttivaId } from "@/lib/apri-documento-cliente";
+import { usePermissions } from "@/hooks/usePermissions";
+import { confermaDocumento, numeroDocumento } from "@/lib/gestionale/documenti";
+import { ascoltaOrdinePronto, avvisaDocumentiScheda, chiediDocumentoCliente, prendiLancioFlow, schedaAttivaId } from "@/lib/apri-documento-cliente";
 import {
   Dialog,
   DialogContent,
@@ -1124,14 +1125,67 @@ export const CreateCommessaButton = ({
   const [senzaOrdine, setSenzaOrdine] = useState<{ docs: DocumentoScheda[]; occupato: boolean } | null>(null);
   const [ordineAMano, setOrdineAMano] = useState("");
   const apriLancio = () => { patch({ warehouseOnly: false, ...resetLaunchFilters() }); handleOpenChange(true); };
+  const { can: puo } = usePermissions();
+  /** Questo pulsante ha chiesto la conferma d'ordine e aspetta che prenda il numero per proseguire. */
+  const aspettaOrdine = useRef(false);
+  const [preparo, setPreparo] = useState(false);
+  /**
+   * «Invia al Flow» non si ferma più a chiedere l'ordine: la conferma d'ordine nasce da sola, col numero automatico.
+   *  - c'è già confermata → si lancia;  - è in bozza → prende il numero;  - c'è il preventivo → diventa ordine;
+   *  - non c'è niente → nasce dalla scheda (col cliente della scheda; se manca lo si sceglie).
+   * Resta la finestra di prima solo se qualcosa non riesce o se chi lancia non può scrivere nel Gestionale.
+   */
   const controllaOrdine = async () => {
+    if (preparo) return;
     let docs: DocumentoScheda[] = [];
-    try { docs = await documentiDellaScheda(schedaAttivaId()); } catch { /* senza accesso al Gestionale: si chiede il numero a mano */ }
-    const { ordine } = documentiCorrenti(docs);
+    let leggibile = true;
+    try { docs = await documentiDellaScheda(schedaAttivaId()); } catch { leggibile = false; /* senza accesso al Gestionale: si chiede il numero a mano */ }
+    const { preventivo, ordine } = documentiCorrenti(docs);
     if (ordine?.stato === "confermato") { ordineVerificato.current = numeroConData(ordine); apriLancio(); return; }
-    setOrdineAMano((ppOrder || String((readDesignState() as { passepartoutOrder?: string }).passepartoutOrder ?? "")).trim());
-    setSenzaOrdine({ docs, occupato: false });
+    const aMano = (ppOrder || String((readDesignState() as { passepartoutOrder?: string }).passepartoutOrder ?? "")).trim();
+    const ripiego = () => { setOrdineAMano(aMano); setSenzaOrdine({ docs, occupato: false }); };
+    if (!leggibile || !puo("gestionale", "write")) { ripiego(); return; }
+    // l'ordine è stato fatto fuori dal Gestionale (Passepartout) ed è già scritto sulla scheda: vale quello
+    if (!ordine && !preventivo && aMano) { ordineVerificato.current = aMano; apriLancio(); return; }
+    setPreparo(true);
+    try {
+      let pronto: { numero: number | null; anno: number | null; serie: string; data: string } | null = null;
+      if (ordine) pronto = await confermaDocumento(ordine.id);
+      else if (preventivo) {
+        if (preventivo.stato === "bozza") await confermaDocumento(preventivo.id);
+        pronto = await ordineDaPreventivo(preventivo.id);
+      }
+      if (pronto) {
+        avvisaDocumentiScheda();
+        toast.success(`Conferma d'ordine n. ${numeroDocumento(pronto)} creata col numero automatico`);
+        ordineVerificato.current = numeroConData(pronto); apriLancio();
+        return;
+      }
+      // niente documenti: la conferma d'ordine nasce dalla scheda, nel Riepilogo (lì ci sono i conti)
+      aspettaOrdine.current = true;
+      chiediDocumentoCliente("ordine", true);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e));
+      avvisaDocumentiScheda();
+      try { docs = await documentiDellaScheda(schedaAttivaId()); } catch { /* resta l'elenco di prima */ }
+      setOrdineAMano(aMano); setSenzaOrdine({ docs, occupato: false });
+    } finally { setPreparo(false); }
   };
+  const controllaOrdineRef = useRef(controllaOrdine); controllaOrdineRef.current = controllaOrdine;
+  // la conferma d'ordine chiesta da questo pulsante ha preso il numero: il lancio prosegue
+  useEffect(() => ascoltaOrdinePronto((numero) => {
+    if (!aspettaOrdine.current) return;
+    aspettaOrdine.current = false;
+    ordineVerificato.current = numero; apriLancio();
+  }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // arrivando dal Gestionale con «Manda al Flow»: il lancio parte da solo sulla scheda giusta
+  useEffect(() => {
+    if (!richiedeOrdine) return;
+    const prova = () => { if (prendiLancioFlow()) void controllaOrdineRef.current(); };
+    const t = setTimeout(prova, 900);
+    window.addEventListener("officina:draft-state-loaded", prova);
+    return () => { clearTimeout(t); window.removeEventListener("officina:draft-state-loaded", prova); };
+  }, [richiedeOrdine]);
   const ordineDalPreventivo = async (preventivoId: string) => {
     setSenzaOrdine((s) => (s ? { ...s, occupato: true } : s));
     try {
@@ -1156,7 +1210,7 @@ export const CreateCommessaButton = ({
     <div className={wrapperClassName ?? "inline-flex items-center gap-2"}>
       <button
         type="button"
-        disabled={disabled}
+        disabled={disabled || preparo}
         className={triggerClassName ?? triggerClass}
         title={label}
         onClick={() => { if (richiedeOrdine) void controllaOrdine(); else apriLancio(); }}

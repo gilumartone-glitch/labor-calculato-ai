@@ -166,6 +166,13 @@ describe("righe, elenchi, sezioni", () => {
     premi($("r2"), "Enter");
     expect(apri).toHaveBeenCalledTimes(1);
   });
+  it("con cinque aree i tasti funzione si fermano a F4: F5 resta «nuovo», le Impostazioni si aprono con Alt+5", () => {
+    monta(`<button data-macro="5" id="imp"></button><button data-macro="1" id="m1"></button><button data-macro="2" id="m2"></button><button data-macro="3" id="m3"></button><button data-macro="4" id="m4"></button><input id="a">`);
+    const premuti: string[] = [];
+    for (const id of ["imp", "m1", "m2", "m3", "m4"]) $(id).addEventListener("click", () => premuti.push(id));
+    premi($("a"), "F4"); premi($("a"), "F5"); premi($("a"), "5", { altKey: true });
+    expect(premuti).toEqual(["m4", "imp"]);
+  });
   it("Alt+1 2 3 aprono le aree, da Alt+4 le schede dell'area, anche quelle non attive", () => {
     monta(`<button data-macro id="m1"></button><button data-macro id="m2"></button><button data-macro id="m3"></button>
       <div role="tablist"><button role="tab" id="s1" tabindex="0"></button><button role="tab" id="s2" tabindex="-1"></button></div><input id="a">`);

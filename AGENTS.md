@@ -210,3 +210,23 @@
 ### Chi entra nel Gestionale (29/12/2026)
 - Regola del titolare: nel Gestionale entra SOLO chi ha il permesso acceso sulla pagina «gestionale», amministratori compresi, e con l'account attivo. Lo decidono `can("gestionale")` in `usePermissions` e `has_permission(…, 'gestionale', …)` nel database: non rimettere la scorciatoia dell'amministratore per questa pagina. Le impostazioni riservate (SDI, chiavi, copia notturna) restano in più solo dell'amministratore.
 - Conseguenza: listino di Vendite, magazzino unico, barra «Documenti» e preventivo numerato da Progettazione leggono tabelle `gest_`, quindi servono a chi ha quel permesso. Dare permessi più fini dentro il Gestionale è ancora da fare.
+
+## Gestionale: pagina iniziale e quattro aree (29/12/2026)
+- Entrando nel Gestionale si vede la pagina iniziale (`casa`) con quattro pulsanti grandi: Contabilità (F1), Magazzino (F2), Documenti (F3), Anagrafica (F4). Dentro un'area i quattro pulsanti restano in alto, com'erano, per passare da una all'altra.
+- «Clienti e fornitori» sta nell'area Anagrafica (colore petrolio), non più sotto Documenti.
+- Le Impostazioni restano in alto a destra e si aprono con Alt+5: i tasti funzione si fermano a F4 perché F5 è «nuovo». Alt+0 o un clic sul titolo «Gestionale» riportano alla pagina iniziale.
+- Chi arriva con un collegamento a un documento, a una pezza o a un invio (`?doc=`, `?pezza=`, `?invia=`) salta la pagina iniziale. Ogni `setTab` esce dalla pagina iniziale.
+
+## Schede di lavoro dei documenti (29/12/2026)
+- In Documenti si possono tenere aperti più documenti insieme: ogni documento aperto è una linguetta («Elenco» è la prima). Stato in `DocumentiTab` (`schede`, `aperto`); gli editor non visibili restano montati dentro `<div data-scheda-doc={id} hidden>` e ricevono `attivo={false}`: non rispondono ai tasti e cercano i propri campi solo dentro la propria scheda (`qui()`). Non usare `document.querySelector` nudo dentro `DocumentoEditor`.
+- Alt+Pag↓ / Alt+Pag↑ girano tra le schede di lavoro. «Chiudi» (Esc) chiude la scheda; l'elenco si raggiunge senza chiudere niente dalla linguetta «Elenco».
+- Per non perdere il lavoro cambiando area, `TabsContent value="documenti"` è `forceMount` (nascosto con l'attributo `hidden`, che la tastiera già ignora) e le aree restano montate anche sotto la pagina iniziale (`<Tabs hidden={casa}>`). Un documento chiesto da un'altra scheda (`apriDocumento`) si apre in una scheda nuova (`richiestaApertura`).
+
+## Contabilità dentro il Gestionale (29/12/2026)
+- La pagina Contabilità (cassa, competenze, movimenti, conti, spese fisse, stipendi…) è la scheda «Cassa e competenze» dell'area Contabilità del Gestionale: è lo stesso componente `pages/Contabilita.tsx` con `integrata` (niente pagina intorno, `data-tasti-propri` per lasciare l'Invio ai suoi campi). La vede chi ha il permesso «contabilita».
+- `/contabilita` porta a `/gestionale?scheda=cont-generale` per chi può entrare nel Gestionale; chi non può continua a vedere la pagina di prima (non togliere questo ripiego finché i permessi non sono sistemati).
+
+## Al Flow senza fermarsi: la conferma d'ordine nasce da sola (29/12/2026)
+- Regola del titolare (sostituisce «prima trasformalo in ordine»): da Progettazione o dal preventivo si manda direttamente al Flow e la conferma d'ordine si crea da sola col numero automatico. `CreateCommessaButton.controllaOrdine`: ordine confermato → lancio; ordine in bozza → prende il numero; preventivo → (se in bozza prende il numero) → `ordineDaPreventivo`; niente → `chiediDocumentoCliente("ordine", true)`: `CreaPreventivoGestionaleButton` la crea da sola col cliente della scheda (se manca il cliente la finestra resta aperta per sceglierlo) e avvisa con `avvisaOrdinePronto`, e il lancio prosegue.
+- Restano come ripiego: numero d'ordine Passepartout scritto sulla scheda (vale quello, senza creare niente), e la vecchia finestra «Prima serve la conferma d'ordine» se un passaggio non riesce o se chi lancia non può scrivere nel Gestionale.
+- Dal Gestionale, «Manda al Flow» c'è sul preventivo e sulla conferma d'ordine confermati nati da una scheda: `prenotaLancioFlow` + apertura della scheda, dove il lancio parte da solo (`prendiLancioFlow`, una volta, entro due minuti).

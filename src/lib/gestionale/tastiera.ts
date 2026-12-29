@@ -10,7 +10,7 @@
  *                    i pulsanti della riga); dall'ultima riga ↓ esce sotto la tabella, dalla prima ↑ esce sopra.
  *   Pag↑ Pag↓        dieci righe alla volta, negli elenchi e nelle tabelle
  *   Esc              chiude la finestra, oppure torna all'elenco
- *   F1 F2 F3 F4      le aree (Contabilità, Magazzino, Documenti, Impostazioni)
+ *   F1 F2 F3 F4      le aree (Contabilità, Magazzino, Documenti, Anagrafica); Alt+5 le Impostazioni, Alt+0 la pagina iniziale
  *   Maiusc+F1…F9     le schede dell'area aperta, nell'ordine in cui si vedono
  *   F5               nuovo (documento, anagrafica…); anche Ins fuori dai campi
  *   F7               porta il cursore nella casella di ricerca della schermata
@@ -165,7 +165,7 @@ export function gestisciTasto(e: KeyboardEvent, radice: HTMLElement): boolean {
     return true;
   };
 
-  /** Le aree nell'ordine dei loro tasti (data-macro="1"…), non in quello in cui stanno nella pagina: le Impostazioni sono in alto ma restano F4. */
+  /** Le aree nell'ordine dei loro tasti (data-macro="1"…), non in quello in cui stanno nella pagina: le Impostazioni sono in alto e sono la quinta (Alt+5). */
   const areeInOrdine = () => visibili("[data-macro]").map((el, i) => ({ el, n: Number(el.dataset.macro) || i + 1 })).sort((a, b) => a.n - b.n).map((x) => x.el);
   // F1…F4 le aree, Maiusc+F1…F9 le schede dell'area aperta
   const funzione = /^F([1-9])$/.exec(e.key);
@@ -176,7 +176,8 @@ export function gestisciTasto(e: KeyboardEvent, radice: HTMLElement): boolean {
       if (!inFinestra) apri(visibili('[role="tablist"] [role="tab"]')[n - 1]);
       return fatto();
     }
-    if (n <= aree.length) {
+    // i tasti funzione arrivano a F4: da F5 in poi hanno già un compito (F5 nuovo, F6 trasforma, F7 cerca…)
+    if (n <= Math.min(aree.length, 4)) {
       // con una finestra aperta non si cambia area, ma F1 non deve aprire la guida del browser
       if (!inFinestra) apri(aree[n - 1]);
       return fatto();

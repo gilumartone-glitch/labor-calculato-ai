@@ -590,7 +590,8 @@ const serializeAccountingState = (value: AccountingState) => JSON.stringify(sort
 
 const AVAILABLE_YEARS = [2026, 2027];
 
-export default function Contabilita() {
+/** `integrata`: la stessa Contabilità, con tutte le sue funzioni, dentro il Gestionale (senza la sua pagina intorno). */
+export default function Contabilita({ integrata = false }: { integrata?: boolean } = {}) {
   const [year, setYear] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem(YEAR_PREF_KEY));
@@ -602,10 +603,10 @@ export default function Contabilita() {
   // Deve essere impostato prima del render del contenuto: le funzioni di
   // persistenza leggono l'anno attivo a livello di modulo.
   setActiveYear(year);
-  return <ContabilitaYear key={year} year={year} onYearChange={setYear} />;
+  return <ContabilitaYear key={year} year={year} onYearChange={setYear} integrata={integrata} />;
 }
 
-function ContabilitaYear({ year, onYearChange }: { year: number; onYearChange: (y: number) => void }) {
+function ContabilitaYear({ year, onYearChange, integrata = false }: { year: number; onYearChange: (y: number) => void; integrata?: boolean }) {
   const { isAdmin: isRealAdmin, isAmministrazione } = usePermissions();
   const { user: authUser } = useAuth();
   // Solo il titolare vede gli stipendi completi; gli altri (anche admin) solo i contanti.
@@ -1271,8 +1272,8 @@ function ContabilitaYear({ year, onYearChange }: { year: number; onYearChange: (
 
   return (
     <div
-      data-dept="generale"
-      className="min-h-screen bg-dept-soft/35"
+      {...(integrata ? { "data-tasti-propri": "" } : { "data-dept": "generale" })}
+      className={integrata ? "bg-dept-soft/35 rounded-sm" : "min-h-screen bg-dept-soft/35"}
       onInputCapture={(e) => {
         const el = e.target as HTMLInputElement | HTMLTextAreaElement;
         const isText = el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && ["text", "search", ""].includes((el as HTMLInputElement).type));
@@ -1289,7 +1290,7 @@ function ContabilitaYear({ year, onYearChange }: { year: number; onYearChange: (
         try { if (s != null && en != null) el.setSelectionRange(s, en); } catch { /* ignore */ }
       }}
     >
-      <header className="sticky top-0 z-20 border-b-2 border-dept bg-paper">
+      <header className={integrata ? "border-b-2 border-dept bg-paper" : "sticky top-0 z-20 border-b-2 border-dept bg-paper"}>
         <div className="w-full px-3 md:px-6 flex flex-wrap items-center justify-between gap-3 py-3 md:py-4">
           <div className="flex items-center gap-3 min-w-0">
             <div className="grid h-10 w-10 place-items-center rounded-sm bg-dept text-dept-foreground"><Landmark className="h-5 w-5" /></div>

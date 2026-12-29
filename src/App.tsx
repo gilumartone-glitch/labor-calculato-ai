@@ -11,6 +11,7 @@ loadRepartiConfig();
 loadMaterialDependencies();
 
 import { RouteGuard } from "@/components/RouteGuard";
+import { usePermissions } from "@/hooks/usePermissions";
 import { DepartmentAccess } from "@/components/DepartmentAccess";
 import { FloatingHubButton } from "@/components/HubLink";
 import { TastieraGlobale } from "@/components/TastieraGlobale";
@@ -28,6 +29,11 @@ const Falegnameria = lazy(() => import("./pages/Falegnameria.tsx"));
 const Montaggi = lazy(() => import("./pages/Montaggi.tsx"));
 const MontaggiPianificazione = lazy(() => import("./pages/MontaggiPianificazione.tsx"));
 const Contabilita = lazy(() => import("./pages/Contabilita.tsx"));
+/** La Contabilità ora sta dentro il Gestionale: chi può entrarci viene portato lì; gli altri continuano a vederla nella sua pagina. */
+const ContabilitaOGestionale = () => {
+  const { can } = usePermissions();
+  return can("gestionale") ? <Navigate to="/gestionale?scheda=cont-generale" replace /> : <Contabilita />;
+};
 const AdminUsers = lazy(() => import("./pages/AdminUsers.tsx"));
 const Hub = lazy(() => import("./pages/Hub.tsx"));
 const MagazzinoView = lazy(() => import("./pages/MagazzinoView.tsx"));
@@ -91,7 +97,7 @@ const App = () => (
             <Route path="/falegnameria" element={<RouteGuard page="falegnameria"><DepartmentAccess department="falegnameria"><Falegnameria /></DepartmentAccess></RouteGuard>} />
             <Route path="/montaggi" element={<RouteGuard page="montaggi"><DepartmentAccess department="montaggi"><Montaggi /></DepartmentAccess></RouteGuard>} />
             <Route path="/montaggi-pianificazione" element={<RouteGuard page="pianificazione"><MontaggiPianificazione /></RouteGuard>} />
-            <Route path="/contabilita" element={<RouteGuard page="contabilita"><Contabilita /></RouteGuard>} />
+            <Route path="/contabilita" element={<RouteGuard page="contabilita"><ContabilitaOGestionale /></RouteGuard>} />
             <Route path="/produzione" element={<RouteGuard page="produzione"><ProdDashboard /></RouteGuard>} />
             <Route path="/produzione/board" element={<RouteGuard page="produzione"><ProdBoard /></RouteGuard>} />
             <Route path="/produzione/oggi" element={<RouteGuard page="flow"><ProdOggi /></RouteGuard>} />

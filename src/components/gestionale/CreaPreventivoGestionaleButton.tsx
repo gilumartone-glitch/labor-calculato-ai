@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronsUpDown, FilePlus2, FileText, Loader2, Mail, MessageCircle, RefreshCw, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,9 +13,8 @@ import { elencoAliquote, leggiCliente, numeroDocumento, type AliquotaIva, type A
 import { emailCliente } from "@/lib/gestionale/email-documento";
 import {
   aggiornaBozzaDaScheda, creaPreventivoDaScheda, documentiDellaScheda, ordineDaPreventivo, preventivoDaProgettazione,
-  type DocumentoScheda, type RiepilogoProgetto,
-} from "@/lib/gestionale/da-progettazione";
-import { ascoltaRichiestaDocumento, avvisaDocumentiScheda, prendiRichiestaDocumento } from "@/lib/apri-documento-cliente";
+  type DocumentoScheda, type RiepilogoProgetto, numeroConData } from "@/lib/gestionale/da-progettazione";
+import { ascoltaRichiestaDocumento, avvisaDocumentiScheda, avvisaOrdinePronto, prendiRichiestaDocumento } from "@/lib/apri-documento-cliente";
 import { pdfAnteprimaCliente } from "@/lib/quote-pdf";
 import { AnteprimaPdfDialog } from "./AnteprimaPdf";
 import { SceltaCliente } from "./SceltaCliente";
@@ -61,12 +60,17 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
   /** Il documento si guarda prima di dargli il numero: dopo non si cancella più. */
   const [anteprima, setAnteprima] = useState(false);
 
+  // «Invia al Flow» senza conferma d'ordine: nasce da sola col cliente della scheda e il lancio prosegue (se il cliente manca, lo si sceglie qui)
+  const perFlow = useRef(false);
+  const clienteDaScheda = useRef(false);
+  const partito = useRef(false);
   // richiesta arrivata da fuori (barra dei documenti, controllo prima del Flow): la finestra si apre da sola
   useEffect(() => {
     const raccogli = () => {
       const r = prendiRichiestaDocumento();
       if (!r) return;
       if (disabled) { toast({ title: "Non si può ancora creare il documento", description: "La scheda non ha costi, oppure manca qualcosa segnalato qui nel Riepilogo.", variant: "destructive" }); return; }
+      perFlow.current = !!r.perFlow; clienteDaScheda.current = false; partito.current = false;
       setTipo(r.tipo); setAperto(true);
     };
     raccogli();
@@ -83,11 +87,10 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
       .catch((e) => { errore(e); setAperto(false); });
     // il cliente messo sulla scheda arriva già scelto (si può comunque cambiare)
     const daScheda = draftId ? leggiClienteScheda() : null;
-    if (daScheda) leggiCliente(daScheda.id).then((a) => { if (a) setCliente((gia) => gia ?? a); }).catch(() => undefined);
+    if (daScheda) leggiCliente(daScheda.id).then((a) => { if (a) { clienteDaScheda.current = true; setCliente((gia) => gia ?? a); } }).catch(() => undefined);
   }, [aperto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const preventivo = useMemo(() => (dati ? preventivoDaProgettazione(dati.foto, dati.aliquote) : null), [dati]);
-  if (!can("gestionale", "write")) return null;
 
   const richiesta = () => ({
     preventivo: preventivo!, draftId: dati!.draftId, cliente,
@@ -102,7 +105,13 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
     try {
       const creato = await creaPreventivoDaScheda(richiesta(), conNumero, tipo);
       avvisaDocumentiScheda();
-      if (conNumero) {
+      if (conNumero && perFlow.current && tipo === "ordine") {
+        // chiesta per il Flow: niente giro nel Gestionale, il lancio riparte da dove si era fermato
+        if (cliente && dati.draftId) await rinominaSchedaPerCliente({ cliente: cliente.ragione_sociale }, dati.draftId).catch(() => undefined);
+        toast({ title: `Conferma d'ordine n. ${numeroDocumento(creato)}`, description: "Creata col numero automatico: proseguo con l'invio al Flow." });
+        perFlow.current = false; setOccupato(""); setAperto(false);
+        avvisaOrdinePronto(numeroConData({ numero: creato.numero, anno: creato.anno, serie: creato.serie, data: creato.data ?? new Date().toISOString().slice(0, 10) }));
+      } else if (conNumero) {
         // la scheda prende il nome del cliente col numero del preventivo: così la si ritrova fra le altre
         if (cliente && dati.draftId) await rinominaSchedaPerCliente(tipo === "preventivo" ? { cliente: cliente.ragione_sociale, preventivo: numeroDocumento(creato) } : { cliente: cliente.ragione_sociale }, dati.draftId);
         toast({ title: `${nome} n. ${numeroDocumento(creato)}`, description: mezzo === "niente" ? "Ha preso il numero." : `Ha preso il numero: apro ${MEZZO_LABEL[mezzo]}.` });
@@ -117,6 +126,14 @@ export const CreaPreventivoGestionaleButton = ({ riepilogo, disabled, className 
       documentiDellaScheda(dati.draftId).then((esistenti) => setDati((d) => (d ? { ...d, esistenti } : d))).catch(() => undefined);
     }
   };
+  // per il Flow, col cliente già sulla scheda: la conferma d'ordine parte da sola, una volta
+  const creaRef = useRef(crea); creaRef.current = crea;
+  useEffect(() => {
+    if (!aperto || !perFlow.current || partito.current || !dati || !preventivo || preventivo.righe.length === 0 || !cliente || !clienteDaScheda.current) return;
+    partito.current = true;
+    void creaRef.current(true);
+  }, [aperto, dati, preventivo, cliente]);
+  if (!can("gestionale", "write")) return null;
   /** Dal preventivo che ha già il numero alla conferma d'ordine, col numero corrente degli ordini. */
   const inOrdine = async (p: DocumentoScheda) => {
     setOccupato(p.id);

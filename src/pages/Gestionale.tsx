@@ -1,6 +1,6 @@
-import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Boxes, Building2, ChevronRight, Pencil, Plus, Loader2, Scissors, Undo2, Archive, Flame, QrCode, DatabaseBackup, Landmark, Warehouse, FileText, Settings } from "lucide-react";
+import { ArrowLeft, Boxes, Building2, ChevronRight, Pencil, Plus, Loader2, Scissors, Undo2, Archive, Flame, QrCode, DatabaseBackup, Landmark, Warehouse, FileText, Settings, Users } from "lucide-react";
 import { usePermissions } from "@/hooks/usePermissions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,6 +74,7 @@ const COLORE_AREA: Record<string, { pieno: string; tenue: string; tinte: [number
   contabilita: { pieno: "152 62% 26%", tenue: "152 42% 92%", tinte: [152, 196, 84] },    // verde
   magazzino: { pieno: "26 88% 40%", tenue: "32 80% 92%", tinte: [26, 350, 50] },         // arancio
   documenti: { pieno: "214 78% 38%", tenue: "214 70% 93%", tinte: [214, 268, 172] },     // blu
+  anagrafica: { pieno: "184 72% 27%", tenue: "184 45% 92%", tinte: [184, 232, 140] },     // petrolio
   impostazioni: { pieno: "272 40% 38%", tenue: "272 40% 94%", tinte: [272, 325, 225] },  // viola
 };
 /** Le variabili di colore di un'area. Le tre tinte (quella dell'area e due vicine) servono ai pulsanti affiancati: due vicini non sono mai uguali (vedi index.css). */
@@ -85,9 +86,10 @@ const variabiliArea = (codice: string): Record<string, string> => {
 };
 const stileArea = (codice: string) => variabiliArea(codice) as React.CSSProperties;
 const MACRO: { codice: string; nome: string; icona: typeof Boxes; schede: { valore: string; nome: string }[] }[] = [
-  { codice: "contabilita", nome: "Contabilità", icona: Landmark, schede: [{ valore: "banche", nome: "Banche" }, { valore: "scadenzario", nome: "Scadenzario" }, { valore: "estratto-conto", nome: "Estratto conto" }, { valore: "prima-nota", nome: "Prima nota" }, { valore: "registri-iva", nome: "Registri IVA" }] },
+  { codice: "contabilita", nome: "Contabilità", icona: Landmark, schede: [{ valore: "cont-generale", nome: "Cassa e competenze" }, { valore: "banche", nome: "Banche" }, { valore: "scadenzario", nome: "Scadenzario" }, { valore: "estratto-conto", nome: "Estratto conto" }, { valore: "prima-nota", nome: "Prima nota" }, { valore: "registri-iva", nome: "Registri IVA" }] },
   { codice: "magazzino", nome: "Magazzino", icona: Warehouse, schede: [{ valore: "articoli", nome: "Articoli e varianti" }, { valore: "movimenti", nome: "Movimenti" }, { valore: "inventario", nome: "Inventario" }, { valore: "attributi", nome: "Attributi" }, { valore: "reparti", nome: "Reparti" }] },
-  { codice: "documenti", nome: "Documenti", icona: FileText, schede: [{ valore: "documenti", nome: "Documenti" }, { valore: "anagrafiche", nome: "Clienti e fornitori" }] },
+  { codice: "documenti", nome: "Documenti", icona: FileText, schede: [{ valore: "documenti", nome: "Documenti" }] },
+  { codice: "anagrafica", nome: "Anagrafica", icona: Users, schede: [{ valore: "anagrafiche", nome: "Clienti e fornitori" }] },
   { codice: "impostazioni", nome: "Impostazioni", icona: Settings, schede: [{ valore: "imp-mail", nome: "Mail" }, { valore: "imp-azienda", nome: "Dati azienda" }, { valore: "imp-iva", nome: "Aliquote IVA" }, { valore: "imp-pagamenti", nome: "Condizioni di pagamento" }, { valore: "imp-avvio", nome: "Avvio e numerazione" }, { valore: "imp-servizi", nome: "Servizi" }, { valore: "imp-magazzino", nome: "Magazzino unico" }, { valore: "imp-copia", nome: "Copia di sicurezza" }, { valore: "archivio", nome: "Importa da Mexal" }] },
 ];
 
@@ -323,8 +325,12 @@ const TaglioDialog = ({ pezza, onClose, onSaved }: { pezza: PezzaGiacenza | null
 /* ------------------------------------------------------------------ */
 /* Pagina                                                              */
 /* ------------------------------------------------------------------ */
+/** La Contabilità di cassa e competenze: prima era una pagina a parte, ora è una scheda dell'area Contabilità. */
+const ContabilitaGenerale = lazy(() => import("./Contabilita"));
+
 const Gestionale = () => {
   const { can } = usePermissions();
+  const vedeContabilita = can("contabilita");
   const puoScrivere = can("gestionale", "write");
 
   const [parametri, setParametri] = useSearchParams();
@@ -342,13 +348,28 @@ const Gestionale = () => {
     setInviaSubito(null);
     setParametri((p) => { const n = new URLSearchParams(p); n.delete("invia"); return n; }, { replace: true });
   }, [setParametri]);
-  const [tab, setTab] = useState("documenti");
+  const schedaChiesta = parametri.get("scheda");
+  const [tab, setTabGrezzo] = useState(() => (schedaChiesta && MACRO.some((m) => m.schede.some((x) => x.valore === schedaChiesta)) ? schedaChiesta : "documenti"));
+  // Entrando nel Gestionale si vede la pagina con i quattro pulsanti grandi; chi arriva per un documento o una pezza salta dentro.
+  const [casa, setCasa] = useState(() => !parametri.get("doc") && !parametri.get("pezza") && !parametri.get("invia") && !parametri.get("scheda"));
+  const setTab = useCallback((t: string) => { setCasa(false); setTabGrezzo(t); }, []);
+  // Alt+0 riporta alla pagina dei quattro pulsanti
+  useEffect(() => {
+    const giu = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || !(e.key === "0" || e.code === "Digit0" || e.code === "Numpad0")) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault(); setCasa(true);
+    };
+    window.addEventListener("keydown", giu);
+    return () => window.removeEventListener("keydown", giu);
+  }, []);
+  useEffect(() => { if (casa) requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-casa] [data-macro]")?.focus()); }, [casa]);
   // Banche: gli stessi conti della Contabilità (saldi, movimenti, associazione alle competenze).
   // Li vede solo chi li vede già lì.
   const { user } = useAuth();
   const vedeBanche = canViewBankAccounts(user?.email);
   const [annoBanche, setAnnoBanche] = useState(new Date().getFullYear());
-  const macro = useMemo(() => MACRO.map((m) => ({ ...m, schede: m.schede.filter((sc) => sc.valore !== "banche" || vedeBanche) })), [vedeBanche]);
+  const macro = useMemo(() => MACRO.map((m) => ({ ...m, schede: m.schede.filter((sc) => (sc.valore !== "banche" || vedeBanche) && (sc.valore !== "cont-generale" || vedeContabilita)) })), [vedeBanche, vedeContabilita]);
   const macroAttiva = macro.find((m) => m.schede.some((s) => s.valore === tab)) ?? macro[2];
   // tornando su un'area si ritrova la scheda che si stava guardando
   const ultimaScheda = useRef<Record<string, string>>({});
@@ -379,7 +400,8 @@ const Gestionale = () => {
     return () => document.removeEventListener("keydown", tasto, true);
   }, []);
   // dalla prima nota si salta al documento: la scheda Documenti si riapre su quello
-  const apriDocumento = useCallback((id: string) => { setDocumentoIniziale(id); setTab("documenti"); }, []);
+  const [richiestaApertura, setRichiestaApertura] = useState(0);
+  const apriDocumento = useCallback((id: string) => { setDocumentoIniziale(id); setRichiestaApertura((n) => n + 1); setTab("documenti"); }, [setTab]);
   const [anagrafiche, setAnagrafiche] = useState<Anagrafica[]>([]);
   // le fatture dei fornitori che il server ha scaricato da solo dallo SDI: all'apertura si mettono in archivio, una volta
   const arrivoFatto = useRef(false);
@@ -660,7 +682,9 @@ const Gestionale = () => {
           <Link to="/hub" className="inline-flex items-center gap-1 text-xs uppercase tracking-wider text-muted-foreground hover:text-ink">
             <ArrowLeft className="w-3 h-3" /> Hub
           </Link>
-          <h1 className="font-display text-2xl font-semibold flex items-center gap-2"><Boxes className="w-6 h-6" /> Gestionale</h1>
+          <h1 className="font-display text-2xl font-semibold">
+            <button type="button" className="flex items-center gap-2 rounded-sm hover:text-dept" onClick={() => setCasa(true)} title="Torna alla pagina iniziale del Gestionale (Alt+0)"><Boxes className="w-6 h-6" /> Gestionale</button>
+          </h1>
           <Button size="sm" variant={giorniCopia == null || giorniCopia > 7 ? "default" : "outline"} className="ml-auto" onClick={() => setCopiaSicurezza(true)}
             title={giorniCopia == null ? "Nessuna copia scaricata da questo computer" : `Ultima copia ${giorniCopia === 0 ? "oggi" : `${giorniCopia} giorni fa`}`}>
             <DatabaseBackup className="w-4 h-4 mr-1" /> Copia di sicurezza{giorniCopia != null && giorniCopia > 7 ? ` · ${giorniCopia} giorni fa` : ""}
@@ -669,12 +693,12 @@ const Gestionale = () => {
           {(() => {
             const i = macro.findIndex((m) => m.codice === "impostazioni"); const m = macro[i];
             if (!m) return null;
-            const attiva = macroAttiva.codice === "impostazioni";
+            const attiva = !casa && macroAttiva.codice === "impostazioni";
             return (
               <button type="button" data-macro={i + 1} aria-pressed={attiva} style={stileArea("impostazioni")}
                 onClick={() => setTab(ultimaScheda.current[m.codice] ?? m.schede[0].valore)}
                 className={`inline-flex items-center gap-1.5 h-9 rounded-sm border-2 border-dept px-3 text-sm font-semibold transition-colors ${attiva ? "bg-dept text-dept-foreground" : "bg-dept-soft/60 text-dept hover:bg-dept-soft"}`}>
-                <Settings className="w-4 h-4" /> Impostazioni <kbd className={`font-mono text-[10px] border rounded-sm px-1 ${attiva ? "border-white/50" : "border-dept/50"}`}>F{i + 1}</kbd>
+                <Settings className="w-4 h-4" /> Impostazioni <kbd className={`font-mono text-[10px] border rounded-sm px-1 ${attiva ? "border-white/50" : "border-dept/50"}`}>Alt+{i + 1}</kbd>
               </button>
             );
           })()}
@@ -686,10 +710,26 @@ const Gestionale = () => {
         <AvvisoCopiaNotturna />
         {loading ? (
           <div className="grid place-items-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
-        ) : (
-          <Tabs value={tab} onValueChange={setTab}>
+        ) : (<>
+          {/* La pagina iniziale: quattro pulsanti grandi, uno per area. Sotto, le aree restano montate (nascoste): il lavoro aperto non si perde. */}
+          {casa && <div data-casa className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-5xl mx-auto py-6" aria-label="Aree del Gestionale">
+            {macro.map((m, i) => m.codice === "impostazioni" ? null : (
+              <button
+                key={m.codice} type="button" data-macro={i + 1}
+                onClick={() => setTab(ultimaScheda.current[m.codice] ?? m.schede[0].valore)}
+                style={stileArea(m.codice)}
+                className="group flex flex-col items-center justify-center gap-3 min-h-[11rem] md:min-h-[14rem] rounded-sm border-2 border-l-8 border-dept bg-dept-soft/60 px-6 py-8 text-center transition-colors hover:bg-dept hover:text-dept-foreground focus-visible:bg-dept focus-visible:text-dept-foreground focus-visible:outline-none focus-visible:shadow-lg"
+              >
+                <m.icona className="w-12 h-12 text-dept group-hover:text-dept-foreground group-focus-visible:text-dept-foreground" />
+                <span className="font-display text-3xl font-semibold uppercase tracking-wide">{m.nome}</span>
+                <span className="text-sm opacity-80">{m.schede.map((s) => s.nome).join(" · ")}</span>
+                <kbd className="hidden md:block font-mono text-xs border border-current/50 rounded-sm px-1.5 opacity-70">F{i + 1}</kbd>
+              </button>
+            ))}
+          </div>}
+          <Tabs value={tab} onValueChange={setTab} hidden={casa}>
             {/* Le aree; sotto, le schede dell'area aperta */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3" aria-label="Aree del Gestionale">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 mb-3" aria-label="Aree del Gestionale">
               {macro.map((m, i) => {
                 // le Impostazioni stanno in alto, accanto a «Dati azienda»
                 if (m.codice === "impostazioni") return null;
@@ -719,9 +759,7 @@ const Gestionale = () => {
                   </TabsTrigger>
                 ))}
               </TabsList>
-              {macroAttiva.codice === "contabilita" && (
-                <Link to="/contabilita" className="text-sm underline underline-offset-2 text-muted-foreground hover:text-foreground">Cassa, conti e competenze: apri la Contabilità generale</Link>
-              )}
+
             </div>
 
             {/* la fascia che dice dove si è, nel colore dell'area */}
@@ -770,13 +808,22 @@ const Gestionale = () => {
               <div className="pt-6 mt-6 border-t-2 border-ink/15"><CopiaNotturna /></div>
             </TabsContent>
 
-            <TabsContent value="documenti">
+            {/* Documenti resta sempre montato: le schede di lavoro aperte non si perdono cambiando area */}
+            <TabsContent value="documenti" forceMount hidden={tab !== "documenti"}>
               <DocumentiTab
                 anagrafiche={anagrafiche} aliquote={aliquote} condizioni={condizioni} articoli={articoli} varianti={varianti}
                 puoScrivere={puoScrivere} onAnagraficheChanged={caricaClientiFornitori}
-                documentoIniziale={documentoIniziale} inviaSubito={inviaSubito} onInvioAperto={invioAperto}
+                documentoIniziale={documentoIniziale} richiestaApertura={richiestaApertura} inviaSubito={inviaSubito} onInvioAperto={invioAperto}
               />
             </TabsContent>
+
+            {vedeContabilita && (
+              <TabsContent value="cont-generale">
+                <Suspense fallback={<div className="grid place-items-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>}>
+                  <ContabilitaGenerale integrata />
+                </Suspense>
+              </TabsContent>
+            )}
 
             <TabsContent value="scadenzario">
               <ScadenzarioTab condizioni={condizioni} puoScrivere={puoScrivere} onCondizioniChanged={caricaCondizioni} />
@@ -996,12 +1043,12 @@ const Gestionale = () => {
             </TabsContent>
             </div>
           </Tabs>
-        )}
+        </>)}
       </main>
       <DatiAziendaDialog open={datiAzienda} onOpenChange={setDatiAzienda} />
       <CopiaSicurezzaDialog open={copiaSicurezza} onOpenChange={setCopiaSicurezza} />
       <footer className="hidden md:flex fixed bottom-0 inset-x-0 z-30 border-t-2 border-ink bg-paper/95 backdrop-blur px-3 py-1.5 text-[11px] text-muted-foreground flex-wrap gap-x-4 gap-y-0.5 justify-center">
-        {[["F10", "salva / conferma"], ["Invio", "campo successivo"], ["↑ ↓ ← →", "campi, pulsanti, righe delle tabelle"], ["Pag↑ Pag↓", "10 righe"], ["Tab", "comando successivo"], ["F1 F2 F3 F4", "aree"], ["Maiusc+F1…", "schede dell'area"], ["F5", "nuovo"], ["F7", "cerca"], ["F6", "trasforma in"], ["F8", "email"], ["F9", "stampa PDF"], ["Ctrl+Invio", "nuova riga"], ["Ctrl+Canc", "togli riga"], ["Esc", "indietro"]].map(([t, d]) => (
+        {[["F10", "salva / conferma"], ["Invio", "campo successivo"], ["↑ ↓ ← →", "campi, pulsanti, righe delle tabelle"], ["Pag↑ Pag↓", "10 righe"], ["Tab", "comando successivo"], ["F1 F2 F3 F4", "aree"], ["Alt+5", "impostazioni"], ["Alt+0", "pagina iniziale"], ["Maiusc+F1…", "schede dell'area"], ["F5", "nuovo"], ["F7", "cerca"], ["F6", "trasforma in"], ["F8", "email"], ["F9", "stampa PDF"], ["Ctrl+Invio", "nuova riga"], ["Ctrl+Canc", "togli riga"], ["Esc", "indietro"]].map(([t, d]) => (
           <span key={t}><kbd className="font-mono font-semibold text-foreground border border-ink/30 rounded-sm px-1">{t}</kbd> {d}</span>
         ))}
       </footer>

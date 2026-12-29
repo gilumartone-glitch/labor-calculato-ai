@@ -5,8 +5,10 @@
  *   COPIA_PAROLA='la parola della copia' node scripts/copia-notturna-ripristina.mjs cartella/2027-01-15 --controlla
  *   COPIA_PAROLA='la parola della copia' node scripts/copia-notturna-ripristina.mjs cartella/2027-01-15 > ripristino.sql
  *
- * --controlla   apre tutti i file, confronta impronte e conteggi con l'indice e si ferma lì (non scrive niente).
- * Senza opzioni scrive su standard output un file .sql, in una sola transazione.
+ * --controlla         apre tutti i file, confronta impronte e conteggi con l'indice e si ferma lì (non scrive niente).
+ * --stesso-database   prepara il ripristino DENTRO il database di lavoro: riporta i dati al giorno della copia ma NON tocca
+ *                     quello che la copia non contiene — chiavi e password dei servizi, utenti e loro password restano come sono.
+ * Senza opzioni scrive su standard output un file .sql, in una sola transazione, per un database NUOVO.
  *
  * Il file .sql va eseguito in un database NUOVO, dopo aver applicato le migrazioni (le tabelle devono già esistere),
  * dal proprietario del database (serve session_replication_role). ATTENZIONE: SVUOTA le tabelle presenti nella copia
@@ -25,6 +27,7 @@ const GIRI = 210_000;
 const INDICE = "indice.json.gz.tfc";
 const [cartella, ...opzioni] = process.argv.slice(2);
 const soloControllo = opzioni.includes("--controlla");
+const stessoDatabase = opzioni.includes("--stesso-database");
 const parola = process.env.COPIA_PAROLA;
 const esci = (m) => { console.error(m); process.exit(1); };
 if (!cartella || !fs.existsSync(cartella) || !fs.statSync(cartella).isDirectory()) esci("Indica la cartella della copia (quella col nome del giorno).");
@@ -59,7 +62,7 @@ const etichetta = `tfc_${crypto.randomBytes(8).toString("hex")}`;
 const scrivi = (s) => { if (!soloControllo) process.stdout.write(s); };
 
 scrivi(`-- Ripristino della copia notturna del ${indice.giorno} (creata il ${indice.creata_il}).
--- SVUOTA e riempie ${tabelle.length} tabelle. Solo in un database NUOVO, dopo le migrazioni.
+-- SVUOTA e riempie ${tabelle.length} tabelle. ${stessoDatabase ? "Nel database di lavoro: tutto torna al giorno della copia; chiavi, utenti e password non vengono toccati." : "Solo in un database NUOVO, dopo le migrazioni."}
 \\set ON_ERROR_STOP on
 BEGIN;
 SET LOCAL session_replication_role = replica;
@@ -73,7 +76,11 @@ BEGIN
   IF _n <> jsonb_array_length(_righe) THEN RAISE EXCEPTION 'Tabella %: caricate % righe su %', _tabella, _n, jsonb_array_length(_righe); END IF;
   RETURN _n;
 END $f$;
-TRUNCATE ${tabelle.map(nomeSql).join(", ")} CASCADE;
+${stessoDatabase
+    // nel database di lavoro si svuotano SOLO le tabelle della copia, una per una: niente CASCADE, che si porterebbe via
+    // anche le tabelle collegate rimaste fuori dalla copia (per esempio le password delle caselle email)
+    ? tabelle.map((t) => `DELETE FROM ${nomeSql(t)};`).join("\n")
+    : `TRUNCATE ${tabelle.map(nomeSql).join(", ")} CASCADE;`}
 `);
 
 let righe = 0, parti = 0;

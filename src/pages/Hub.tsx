@@ -21,7 +21,7 @@ type Tile = {
 
 const TILES: Tile[] = [
   { key: "preventivi",   label: "Progettazione", description: "Schede progetto multiple: calcolo, listini, materiali",          to: "/preventivi",   Icon: Calculator, color: "bg-[hsl(184_85%_32%)] text-white border-[hsl(184_85%_22%)]", iconBg: "bg-[hsl(184_85%_22%)]" },
-  { key: "flow",         label: "Produzione", description: "Flow · Pianificazione · Produzione: attività, board, calendario dei cantieri, officina, logistica",                  to: "/produzione/oggi",          Icon: Workflow,   color: "bg-[hsl(225_58%_42%)] text-white border-[hsl(225_58%_28%)]", iconBg: "bg-[hsl(225_58%_28%)]" },
+  { key: "flow",         label: "Flow", description: "Flow · Pianificazione · Produzione: attività, board, calendario dei cantieri, officina, logistica",                  to: "/produzione/oggi",          Icon: Workflow,   color: "bg-[hsl(225_58%_42%)] text-white border-[hsl(225_58%_28%)]", iconBg: "bg-[hsl(225_58%_28%)]" },
   { key: "contabilita",  label: "Contabilità",   description: "Cassa, competenza e movimenti",                                  to: "/contabilita",  Icon: Landmark,   color: "bg-[hsl(145_42%_34%)] text-white border-[hsl(145_42%_22%)]", iconBg: "bg-[hsl(145_42%_22%)]" },
   
   { key: "dipendenti",   label: "Dipendenti",    description: "Anagrafica dipendenti con reparti, funzione e costi orari", to: "/dipendenti", Icon: Users, color: "bg-[hsl(15_70%_42%)] text-white border-[hsl(15_70%_28%)]", iconBg: "bg-[hsl(15_70%_28%)]" },
@@ -111,7 +111,7 @@ const Hub = () => {
                   <div className={`w-14 h-14 rounded-sm ${iconBg} text-white grid place-items-center`}>
                     <Icon className="w-7 h-7" />
                   </div>
-                  <span className="font-mono text-[10px] uppercase tracking-widest text-white/70">{key === "flow" ? "produzione" : key}</span>
+                  <span className="font-mono text-[10px] uppercase tracking-widest text-white/70">{key}</span>
                 </div>
                 <h3 className="font-display text-2xl lg:text-4xl font-semibold leading-tight mb-1 lg:mb-2 mt-auto">{label}</h3>
                 <p className="text-sm lg:text-base text-white/80 pr-16">{description}</p>

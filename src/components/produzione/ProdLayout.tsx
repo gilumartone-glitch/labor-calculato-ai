@@ -56,7 +56,7 @@ export const ProdLayout = ({ children }: { children: ReactNode }) => {
     <>
         <div className="px-4 py-4 border-b-2 border-ink/15">
           <div className="font-display text-lg font-semibold leading-none mt-2">
-            Produzione <span className="text-primary">·</span>
+            Flow <span className="text-primary">·</span>
           </div>
           <div className="font-mono text-[9px] uppercase tracking-widest text-muted-foreground mt-1">
             Flow · Pianificazione · Produzione

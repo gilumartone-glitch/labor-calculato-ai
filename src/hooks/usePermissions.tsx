@@ -50,7 +50,10 @@ export const usePermissions = () => {
   }, [user, authLoading]);
 
   const can = (page: PageKey, required: Level = "read") => {
-    if (state.isAdmin) return true;
+    // Nel Gestionale entra SOLO chi ha il permesso acceso, amministratori compresi (regola del titolare, 29/12/2026):
+    // lo stesso vale nel database (`has_permission` per la pagina «gestionale»).
+    if (state.isAdmin && page !== "gestionale") return true;
+    if (page === "gestionale" && !state.approved && !state.isAdmin) return false;
     // La Pianificazione è visibile a tutti gli utenti approvati.
     if (page === "pianificazione" && required === "read") return state.approved;
     const meets = (lvl: Level) => {

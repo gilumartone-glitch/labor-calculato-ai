@@ -6,13 +6,14 @@ import {
   DragEndEvent,
   DragOverlay,
   DragStartEvent,
+  KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
   useDroppable,
   closestCorners,
 } from "@dnd-kit/core";
-import { SortableContext, verticalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
+import { SortableContext, verticalListSortingStrategy, arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { Calculator, LogOut, Plus, ArrowLeft, Loader2, Filter } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -90,7 +91,8 @@ const Flow = () => {
   // "all"  = panoramica completa (selezionabile solo da coordinatori/admin).
   const [scope, setScope] = useState<"mine" | "all">("mine");
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  // anche da tastiera: Spazio prende la scheda, le frecce la spostano, Spazio la lascia, Esc annulla
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
 
   useEffect(() => {
     if (!authLoading && !user) navigate("/auth", { replace: true });

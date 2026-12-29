@@ -374,3 +374,15 @@ body[data-gestionale-aperto] [role="alertdialog"] :focus-visible {
 [data-gestionale] .gest-area button[class*="border-input"]:not([role]) { background-color: hsl(220 14% 95%); border-color: hsl(220 10% 72%); color: hsl(220 15% 22%); }
 [data-gestionale] .gest-area button[class*="border-input"]:not([role]):hover { background-color: hsl(220 14% 89%); }
 [data-gestionale] .gest-area button[class*="bg-primary"]:not([role]):hover { filter: brightness(0.94); }
+
+/* Tastiera su tutta l'applicazione: chi lavora senza mouse deve vedere sempre dove si trova.
+   Il Gestionale ha il suo contorno nel colore dell'area (regole più sopra). */
+body:not([data-gestionale-aperto]) :focus-visible {
+  outline: 3px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+body:not([data-gestionale-aperto]) [data-da-tastiera]:focus-visible {
+  outline: 3px solid hsl(var(--ring));
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px hsl(var(--ring) / 0.18);
+}

@@ -13,6 +13,7 @@ loadMaterialDependencies();
 import { RouteGuard } from "@/components/RouteGuard";
 import { DepartmentAccess } from "@/components/DepartmentAccess";
 import { FloatingHubButton } from "@/components/HubLink";
+import { TastieraGlobale } from "@/components/TastieraGlobale";
 import Index from "./pages/Index";
 import { NotificationDelivery } from "@/components/NotificationDelivery";
 import DocumentoPubblico from "./pages/DocumentoPubblico";
@@ -66,6 +67,7 @@ const App = () => (
         <AuthProvider>
           <NotificationDelivery />
           <FloatingHubButton />
+          <TastieraGlobale />
           <Suspense fallback={<div className="min-h-screen bg-background p-6 text-sm text-muted-foreground">Caricamento…</div>}>
           <Routes>
             <Route path="/" element={<Navigate to="/hub" replace />} />

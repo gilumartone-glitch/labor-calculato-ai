@@ -659,6 +659,13 @@
       "when": 1798558502431,
       "tag": "0093_gestionale_associa_competenze_guardia",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1798560020377,
+      "tag": "0094_gestionale_associa_competenze_nome",
+      "breakpoints": true
     }
   ]
 }

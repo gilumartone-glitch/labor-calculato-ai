@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "@/hooks/use-toast";
 import { usePermissions } from "@/hooks/usePermissions";
 import {
-  allarmeCopia, attivaCopiaNotturna, copiaAdesso, pesoLeggibile, provaCopiaNotturna, salvaCopiaNotturna, statoCopiaNotturna,
+  allarmeCopia, attivaCopiaNotturna, avanzaCopia, copiaAdesso, pesoLeggibile, provaCopiaNotturna, salvaCopiaNotturna, statoCopiaNotturna,
   type StatoCopiaNotturna,
 } from "@/lib/gestionale/copia-notturna";
 
@@ -56,13 +56,18 @@ export const CopiaNotturna = () => {
     catch (e) { setManca(e instanceof Error ? e.message : "La copia notturna non è ancora attiva sul server."); }
   }, [mostra]);
   useEffect(() => { void carica(); }, [carica]);
-  // finché una copia è in corso si riguarda ogni pochi secondi
+  // finché una copia è in corso la pagina la porta avanti, un giro per volta (chi non è amministratore la guarda soltanto)
   const inCorso = Boolean(stato?.ultime.some((c) => c.stato === "in_corso"));
   useEffect(() => {
     if (!inCorso) return;
-    const t = setInterval(() => { statoCopiaNotturna().then(setStato).catch(() => undefined); }, 4000);
-    return () => clearInterval(t);
-  }, [inCorso]);
+    let vivo = true; let t: ReturnType<typeof setTimeout>;
+    const giro = async () => {
+      try { const s = await (isAdmin ? avanzaCopia() : statoCopiaNotturna()); if (vivo) setStato(s); } catch { /* si riprova al giro dopo */ }
+      if (vivo) t = setTimeout(giro, 2500);
+    };
+    t = setTimeout(giro, 1500);
+    return () => { vivo = false; clearTimeout(t); };
+  }, [inCorso, isAdmin]);
 
   if (manca) return <p className="text-sm border-2 border-amber-600 bg-amber-50 text-amber-900 rounded-sm px-3 py-2"><AlertTriangle className="w-4 h-4 inline mr-1" /> La copia notturna automatica non è ancora attiva sul server ({manca}).</p>;
   if (!stato) return <div className="grid place-items-center py-10"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>;

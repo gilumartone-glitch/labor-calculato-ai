@@ -2,8 +2,9 @@
 // Legge le tabelle a pezzi col ruolo di servizio, comprime e cifra ogni pezzo con la parola del titolare, lo deposita, e alla fine
 // scrive l'indice e toglie le copie più vecchie della regola (30 giornaliere + la prima di ognuno degli ultimi 12 mesi).
 // Indirizzo, chiavi dello spazio e parola stanno cifrati in gest_segreti: non tornano mai al browser e non finiscono nei log.
-// Azioni: stato (chi legge il Gestionale); salva, prova, attiva, adesso (solo amministratore).
-// Più il giro automatico, chiamato dal database alle 2 di notte con una parola d'ordine; se il lavoro non sta in un giro solo, la funzione si richiama.
+// Azioni: stato (chi legge il Gestionale); salva, prova, attiva, adesso, avanza (solo amministratore).
+// Più il giro automatico, chiamato dal database ogni minuto con una parola d'ordine: porta avanti la copia in corso, e alle 2 di notte ne apre una nuova.
+// Ogni chiamata fa un giro corto e risponde: niente lavoro in sottofondo.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { AwsClient } from "https://esm.sh/aws4fetch@1.0.20";
 import { cartellaDelGiorno, chiaveDaParola, daTogliere, impronta, NOME_INDICE, nomeParte, nuovoSale, RADICE, righePerPezzo, sigilla } from "./formato.ts";
@@ -84,49 +85,76 @@ async function elenca(sp: Spazio, prefisso: string, cartelle: boolean): Promise<
 
 // --- la copia ---
 type Parte = { tabella: string; n: number; righe: number; byte: number; impronta: string };
-type Avanzamento = { sale: string; tabelle: { nome: string; passo: number }[]; i: number; da: number; n: number; parti: Parte[] };
+type Avanzamento = { sale: string; tabelle: { nome: string; passo: number }[]; i: number; da: number; n: number; parti: Parte[]; occupato_fino?: number };
 const oggiRoma = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome", dateStyle: "short" }).format(new Date());
-const TEMPO_PER_GIRO = 85_000;
+// Ogni chiamata fa UN giro corto e risponde: niente lavoro lasciato «in sottofondo» (la piattaforma può fermarlo senza dire niente).
+// Un giro si ferma quando ha usato circa un secondo di calcolo o venti di orologio; il resto lo fa la chiamata dopo
+// (il pianificatore ogni minuto, oppure la pagina aperta ogni pochi secondi).
+const CALCOLO_PER_GIRO = 900;
+const OROLOGIO_PER_GIRO = 20_000;
+const PRENOTAZIONE = 45_000;
 
 async function chiudiConErrore(admin: Db, id: number, messaggio: string) {
-  await admin.from("gest_copie_notturne").update({ stato: "errore", errore: messaggio.slice(0, 500), finita_il: new Date().toISOString(), aggiornata_il: new Date().toISOString() }).eq("id", id);
+  await admin.from("gest_copie_notturne").update({ stato: "errore", errore: messaggio.slice(0, 500), finita_il: new Date().toISOString(), aggiornata_il: new Date().toISOString(), avanzamento: null }).eq("id", id);
 }
 
-/** Fa avanzare la copia `id` finché c'è tempo. Restituisce true se è finita (bene o male), false se serve un altro giro. */
-async function avanza(admin: Db, id: number): Promise<boolean> {
+/** Fa avanzare la copia `id` di un giro. "finita" (bene o male), "continua" (serve un altro giro), "occupata" (ci sta lavorando un'altra chiamata). */
+async function avanza(admin: Db, id: number): Promise<"finita" | "continua" | "occupata"> {
   const inizio = Date.now();
   const { data: riga } = await admin.from("gest_copie_notturne").select("*").eq("id", id).maybeSingle();
-  if (!riga || riga.stato !== "in_corso") return true;
+  if (!riga || riga.stato !== "in_corso") return "finita";
+  const av = riga.avanzamento as Avanzamento;
+  if ((av.occupato_fino ?? 0) > Date.now()) return "occupata";
+  // prenotazione: passa solo chi trova la riga com'era quando l'ha letta
+  let segno = riga.aggiornata_il as string;
+  const salva = async (campi: Record<string, unknown>): Promise<boolean> => {
+    const adesso = new Date().toISOString();
+    const { data } = await admin.from("gest_copie_notturne").update({ ...campi, aggiornata_il: adesso }).eq("id", id).eq("stato", "in_corso").eq("aggiornata_il", segno).select("aggiornata_il");
+    if (!data || data.length === 0) return false;
+    segno = data[0].aggiornata_il;
+    return true;
+  };
+  av.occupato_fino = Date.now() + PRENOTAZIONE;
+  if (!(await salva({ avanzamento: av }))) return "occupata";
   try {
+    let calcolo = 0;
+    const misura = async <T>(lavoro: () => Promise<T>): Promise<T> => { const t = performance.now(); try { return await lavoro(); } finally { calcolo += performance.now() - t; } };
     const sp = await spazio(admin);
     const parola = await segreto(admin, K.parola);
     if (!sp || !parola) throw new Error("Spazio esterno o parola della copia non configurati.");
-    const av = riga.avanzamento as Avanzamento;
     const sale = daB64(av.sale);
-    const chiave = await chiaveDaParola(parola, sale);
+    const chiave = await misura(() => chiaveDaParola(parola, sale));
     const cartella = riga.cartella as string;
     let righe = Number(riga.righe), byte = Number(riga.byte);
 
+    let fatte = 0; // un giro deposita sempre almeno un file, altrimenti non si andrebbe mai avanti
     while (av.i < av.tabelle.length) {
-      if (Date.now() - inizio > TEMPO_PER_GIRO) {
-        await admin.from("gest_copie_notturne").update({ avanzamento: av, righe, byte, parti: av.parti.length, tabelle: av.i, aggiornata_il: new Date().toISOString() }).eq("id", id);
-        return false;
+      if (fatte > 0 && (calcolo > CALCOLO_PER_GIRO || Date.now() - inizio > OROLOGIO_PER_GIRO)) {
+        av.occupato_fino = 0;
+        await salva({ avanzamento: av, righe, byte, parti: av.parti.length, tabelle: av.i });
+        return "continua";
       }
       const t = av.tabelle[av.i];
       const { data, error } = await admin.rpc("gest_copia_leggi", { _tabella: t.nome, _da: av.da, _quante: t.passo });
       if (error) throw new Error(`Lettura di ${t.nome} non riuscita: ${error.message}`);
       // il database manda testo, una riga JSON per linea: non si rilegge come numeri, si deposita com'è
       const testo = typeof data === "string" ? data : "";
-      const lette = { length: testo ? testo.split("\n").length : 0 };
-      if (lette.length > 0) {
-        const chiaro = new TextEncoder().encode(testo + "\n");
-        const file = await sigilla(chiave, sale, chiaro);
+      let lette = 0;
+      if (testo) { lette = 1; for (let k = testo.indexOf("\n"); k !== -1; k = testo.indexOf("\n", k + 1)) lette += 1; }
+      if (lette > 0) {
+        const { file, improntaChiaro } = await misura(async () => {
+          const chiaro = new TextEncoder().encode(testo + "\n");
+          return { file: await sigilla(chiave, sale, chiaro), improntaChiaro: await impronta(chiaro) };
+        });
         await deposita(sp, `${cartella}/${nomeParte(t.nome, av.n)}`, file);
-        av.parti.push({ tabella: t.nome, n: av.n, righe: lette.length, byte: file.length, impronta: await impronta(chiaro) });
-        righe += lette.length; byte += file.length;
-        av.da += lette.length; av.n += 1;
+        av.parti.push({ tabella: t.nome, n: av.n, righe: lette, byte: file.length, impronta: improntaChiaro });
+        righe += lette; byte += file.length;
+        av.da += lette; av.n += 1; fatte += 1;
       }
-      if (lette.length < t.passo) { av.i += 1; av.da = 0; av.n = 0; }
+      if (lette < t.passo) { av.i += 1; av.da = 0; av.n = 0; }
+      // dopo ogni file si scrive a che punto si è: se la chiamata viene interrotta si riparte da qui
+      av.occupato_fino = Date.now() + PRENOTAZIONE;
+      if (lette > 0 && !(await salva({ avanzamento: av, righe, byte, parti: av.parti.length, tabelle: av.i }))) return "occupata";
     }
 
     // indice: che cosa c'è nella copia, per controllarla e ricaricarla
@@ -165,21 +193,27 @@ async function avanza(admin: Db, id: number): Promise<boolean> {
       stato: "ok", finita_il: new Date().toISOString(), aggiornata_il: new Date().toISOString(), avanzamento: null,
       tabelle: av.tabelle.length, righe, byte, parti: av.parti.length + 1, tolte, errore: avviso,
     }).eq("id", id);
-    return true;
+    return "finita";
   } catch (e) {
     await chiudiConErrore(admin, id, e instanceof Error ? e.message : "Errore non previsto.");
-    return true;
+    return "finita";
   }
+}
+
+/** La copia rimasta in corso, se c'è. Una copia ferma da più di mezz'ora si chiude come non riuscita. */
+async function copiaInCorso(admin: Db): Promise<number | null> {
+  const { data } = await admin.from("gest_copie_notturne").select("id, aggiornata_il").eq("stato", "in_corso").order("id", { ascending: false }).limit(1);
+  if (!data || data.length === 0) return null;
+  if (Date.now() - new Date(data[0].aggiornata_il).getTime() > 30 * 60_000) {
+    await chiudiConErrore(admin, data[0].id, "Copia interrotta: non è più andata avanti.");
+    return null;
+  }
+  return data[0].id;
 }
 
 /** Apre una copia nuova (o riprende quella in corso). Una sola per volta. */
 async function apriCopia(admin: Db, origine: "automatica" | "manuale"): Promise<{ id: number } | { error: string }> {
-  const { data: inCorso } = await admin.from("gest_copie_notturne").select("id, aggiornata_il").eq("stato", "in_corso").order("id", { ascending: false }).limit(1);
-  if (inCorso && inCorso.length > 0) {
-    const ferma = Date.now() - new Date(inCorso[0].aggiornata_il).getTime() > 10 * 60_000;
-    if (!ferma) return { error: "Una copia è già in corso." };
-    await chiudiConErrore(admin, inCorso[0].id, "Copia interrotta: non è più andata avanti.");
-  }
+  if ((await copiaInCorso(admin)) !== null) return { error: "Una copia è già in corso." };
   const { data: elenco, error } = await admin.rpc("gest_copia_elenco_tabelle");
   if (error || !elenco?.length) return { error: "Elenco delle tabelle non disponibile." };
   const giorno = oggiRoma();
@@ -195,22 +229,6 @@ async function apriCopia(admin: Db, origine: "automatica" | "manuale"): Promise<
   if (e2 || !nuova) return { error: "Copia non avviata." };
   return { id: nuova.id };
 }
-
-/** Un giro di lavoro; se non basta, la funzione si richiama da sola con la parola d'ordine. */
-async function giro(admin: Db, id: number): Promise<void> {
-  const finita = await avanza(admin, id);
-  if (finita) return;
-  const { data: c } = await admin.from("gest_copia_automatica").select("indirizzo, chiave_pubblica, parola").maybeSingle();
-  if (!c) { await chiudiConErrore(admin, id, "Copia interrotta: manca l'indirizzo per proseguire."); return; }
-  await fetch(c.indirizzo, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${c.chiave_pubblica}`, apikey: c.chiave_pubblica, "x-gest-copia-parola": c.parola },
-    body: JSON.stringify({ azione: "prosegui", id }),
-    signal: AbortSignal.timeout(15000),
-  }).then((r) => r.body?.cancel()).catch(() => undefined); // chi riceve risponde subito e lavora per conto suo
-}
-// deno-lint-ignore no-explicit-any
-const inSottofondo = (lavoro: Promise<unknown>) => { const rt = (globalThis as any).EdgeRuntime; if (rt?.waitUntil) rt.waitUntil(lavoro); else void lavoro; };
 
 const SOLO_ASCII = /^[\x21-\x7e]+$/;
 
@@ -228,12 +246,14 @@ Deno.serve(async (req) => {
       // chiamata del pianificatore (o della funzione stessa per proseguire): vale solo con la parola d'ordine giusta
       const { data: c } = await admin.from("gest_copia_automatica").select("parola, attivo").maybeSingle();
       if (!c?.parola || parolaOrdine.length < 32 || parolaOrdine !== c.parola) return json({ error: "Accesso non valido." }, 401);
-      if (corpo.azione === "prosegui" && Number.isInteger(corpo.id)) { inSottofondo(giro(admin, corpo.id as number)); return json({ ok: true }); }
+      // prima si porta avanti la copia rimasta in corso (anche una avviata a mano); se non ce n'è e il database dice che è ora, se ne apre una
+      const aperta = await copiaInCorso(admin);
+      if (aperta !== null) return json({ copia: aperta, esito: await avanza(admin, aperta) });
+      if (corpo.avvia !== true) return json({ niente: true });
       if (!c.attivo) return json({ spento: true });
-      const aperta = await apriCopia(admin, "automatica");
-      if ("error" in aperta) return json(aperta);
-      inSottofondo(giro(admin, aperta.id));
-      return json({ avviata: aperta.id });
+      const nuova = await apriCopia(admin, "automatica");
+      if ("error" in nuova) return json(nuova);
+      return json({ copia: nuova.id, esito: await avanza(admin, nuova.id) });
     }
 
     const utente = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: authHeader } } });
@@ -305,8 +325,15 @@ Deno.serve(async (req) => {
       if (!(await stato()).pronta) return json({ error: "Prima vanno salvati lo spazio, le chiavi e la parola." }, 400);
       const aperta = await apriCopia(admin, "manuale");
       if ("error" in aperta) return json(aperta, 409);
-      inSottofondo(giro(admin, aperta.id));
+      await avanza(admin, aperta.id);
       return json({ avviata: aperta.id, ...(await stato()) });
+    }
+
+    if (azione === "avanza") {
+      // la pagina aperta porta avanti la copia in corso, un giro per chiamata
+      const aperta = await copiaInCorso(admin);
+      if (aperta !== null) await avanza(admin, aperta);
+      return json(await stato());
     }
 
     return json({ error: "Azione non riconosciuta." }, 400);

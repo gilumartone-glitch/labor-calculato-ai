@@ -32,6 +32,8 @@ export const salvaCopiaNotturna = (d: { indirizzo: string; bucket: string; regio
 export const provaCopiaNotturna = () => chiama<{ ok: boolean; error?: string }>({ azione: "prova" });
 export const attivaCopiaNotturna = (attiva: boolean) => chiama<StatoCopiaNotturna>({ azione: "attiva", attiva });
 export const copiaAdesso = () => chiama<StatoCopiaNotturna>({ azione: "adesso" });
+/** Porta avanti di un giro la copia in corso (la pagina aperta la fa procedere senza aspettare il minuto del pianificatore). */
+export const avanzaCopia = () => chiama<StatoCopiaNotturna>({ azione: "avanza" });
 
 /** Quanto pesa, scritto per le persone. */
 export function pesoLeggibile(byte: number): string {

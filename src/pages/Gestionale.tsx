@@ -729,25 +729,26 @@ const Gestionale = () => {
         </div>
       </header>
 
-      <main className="w-full px-3 sm:px-6 2xl:px-8 py-5">
+      <main className={`relative w-full px-3 sm:px-6 2xl:px-8 py-5 ${casa ? "min-h-[calc(100vh-7rem)] flex flex-col" : ""}`}>
+        {/* nella pagina iniziale il marchio «TF» in trasparenza copre tutto il fondo, dalla riga sotto l'intestazione */}
+        {casa && !loading && <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.07]" style={{ backgroundImage: "url(/icon-512.png)", backgroundSize: "56px 56px", backgroundRepeat: "repeat" }} />}
         <AvvisoCreditoOpenapi />
         <AvvisoCopiaNotturna />
         {loading ? (
           <div className="grid place-items-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
         ) : (<>
           {/* La pagina iniziale: quattro pulsanti grandi, uno per area. Sotto, le aree restano montate (nascoste): il lavoro aperto non si perde. */}
-          {casa && <div className="relative mx-auto my-4 w-full max-w-5xl overflow-hidden rounded-sm border-2 border-ink/30 bg-paper p-4 sm:p-7 lg:p-10">
-            <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.09]" style={{ backgroundImage: "url(/icon-512.png)", backgroundSize: "52px 52px", backgroundRepeat: "repeat" }} />
-            <div data-casa className="relative grid grid-cols-1 sm:grid-cols-2 gap-4" aria-label="Aree del Gestionale">
+          {casa && <div className="relative flex-1 flex flex-col justify-center py-6">
+            <div data-casa className="relative mx-auto w-full max-w-[1300px] grid grid-cols-1 sm:grid-cols-2 gap-5" aria-label="Aree del Gestionale">
             {macro.map((m, i) => m.codice === "impostazioni" ? null : (
               <button
                 key={m.codice} type="button" data-macro={i + 1}
                 onClick={() => setTab(ultimaScheda.current[m.codice] ?? m.schede[0].valore)}
                 style={stileArea(m.codice)}
-                className="group flex flex-col items-center justify-center gap-3 min-h-[9rem] md:min-h-[10.5rem] rounded-sm border-2 border-l-8 border-dept bg-dept-soft px-6 py-5 text-center transition-colors hover:bg-dept hover:text-dept-foreground focus-visible:bg-dept focus-visible:text-dept-foreground focus-visible:outline-none focus-visible:shadow-lg"
+                className="group flex flex-col items-center justify-center gap-3 min-h-[11rem] md:min-h-[14rem] rounded-sm border-2 border-l-8 border-dept bg-dept-soft px-6 py-5 text-center transition-colors hover:bg-dept hover:text-dept-foreground focus-visible:bg-dept focus-visible:text-dept-foreground focus-visible:outline-none focus-visible:shadow-lg"
               >
-                <m.icona className="w-9 h-9 text-dept group-hover:text-dept-foreground group-focus-visible:text-dept-foreground" />
-                <span className="font-display text-2xl font-semibold uppercase tracking-wide">{m.nome}</span>
+                <m.icona className="w-11 h-11 text-dept group-hover:text-dept-foreground group-focus-visible:text-dept-foreground" />
+                <span className="font-display text-3xl font-semibold uppercase tracking-wide">{m.nome}</span>
                 <span className="text-sm opacity-80">{m.schede.map((s) => s.nome).join(" · ")}</span>
                 <kbd className="hidden md:block font-mono text-xs border border-current/50 rounded-sm px-1.5 opacity-70">F{i + 1}</kbd>
               </button>

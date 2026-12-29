@@ -1117,6 +1117,7 @@ export type Database = {
           dati_origine: Json | null
           email: string | null
           esigibilita_iva: string
+          esonera_recupero_crediti: boolean
           fido: number | null
           id: string
           importato_il: string | null
@@ -1157,6 +1158,7 @@ export type Database = {
           dati_origine?: Json | null
           email?: string | null
           esigibilita_iva?: string
+          esonera_recupero_crediti?: boolean
           fido?: number | null
           id?: string
           importato_il?: string | null
@@ -1196,6 +1198,7 @@ export type Database = {
           dati_origine?: Json | null
           email?: string | null
           esigibilita_iva?: string
+          esonera_recupero_crediti?: boolean
           fido?: number | null
           id?: string
           importato_il?: string | null
@@ -3113,6 +3116,54 @@ export type Database = {
           valore_cifrato?: string
         }
         Relationships: []
+      }
+      gest_solleciti: {
+        Row: {
+          al_giorno: string
+          anagrafica_id: string
+          creato_da: string | null
+          creato_il: string
+          destinatari: string[]
+          id: number
+          mittente: string | null
+          numero_avviso: number
+          scadenze: string[]
+          totale: number
+        }
+        ComputedFields: never
+        Insert: {
+          al_giorno: string
+          anagrafica_id: string
+          creato_da?: string | null
+          creato_il?: string
+          destinatari: string[]
+          id?: never
+          mittente?: string | null
+          numero_avviso: number
+          scadenze: string[]
+          totale: number
+        }
+        Update: {
+          al_giorno?: string
+          anagrafica_id?: string
+          creato_da?: string | null
+          creato_il?: string
+          destinatari?: string[]
+          id?: never
+          mittente?: string | null
+          numero_avviso?: number
+          scadenze?: string[]
+          totale?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gest_solleciti_anagrafica_id_fkey"
+            columns: ["anagrafica_id"]
+            isOneToOne: false
+            referencedRelation: "gest_anagrafiche"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       gest_storico: {
         Row: {
@@ -5562,6 +5613,17 @@ export type Database = {
           _modalita?: string
           _nota?: string
           _scadenza_id: string
+        }
+        Returns: number
+      }
+      gest_registra_sollecito: {
+        Args: {
+          _al_giorno: string
+          _anagrafica_id: string
+          _destinatari: string[]
+          _mittente?: string
+          _scadenze: string[]
+          _totale: number
         }
         Returns: number
       }

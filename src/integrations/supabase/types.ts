@@ -1604,6 +1604,89 @@ export type Database = {
         }
         Relationships: []
       }
+      gest_copia_automatica: {
+        Row: {
+          attivo: boolean
+          chiave_pubblica: string
+          id: boolean
+          indirizzo: string
+          parola: string
+          ultimo_giro: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attivo?: boolean
+          chiave_pubblica: string
+          id?: boolean
+          indirizzo: string
+          parola?: string
+          ultimo_giro?: string | null
+        }
+        Update: {
+          attivo?: boolean
+          chiave_pubblica?: string
+          id?: boolean
+          indirizzo?: string
+          parola?: string
+          ultimo_giro?: string | null
+        }
+        Relationships: []
+      }
+      gest_copie_notturne: {
+        Row: {
+          aggiornata_il: string
+          avanzamento: Json | null
+          avviata_il: string
+          byte: number
+          cartella: string
+          errore: string | null
+          finita_il: string | null
+          giorno: string
+          id: number
+          origine: string
+          parti: number
+          righe: number
+          stato: string
+          tabelle: number
+          tolte: number
+        }
+        ComputedFields: never
+        Insert: {
+          aggiornata_il?: string
+          avanzamento?: Json | null
+          avviata_il?: string
+          byte?: number
+          cartella: string
+          errore?: string | null
+          finita_il?: string | null
+          giorno: string
+          id?: never
+          origine?: string
+          parti?: number
+          righe?: number
+          stato?: string
+          tabelle?: number
+          tolte?: number
+        }
+        Update: {
+          aggiornata_il?: string
+          avanzamento?: Json | null
+          avviata_il?: string
+          byte?: number
+          cartella?: string
+          errore?: string | null
+          finita_il?: string | null
+          giorno?: string
+          id?: never
+          origine?: string
+          parti?: number
+          righe?: number
+          stato?: string
+          tabelle?: number
+          tolte?: number
+        }
+        Relationships: []
+      }
       gest_ddt_fatturati: {
         Row: {
           creato_da: string | null
@@ -5241,6 +5324,19 @@ export type Database = {
       gest_conta_ddt_da_associare: {
         Args: { _anagrafica_id: string }
         Returns: number
+      }
+      gest_copia_avvia: { Args: Record<PropertyKey, never>; Returns: undefined }
+      gest_copia_elenco_tabelle: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          byte_totali: number
+          nome: string
+          righe_stimate: number
+        }[]
+      }
+      gest_copia_leggi: {
+        Args: { _da: number; _quante: number; _tabella: string }
+        Returns: string
       }
       gest_crea_autofattura: {
         Args: {

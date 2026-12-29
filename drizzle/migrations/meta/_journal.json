@@ -603,6 +603,13 @@
       "when": 1798482686768,
       "tag": "0085_gestionale_associazione_automatica",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1798540175746,
+      "tag": "0086_gestionale_copia_notturna",
+      "breakpoints": true
     }
   ]
 }

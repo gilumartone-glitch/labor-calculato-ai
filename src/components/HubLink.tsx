@@ -23,8 +23,6 @@ export const FloatingHubButton = () => {
     return () => document.body.classList.remove("no-hub-btn");
   }, [hidden]);
 
-  if (hidden) return null;
-
   // un passo solo: prima quello interno alla pagina (se ne ha), poi la pagina precedente
   const goBack = () => {
     if (passoInterno()) return;
@@ -51,6 +49,9 @@ export const FloatingHubButton = () => {
     window.addEventListener("keydown", giu, true);
     return () => window.removeEventListener("keydown", giu, true);
   }, [hidden, navigate]);
+
+  // dopo tutti gli hook: il loro numero non deve cambiare passando dall'Hub alle altre pagine
+  if (hidden) return null;
 
   return (
     <div

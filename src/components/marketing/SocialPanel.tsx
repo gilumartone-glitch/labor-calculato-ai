@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,10 +39,31 @@ const formatPublishErrors = (result: PublishResponse | null | undefined) => {
   return channelErrors || (result?.action ? `${result.error}\n${result.action}` : result?.error) || "Errore pubblicazione";
 };
 
+// L'elenco intero del sito (quasi 2.000 prodotti) costa un paio di minuti: si tiene da parte e si riusa per 6 ore.
+// In memoria per tutta la sessione, e nel browser se ci sta (se è troppo grande si rinuncia senza errori).
+const CHIAVE_ELENCO = "tecnofra:marketing:prodotti:v1";
+const SEI_ORE = 6 * 3_600_000;
+let elencoInMemoria: { quando: number; lista: WooProduct[] } | null = null;
+const leggiElenco = (): { quando: number; lista: WooProduct[] } | null => {
+  if (elencoInMemoria) return elencoInMemoria;
+  try {
+    const t = localStorage.getItem(CHIAVE_ELENCO);
+    const c = t ? JSON.parse(t) : null;
+    if (c && typeof c.quando === "number" && Array.isArray(c.lista)) { elencoInMemoria = c; return c; }
+  } catch { /* copia nel browser illeggibile: si riscarica */ }
+  return null;
+};
+const ricordaElenco = (lista: WooProduct[]) => {
+  elencoInMemoria = { quando: Date.now(), lista };
+  try { localStorage.setItem(CHIAVE_ELENCO, JSON.stringify(elencoInMemoria)); } catch { try { localStorage.removeItem(CHIAVE_ELENCO); } catch { /* niente */ } }
+};
+
 export const SocialPanel = () => {
   const [search, setSearch] = useState("");
   const [products, setProducts] = useState<WooProduct[]>([]);
   const [loading, setLoading] = useState(false);
+  const [completando, setCompletando] = useState(false);
+  const giro = useRef(0);
   const [selected, setSelected] = useState<WooProduct | null>(null);
   const [loadError, setLoadError] = useState("");
   const [categories, setCategories] = useState<{ id: number; name: string; slug: string; count: number }[]>([]);
@@ -147,44 +168,63 @@ export const SocialPanel = () => {
     } catch { /* categorie opzionali */ }
   };
 
-  const loadProducts = async (q = "", cat = category) => {
-    setLoading(true);
-    setLoadError("");
-    try {
-      const isServices = cat === "__servizi__";
-      const r = await wooFetch(
-        isServices
-          ? { mode: "services", ...(q ? { search: q } : {}) }
-          : {
-              ...(q ? { search: q } : {}),
-              ...(cat ? { category: cat } : {}),
-              per_page: "100",
-              all: "1",
-            }
-      );
+  const loadProducts = async (q = "", cat = category, forza = false) => {
+    const mio = ++giro.current;           // se nel frattempo parte un'altra ricerca, questa non scrive più
+    const ancoraMio = () => mio === giro.current;
+    const leggi = async (params: Record<string, string>) => {
+      const r = await wooFetch(params);
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "Errore caricamento prodotti");
-      let list = Array.isArray(j) ? j : Array.isArray(j.products) ? j.products : [];
-      if (!cat) {
-        // includi anche i servizi (pagine del sito) nella vista "tutte le categorie"
-        try {
-          const rs = await wooFetch({ mode: "services", ...(q ? { search: q } : {}) });
-          const js = await rs.json();
-          if (Array.isArray(js)) list = [...js, ...list];
-        } catch { /* servizi opzionali */ }
+      return { lista: (Array.isArray(j) ? j : Array.isArray(j.products) ? j.products : []) as WooProduct[], avviso: !Array.isArray(j) && j.warning ? String(j.warning) : "" };
+    };
+    setLoadError("");
+    setCompletando(false);
+    try {
+      const isServices = cat === "__servizi__";
+      const intero = !q && !cat;
+      // elenco intero già scaricato: si mostra subito; se è fresco non si richiede niente
+      if (intero && !forza) {
+        const c = leggiElenco();
+        if (c) {
+          setProducts(c.lista); setLoading(false);
+          if (Date.now() - c.quando < SEI_ORE) return;
+        }
       }
-      setProducts(list);
-      if (!Array.isArray(j) && j.warning) setLoadError(j.warning);
+      const giaMostrati = intero && !forza && Boolean(leggiElenco());
+      if (!giaMostrati) setLoading(true);
+      if (isServices) {
+        const s = await leggi({ mode: "services", ...(q ? { search: q } : {}) });
+        if (ancoraMio()) setProducts(s.lista);
+        return;
+      }
+      const filtri = { ...(q ? { search: q } : {}), ...(cat ? { category: cat } : {}) };
+      const servizi = !cat ? leggi({ mode: "services", ...(q ? { search: q } : {}) }).then((s) => s.lista).catch(() => [] as WooProduct[]) : Promise.resolve([] as WooProduct[]);
+      // prima i primi 100, che arrivano in pochi secondi; il resto si aggiunge sotto
+      if (!giaMostrati) {
+        const [primi, serv] = await Promise.all([leggi({ ...filtri, per_page: "100" }), servizi]);
+        if (!ancoraMio()) return;
+        setProducts([...serv, ...primi.lista]);
+        if (primi.avviso) setLoadError(primi.avviso);
+        setLoading(false);
+        if (primi.lista.length < 100) { if (intero) ricordaElenco([...serv, ...primi.lista]); return; }
+      }
+      setCompletando(true);
+      const [tutti, serv] = await Promise.all([leggi({ ...filtri, per_page: "100", all: "1" }), servizi]);
+      if (!ancoraMio()) return;
+      const lista = [...serv, ...tutti.lista];
+      // un elenco intero più corto di quello già mostrato vuol dire che il sito ha interrotto: si tiene quello che c'è
+      if (tutti.lista.length >= 100 || !giaMostrati) { setProducts(lista); if (intero && !tutti.avviso) ricordaElenco(lista); }
+      if (tutti.avviso) setLoadError(tutti.avviso);
     } catch (e: any) {
+      if (!ancoraMio()) return;
       const message = e.message || "Errore";
       setLoadError(message);
-      setProducts([]);
+      if (!leggiElenco() || q || cat) setProducts((p) => (p.length ? p : []));
       toast.error(message);
     } finally {
-      setLoading(false);
+      if (ancoraMio()) { setLoading(false); setCompletando(false); }
     }
   };
-
 
   useEffect(() => { loadProducts(); loadCategories(); }, []);
 
@@ -582,11 +622,11 @@ export const SocialPanel = () => {
             ))}
 
           </select>
-          <Button size="sm" variant="outline" onClick={() => { setSearch(""); setCategory(""); loadProducts("", ""); }}>
+          <Button size="sm" variant="outline" onClick={() => { setSearch(""); setCategory(""); loadProducts("", "", true); }}>
             <RefreshCw className="w-4 h-4" />
           </Button>
         </div>
-        <div className="mb-2 text-xs font-semibold text-muted-foreground">{products.length} prodotti</div>
+        <div className="mb-2 text-xs font-semibold text-muted-foreground flex items-center gap-2">{products.length} prodotti{completando && <span className="inline-flex items-center gap-1 font-normal"><Loader2 className="w-3 h-3 animate-spin" /> sto caricando gli altri…</span>}</div>
         {loadError && (
           <div className="mb-3 rounded-sm border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
             {loadError}

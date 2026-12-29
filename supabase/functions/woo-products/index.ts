@@ -261,6 +261,38 @@ Deno.serve(async (req) => {
           const maxPages = Math.min(totalPages || 100, 100);
           let currentPage = 2;
           let emptyStreak = 0;
+          // Quando il sito dice quante pagine sono, si chiedono a gruppi di 4 insieme invece che una dopo l'altra:
+          // l'elenco intero passa da un paio di minuti a meno di un terzo. Se una pagina non arriva si ripiega sul giro lento.
+          if (totalPages > 1) {
+            const urlPagina = (n: number) => attempt.name.startsWith('wc-store')
+              ? buildStoreApiUrl(attempt.name.includes('restroute'), String(n))
+              : buildAdminUrl(attempt.name.includes('query-auth'), attempt.name.includes('restroute'), String(n));
+            const leggiPagina = async (n: number): Promise<any[] | null> => {
+              try {
+                const nr = await fetch(urlPagina(n), { headers: attempt.headers });
+                if (!nr.ok) { await nr.body?.cancel(); return null; }
+                const ntext = await nr.text();
+                if (isFirewallChallenge(ntext)) return null;
+                const ndata = JSON.parse(ntext);
+                return Array.isArray(ndata) ? ndata : null;
+              } catch { return null; }
+            };
+            let tuttoBene = true;
+            const perPagina = new Map<number, any[]>();
+            for (let da = 2; da <= maxPages && tuttoBene; da += 4) {
+              const numeri = Array.from({ length: Math.min(4, maxPages - da + 1) }, (_, k) => da + k);
+              const lette = await Promise.all(numeri.map(leggiPagina));
+              lette.forEach((l, k) => { if (l === null) tuttoBene = false; else perPagina.set(numeri[k], l); });
+            }
+            if (tuttoBene) {
+              for (let n = 2; n <= maxPages; n++) {
+                for (const item of (perPagina.get(n) ?? []).map(simplify)) {
+                  if (!seen.has(item.id)) { seen.add(item.id); acc.push(item); }
+                }
+              }
+              currentPage = maxPages + 1; // fatto: il giro lento qui sotto non parte
+            }
+          }
           while (currentPage <= maxPages) {
             const nextUrl = attempt.name.startsWith('wc-store')
               ? buildStoreApiUrl(attempt.name.includes('restroute'), String(currentPage))

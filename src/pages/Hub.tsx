@@ -91,7 +91,7 @@ const Hub = () => {
         </div>
       </header>
 
-      <main className="w-full flex-1 flex flex-col px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
+      <main className="w-full flex-1 flex flex-col justify-center px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
 
         {visible.length === 0 ? (
           <div className="text-center border-2 border-ink/20 bg-paper p-10 rounded-sm">
@@ -100,72 +100,76 @@ const Hub = () => {
             <p className="text-sm text-muted-foreground">Chiedi a un amministratore di assegnarti i permessi.</p>
           </div>
         ) : (
-          <div className="hub-griglia grid flex-1 gap-4 sm:gap-5 grid-cols-1 sm:grid-cols-2 lg:auto-rows-fr lg:[grid-template-columns:repeat(var(--colonne),minmax(0,1fr))]" style={{ "--colonne": colonne } as React.CSSProperties}>
+          /* la cornice: una fascia col marchio Tecnofra ripetuto in trasparenza, e dentro i pulsanti a misura contenuta */
+          <div className="relative mx-auto w-full max-w-6xl overflow-hidden rounded-sm border-2 border-ink/30 bg-paper p-4 sm:p-7 lg:p-10 shadow-soft">
+          <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.09]" style={{ backgroundImage: "url(/icon-512.png)", backgroundSize: "52px 52px", backgroundRepeat: "repeat" }} />
+          <div className="relative grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:[grid-template-columns:repeat(var(--colonne),minmax(0,1fr))]" style={{ "--colonne": colonne } as React.CSSProperties}>
             {visible.map(({ key, label, description, to, Icon, color, iconBg }) => (
               <Link
                 key={key}
                 to={to}
-                className={`group relative border-2 ${color} p-5 sm:p-7 lg:p-9 rounded-sm shadow-soft hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col min-h-[9rem]`}
+                className={`group relative border-2 ${color} p-4 sm:p-5 rounded-sm shadow-soft hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col min-h-[9.5rem]`}
               >
-                <div className="flex items-start justify-between mb-5">
-                  <div className={`w-14 h-14 rounded-sm ${iconBg} text-white grid place-items-center`}>
-                    <Icon className="w-7 h-7" />
+                <div className="flex items-start justify-between mb-3">
+                  <div className={`w-11 h-11 rounded-sm ${iconBg} text-white grid place-items-center`}>
+                    <Icon className="w-5 h-5" />
                   </div>
                   <span className="font-mono text-[10px] uppercase tracking-widest text-white/70">{key}</span>
                 </div>
-                <h3 className="font-display text-2xl lg:text-4xl font-semibold leading-tight mb-1 lg:mb-2 mt-auto">{label}</h3>
-                <p className="text-sm lg:text-base text-white/80 pr-16">{description}</p>
+                <h3 className="font-display text-2xl font-semibold leading-tight mb-1 mt-auto">{label}</h3>
+                <p className="text-sm text-white/80 pr-14">{description}</p>
                 <span className="absolute bottom-4 right-5 font-mono text-[11px] uppercase tracking-widest text-white/60 group-hover:text-white">Apri →</span>
               </Link>
             ))}
             {showMagazzino && (
               <Link
                 to="/magazzino"
-                className="group relative border-2 bg-[hsl(260_45%_42%)] text-white border-[hsl(260_45%_28%)] p-5 sm:p-7 lg:p-9 rounded-sm shadow-soft hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col min-h-[9rem]"
+                className="group relative border-2 bg-[hsl(260_45%_42%)] text-white border-[hsl(260_45%_28%)] p-4 sm:p-5 rounded-sm shadow-soft hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col min-h-[9.5rem]"
               >
-                <div className="flex items-start justify-between mb-5">
-                  <div className="w-14 h-14 rounded-sm bg-[hsl(260_45%_28%)] text-white grid place-items-center">
-                    <Package className="w-7 h-7" />
+                <div className="flex items-start justify-between mb-3">
+                  <div className="w-11 h-11 rounded-sm bg-[hsl(260_45%_28%)] text-white grid place-items-center">
+                    <Package className="w-5 h-5" />
                   </div>
                   <span className="font-mono text-[10px] uppercase tracking-widest text-white/70">magazzino</span>
                 </div>
-                <h3 className="font-display text-2xl lg:text-4xl font-semibold leading-tight mb-1 lg:mb-2 mt-auto">Magazzino</h3>
-                <p className="text-sm lg:text-base text-white/80 pr-16">Scorte di Laboratorio e Tappezzeria, sotto-soglia e sfridi</p>
+                <h3 className="font-display text-2xl font-semibold leading-tight mb-1 mt-auto">Magazzino</h3>
+                <p className="text-sm text-white/80 pr-14">Scorte di Laboratorio e Tappezzeria, sotto-soglia e sfridi</p>
                 <span className="absolute bottom-4 right-5 font-mono text-[11px] uppercase tracking-widest text-white/60 group-hover:text-white">Apri →</span>
               </Link>
             )}
             {(isAdmin || approved) && (
               <Link
                 to="/marketing"
-                className="group relative border-2 bg-[hsl(340_72%_44%)] text-white border-[hsl(340_72%_30%)] p-5 sm:p-7 lg:p-9 rounded-sm shadow-soft hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col min-h-[9rem]"
+                className="group relative border-2 bg-[hsl(340_72%_44%)] text-white border-[hsl(340_72%_30%)] p-4 sm:p-5 rounded-sm shadow-soft hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col min-h-[9.5rem]"
               >
-                <div className="flex items-start justify-between mb-5">
-                  <div className="w-14 h-14 rounded-sm bg-[hsl(340_72%_30%)] text-white grid place-items-center">
-                    <Megaphone className="w-7 h-7" />
+                <div className="flex items-start justify-between mb-3">
+                  <div className="w-11 h-11 rounded-sm bg-[hsl(340_72%_30%)] text-white grid place-items-center">
+                    <Megaphone className="w-5 h-5" />
                   </div>
                   <span className="font-mono text-[10px] uppercase tracking-widest text-white/70">marketing</span>
                 </div>
-                <h3 className="font-display text-2xl lg:text-4xl font-semibold leading-tight mb-1 lg:mb-2 mt-auto">Marketing</h3>
-                <p className="text-sm lg:text-base text-white/80 pr-16">Newsletter Mailchimp e rubrica contatti per categoria</p>
+                <h3 className="font-display text-2xl font-semibold leading-tight mb-1 mt-auto">Marketing</h3>
+                <p className="text-sm text-white/80 pr-14">Newsletter Mailchimp e rubrica contatti per categoria</p>
                 <span className="absolute bottom-4 right-5 font-mono text-[11px] uppercase tracking-widest text-white/60 group-hover:text-white">Apri →</span>
               </Link>
             )}
             {(isAdmin || approved) && (
               <Link
                 to="/record"
-                className="group relative border-2 bg-[hsl(210_25%_28%)] text-white border-[hsl(210_25%_18%)] p-5 sm:p-7 lg:p-9 rounded-sm shadow-soft hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col min-h-[9rem]"
+                className="group relative border-2 bg-[hsl(210_25%_28%)] text-white border-[hsl(210_25%_18%)] p-4 sm:p-5 rounded-sm shadow-soft hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col min-h-[9.5rem]"
               >
-                <div className="flex items-start justify-between mb-5">
-                  <div className="w-14 h-14 rounded-sm bg-[hsl(210_25%_18%)] text-white grid place-items-center">
-                    <BookMarked className="w-7 h-7" />
+                <div className="flex items-start justify-between mb-3">
+                  <div className="w-11 h-11 rounded-sm bg-[hsl(210_25%_18%)] text-white grid place-items-center">
+                    <BookMarked className="w-5 h-5" />
                   </div>
                   <span className="font-mono text-[10px] uppercase tracking-widest text-white/70">record</span>
                 </div>
-                <h3 className="font-display text-2xl lg:text-4xl font-semibold leading-tight mb-1 lg:mb-2 mt-auto">Record</h3>
-                <p className="text-sm lg:text-base text-white/80 pr-16">Promemoria personali su clienti/fornitori: pagamenti, scadenze, note</p>
+                <h3 className="font-display text-2xl font-semibold leading-tight mb-1 mt-auto">Record</h3>
+                <p className="text-sm text-white/80 pr-14">Promemoria personali su clienti/fornitori: pagamenti, scadenze, note</p>
                 <span className="absolute bottom-4 right-5 font-mono text-[11px] uppercase tracking-widest text-white/60 group-hover:text-white">Apri →</span>
               </Link>
             )}
+          </div>
           </div>
         )}
       </main>

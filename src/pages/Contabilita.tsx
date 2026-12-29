@@ -591,7 +591,7 @@ const serializeAccountingState = (value: AccountingState) => JSON.stringify(sort
 const AVAILABLE_YEARS = [2026, 2027];
 
 /** `integrata`: la stessa Contabilità, con tutte le sue funzioni, dentro il Gestionale (senza la sua pagina intorno). */
-export default function Contabilita({ integrata = false }: { integrata?: boolean } = {}) {
+export default function Contabilita({ integrata = false, vista }: { integrata?: boolean; /** dentro il Gestionale: solo questa parte, senza la riga dei pulsanti */ vista?: "stipendi" } = {}) {
   const [year, setYear] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem(YEAR_PREF_KEY));
@@ -603,10 +603,10 @@ export default function Contabilita({ integrata = false }: { integrata?: boolean
   // Deve essere impostato prima del render del contenuto: le funzioni di
   // persistenza leggono l'anno attivo a livello di modulo.
   setActiveYear(year);
-  return <ContabilitaYear key={year} year={year} onYearChange={setYear} integrata={integrata} />;
+  return <ContabilitaYear key={year} year={year} onYearChange={setYear} integrata={integrata} vista={vista} />;
 }
 
-function ContabilitaYear({ year, onYearChange, integrata = false }: { year: number; onYearChange: (y: number) => void; integrata?: boolean }) {
+function ContabilitaYear({ year, onYearChange, integrata = false, vista }: { year: number; onYearChange: (y: number) => void; integrata?: boolean; vista?: "stipendi" }) {
   const { isAdmin: isRealAdmin, isAmministrazione } = usePermissions();
   const { user: authUser } = useAuth();
   // Solo il titolare vede gli stipendi completi; gli altri (anche admin) solo i contanti.
@@ -656,6 +656,9 @@ function ContabilitaYear({ year, onYearChange, integrata = false }: { year: numb
   });
   useEffect(() => { try { localStorage.setItem("officina:contabilita:stipendiSub", stipendiSub); } catch { /* ignore */ } }, [stipendiSub]);
   useEffect(() => { if (!isAdmin && !canEditHours && tab === "stipendi") setTab("generale"); }, [isAdmin, canEditHours, tab]);
+  // Dentro il Gestionale: i Conti sono la scheda «Banche», gli Stipendi una scheda a sé dopo lo Scadenzario, l'Anagrafica è un'area: qui non si ripetono.
+  const FUORI_NEL_GESTIONALE: AccountingTab[] = ["conti", "stipendi", "anagrafica"];
+  const tabVisto: AccountingTab = vista ?? (integrata && FUORI_NEL_GESTIONALE.includes(tab) ? "generale" : tab);
   useEffect(() => {
     if (!isAdmin && canEditHours) {
       // amministrazione (non-admin): solo "contanti" (read-only) o "ore"
@@ -1313,30 +1316,36 @@ function ContabilitaYear({ year, onYearChange, integrata = false }: { year: numb
       <SnapshotsDialog open={snapshotsOpen} onOpenChange={setSnapshotsOpen} remoteKey={REMOTE_KEY} onRestore={restoreSnapshot} />
 
       <main className="w-full px-3 md:px-6 space-y-6 py-4 md:py-8">
+        {/* i quattro totali in alto stanno solo in «Generale» */}
+        {tabVisto === "generale" && (
         <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <SummaryCard title="Utile" value={totals.utile} icon={ArrowUpCircle} />
           <SummaryCard title="Saldo previsionale" value={totals.expected} icon={CalendarClock} />
           <SummaryCard title="Spese fisse mensili" value={totals.fixedMonthly} icon={ArrowDownCircle} />
           <SummaryCard title="Cassa previsionale" value={totals.forecast} icon={ArrowUpCircle} strong />
         </section>
+        )}
 
+{!vista && (
         <Card className="border-2 border-dept shadow-soft">
           <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle>Gestione contabile</CardTitle>
             <div className="flex flex-wrap gap-2">
-              {([{ key: "generale", label: "Generale" }, { key: "mensile", label: "Mese per mese" }, { key: "movimenti", label: "Movimenti" }, ...(canViewConti ? [{ key: "conti" as const, label: "Conti" }] : []), { key: "fisse", label: "Spese fisse" }, ...((isAdmin || canEditHours) ? [{ key: "stipendi" as const, label: "Stipendi" }] : []), { key: "grafici", label: "Grafici" }, { key: "anagrafica", label: "Anagrafica" }] as const).map((item) => (
-                <Button key={item.key} size="sm" variant={tab === item.key ? "default" : "outline"} onClick={() => setTab(item.key)}>{item.label}</Button>
+              {([{ key: "generale", label: "Generale" }, { key: "mensile", label: "Mese per mese" }, { key: "movimenti", label: "Movimenti" }, ...(canViewConti ? [{ key: "conti" as const, label: "Conti" }] : []), { key: "fisse", label: "Spese fisse" }, ...((isAdmin || canEditHours) ? [{ key: "stipendi" as const, label: "Stipendi" }] : []), { key: "grafici", label: "Grafici" }, { key: "anagrafica", label: "Anagrafica" }] as const).filter((item) => !integrata || !FUORI_NEL_GESTIONALE.includes(item.key)).map((item) => (
+                <Button key={item.key} size="sm" variant={tabVisto === item.key ? "default" : "outline"} onClick={() => setTab(item.key)}>{item.label}</Button>
               ))}
             </div>
           </CardHeader>
-          {tab === "mensile" && <CardContent className="flex flex-wrap gap-2 pt-0">{MONTHS.map((month, index) => <Button key={month} size="sm" variant={selectedMonth === index ? "default" : "outline"} onClick={() => setSelectedMonth(index)}>{month}</Button>)}{residuiCount > 0 && <Button size="sm" variant="outline" className="ml-auto border-dept" onClick={() => setResiduiOpen(true)}><Link2 className="h-4 w-4" />Residui dal {year - 1} ({residuiCount})</Button>}</CardContent>}
+          {tabVisto === "mensile" && <CardContent className="flex flex-wrap gap-2 pt-0">{MONTHS.map((month, index) => <Button key={month} size="sm" variant={selectedMonth === index ? "default" : "outline"} onClick={() => setSelectedMonth(index)}>{month}</Button>)}{residuiCount > 0 && <Button size="sm" variant="outline" className="ml-auto border-dept" onClick={() => setResiduiOpen(true)}><Link2 className="h-4 w-4" />Residui dal {year - 1} ({residuiCount})</Button>}</CardContent>}
         </Card>
+        )}
+        {vista === "stipendi" && !isAdmin && !canEditHours && <p className="text-sm text-muted-foreground py-6">Gli stipendi li vede solo chi ne ha il permesso.</p>}
 
-        {tab === "generale" && <GeneralReport totals={totals} movements={allMovementsForForecast} currentCash={currentCash} />}
-        {tab === "mensile" && <ForecastTable rows={[forecast[selectedMonth]]} movements={state.movements} salaries={salaries} setMovements={(m) => update((prev) => ({ movements: typeof m === "function" ? (m as (p: CashMovement[]) => CashMovement[])(prev.movements) : m }))} salaryPayDates={payDates} setSalaryPayDates={(salaryPayDates) => update({ salaryPayDates })} contacts={state.contacts ?? []} onAddContact={(c) => update({ contacts: [...(state.contacts ?? []), c] })} currentCash={currentCash} />}
-        {tab === "generale" && canViewConti && <BankBalances />}
-        {tab === "movimenti" && <MovementsTable movements={state.movements} setMovements={(m) => update((prev) => ({ movements: typeof m === "function" ? (m as (p: CashMovement[]) => CashMovement[])(prev.movements) : m }))} addMovement={addMovement} openingCash={state.openingCash} setOpeningCash={(openingCash) => update({ openingCash })} />}
-        {tab === "conti" && canViewConti && <BankAccountsView year={year} accountingKey={REMOTE_KEY} saving={saveStatus !== "idle"} onReconciled={async () => {
+        {tabVisto === "generale" && <GeneralReport totals={totals} movements={allMovementsForForecast} currentCash={currentCash} />}
+        {tabVisto === "mensile" && <ForecastTable rows={[forecast[selectedMonth]]} movements={state.movements} salaries={salaries} setMovements={(m) => update((prev) => ({ movements: typeof m === "function" ? (m as (p: CashMovement[]) => CashMovement[])(prev.movements) : m }))} salaryPayDates={payDates} setSalaryPayDates={(salaryPayDates) => update({ salaryPayDates })} contacts={state.contacts ?? []} onAddContact={(c) => update({ contacts: [...(state.contacts ?? []), c] })} currentCash={currentCash} />}
+        {tabVisto === "generale" && canViewConti && <BankBalances />}
+        {tabVisto === "movimenti" && <MovementsTable movements={state.movements} setMovements={(m) => update((prev) => ({ movements: typeof m === "function" ? (m as (p: CashMovement[]) => CashMovement[])(prev.movements) : m }))} addMovement={addMovement} openingCash={state.openingCash} setOpeningCash={(openingCash) => update({ openingCash })} />}
+        {tabVisto === "conti" && canViewConti && <BankAccountsView year={year} accountingKey={REMOTE_KEY} saving={saveStatus !== "idle"} onReconciled={async () => {
           const { data, error } = await remoteLoad(REMOTE_KEY, isOwnerRef.current);
           if (error || !data?.data) throw new Error(error?.message ?? "Non riesco ad aggiornare la contabilità");
           const remote = normalizeState(data.data as Partial<AccountingState>);
@@ -1346,8 +1355,8 @@ function ContabilitaYear({ year, onYearChange, integrata = false }: { year: numb
           setState(merged);
           writeLocalState(merged);
         }} />}
-        {tab === "fisse" && <FixedTable title="Spese fisse mensili" category="Fissi" expenses={state.fixedExpenses} setExpenses={(fixedExpenses) => update({ fixedExpenses })} addFixed={() => addFixed("Fissi")} />}
-        {tab === "stipendi" && isAdmin && (
+        {tabVisto === "fisse" && <FixedTable title="Spese fisse mensili" category="Fissi" expenses={state.fixedExpenses} setExpenses={(fixedExpenses) => update({ fixedExpenses })} addFixed={() => addFixed("Fissi")} />}
+        {tabVisto === "stipendi" && isAdmin && (
           <div className="space-y-3">
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant={stipendiSub !== "ore" ? "default" : "outline"} onClick={() => setStipendiSub("stipendi")}>Stipendi</Button>
@@ -1372,7 +1381,7 @@ function ContabilitaYear({ year, onYearChange, integrata = false }: { year: numb
             {stipendiSub === "ore" && <HoursLogView hoursLog={state.hoursLog ?? {}} setHoursLog={(hoursLog) => update({ hoursLog })} canEdit={canEditHours || isAdmin} defaultYear={year} />}
           </div>
         )}
-        {tab === "stipendi" && !isAdmin && canEditHours && (
+        {tabVisto === "stipendi" && !isAdmin && canEditHours && (
           <div className="space-y-3">
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant={stipendiSub !== "ore" ? "default" : "outline"} onClick={() => setStipendiSub("contanti")}>Contanti da consegnare</Button>
@@ -1382,7 +1391,7 @@ function ContabilitaYear({ year, onYearChange, integrata = false }: { year: numb
             {stipendiSub === "ore" && <HoursLogView hoursLog={state.hoursLog ?? {}} setHoursLog={(hoursLog) => update({ hoursLog })} canEdit={canEditHours} defaultYear={year} />}
           </div>
         )}
-        {tab === "grafici" && (
+        {tabVisto === "grafici" && (
           <ChartsView
             movements={allMovementsForForecast}
             goals={state.goals ?? {}}
@@ -1397,7 +1406,7 @@ function ContabilitaYear({ year, onYearChange, integrata = false }: { year: numb
             expectedOut={totals.expectedOut}
           />
         )}
-        {tab === "anagrafica" && (
+        {tabVisto === "anagrafica" && (
           <AnagraficaView
             contacts={state.contacts ?? []}
             setContacts={(contacts) => update({ contacts })}

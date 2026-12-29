@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Boxes, Building2, ChevronRight, Pencil, Plus, Loader2, Scissors, Undo2, Archive, Flame, QrCode, DatabaseBackup, Landmark, Warehouse, FileText, Settings, Users } from "lucide-react";
 import { usePermissions } from "@/hooks/usePermissions";
 import { Button } from "@/components/ui/button";
@@ -86,7 +86,7 @@ const variabiliArea = (codice: string): Record<string, string> => {
 };
 const stileArea = (codice: string) => variabiliArea(codice) as React.CSSProperties;
 const MACRO: { codice: string; nome: string; icona: typeof Boxes; schede: { valore: string; nome: string }[] }[] = [
-  { codice: "contabilita", nome: "Contabilità", icona: Landmark, schede: [{ valore: "cont-generale", nome: "Cassa e competenze" }, { valore: "banche", nome: "Banche" }, { valore: "scadenzario", nome: "Scadenzario" }, { valore: "estratto-conto", nome: "Estratto conto" }, { valore: "prima-nota", nome: "Prima nota" }, { valore: "registri-iva", nome: "Registri IVA" }] },
+  { codice: "contabilita", nome: "Contabilità", icona: Landmark, schede: [{ valore: "cont-generale", nome: "Cassa e competenze" }, { valore: "banche", nome: "Banche" }, { valore: "scadenzario", nome: "Scadenzario" }, { valore: "cont-stipendi", nome: "Stipendi" }, { valore: "estratto-conto", nome: "Estratto conto" }, { valore: "prima-nota", nome: "Prima nota" }, { valore: "registri-iva", nome: "Registri IVA" }] },
   { codice: "magazzino", nome: "Magazzino", icona: Warehouse, schede: [{ valore: "articoli", nome: "Articoli e varianti" }, { valore: "movimenti", nome: "Movimenti" }, { valore: "inventario", nome: "Inventario" }, { valore: "attributi", nome: "Attributi" }, { valore: "reparti", nome: "Reparti" }] },
   { codice: "documenti", nome: "Documenti", icona: FileText, schede: [{ valore: "documenti", nome: "Documenti" }] },
   { codice: "anagrafica", nome: "Anagrafica", icona: Users, schede: [{ valore: "anagrafiche", nome: "Clienti e fornitori" }] },
@@ -353,6 +353,8 @@ const Gestionale = () => {
   // Entrando nel Gestionale si vede la pagina con i quattro pulsanti grandi; chi arriva per un documento o una pezza salta dentro.
   const [casa, setCasa] = useState(() => !parametri.get("doc") && !parametri.get("pezza") && !parametri.get("invia") && !parametri.get("scheda"));
   const setTab = useCallback((t: string) => { setCasa(false); setTabGrezzo(t); }, []);
+  const casaRef = useRef(casa); casaRef.current = casa;
+  const navigate = useNavigate();
   // Alt+0 riporta alla pagina dei quattro pulsanti
   useEffect(() => {
     const giu = (e: KeyboardEvent) => {
@@ -369,7 +371,7 @@ const Gestionale = () => {
   const { user } = useAuth();
   const vedeBanche = canViewBankAccounts(user?.email);
   const [annoBanche, setAnnoBanche] = useState(new Date().getFullYear());
-  const macro = useMemo(() => MACRO.map((m) => ({ ...m, schede: m.schede.filter((sc) => (sc.valore !== "banche" || vedeBanche) && (sc.valore !== "cont-generale" || vedeContabilita)) })), [vedeBanche, vedeContabilita]);
+  const macro = useMemo(() => MACRO.map((m) => ({ ...m, schede: m.schede.filter((sc) => (sc.valore !== "banche" || vedeBanche) && ((sc.valore !== "cont-generale" && sc.valore !== "cont-stipendi") || vedeContabilita)) })), [vedeBanche, vedeContabilita]);
   const macroAttiva = macro.find((m) => m.schede.some((s) => s.valore === tab)) ?? macro[2];
   // tornando su un'area si ritrova la scheda che si stava guardando
   const ultimaScheda = useRef<Record<string, string>>({});
@@ -395,10 +397,20 @@ const Gestionale = () => {
   // tutto il Gestionale si usa anche da tastiera: vedi lib/gestionale/tastiera.ts
   const radice = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const tasto = (e: KeyboardEvent) => { if (radice.current) gestisciTasto(e, radice.current); };
+    const tasto = (e: KeyboardEvent) => {
+      if (!radice.current || gestisciTasto(e, radice.current)) return;
+      // Esc torna indietro di un passo anche dove non c'è un elenco a cui tornare: dall'area alla pagina dei quattro pulsanti, da lì all'Hub
+      if (e.key !== "Escape" || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]')) return;
+      const dove = e.target as HTMLElement | null;
+      // dentro un campo il primo Esc lascia il campo, il secondo torna indietro
+      if (dove?.matches?.("input, textarea, select, [contenteditable='true']")) { dove.blur(); return; }
+      e.preventDefault();
+      if (casaRef.current) navigate("/hub"); else setCasa(true);
+    };
     document.addEventListener("keydown", tasto, true);
     return () => document.removeEventListener("keydown", tasto, true);
-  }, []);
+  }, [navigate]);
   // dalla prima nota si salta al documento: la scheda Documenti si riapre su quello
   const [richiestaApertura, setRichiestaApertura] = useState(0);
   const apriDocumento = useCallback((id: string) => { setDocumentoIniziale(id); setRichiestaApertura((n) => n + 1); setTab("documenti"); }, [setTab]);
@@ -821,6 +833,13 @@ const Gestionale = () => {
               <TabsContent value="cont-generale">
                 <Suspense fallback={<div className="grid place-items-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>}>
                   <ContabilitaGenerale integrata />
+                </Suspense>
+              </TabsContent>
+            )}
+            {vedeContabilita && (
+              <TabsContent value="cont-stipendi">
+                <Suspense fallback={<div className="grid place-items-center py-20"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>}>
+                  <ContabilitaGenerale integrata vista="stipendi" />
                 </Suspense>
               </TabsContent>
             )}

@@ -21,8 +21,7 @@ type Tile = {
 
 const TILES: Tile[] = [
   { key: "preventivi",   label: "Progettazione", description: "Schede progetto multiple: calcolo, listini, materiali",          to: "/preventivi",   Icon: Calculator, color: "bg-[hsl(184_85%_32%)] text-white border-[hsl(184_85%_22%)]", iconBg: "bg-[hsl(184_85%_22%)]" },
-  { key: "flow",         label: "Flow",          description: "Le mie Attività",                  to: "/produzione/oggi",          Icon: Workflow,   color: "bg-[hsl(225_58%_42%)] text-white border-[hsl(225_58%_28%)]", iconBg: "bg-[hsl(225_58%_28%)]" },
-  { key: "produzione",   label: "Produzione",    description: "Officina: sub-ordini per reparto, materiali, magazzino, bolle",  to: "/produzione",   Icon: Factory,    color: "bg-[hsl(28_86%_46%)] text-white border-[hsl(28_86%_32%)]",   iconBg: "bg-[hsl(28_86%_32%)]" },
+  { key: "flow",         label: "Flow · Produzione", description: "Le mie attività, board, officina per reparto, materiali, magazzino, bolle",                  to: "/produzione/oggi",          Icon: Workflow,   color: "bg-[hsl(225_58%_42%)] text-white border-[hsl(225_58%_28%)]", iconBg: "bg-[hsl(225_58%_28%)]" },
   { key: "contabilita",  label: "Contabilità",   description: "Cassa, competenza e movimenti",                                  to: "/contabilita",  Icon: Landmark,   color: "bg-[hsl(145_42%_34%)] text-white border-[hsl(145_42%_22%)]", iconBg: "bg-[hsl(145_42%_22%)]" },
   
   { key: "pianificazione", label: "Pianificazione", description: "Cantieri, operai e calendario settimanale per montaggi, laboratorio e tappezzeria", to: "/montaggi-pianificazione", Icon: HardHat, color: "bg-[hsl(35_80%_42%)] text-white border-[hsl(35_80%_28%)]", iconBg: "bg-[hsl(35_80%_28%)]" },
@@ -58,7 +57,11 @@ const Hub = () => {
     );
   }
 
-  const visible = TILES.filter((t) => can(t.key, "read"));
+  // la Contabilità sta dentro il Gestionale: il suo pulsante resta solo a chi nel Gestionale non può entrare
+  // Flow e Produzione sono la stessa applicazione (stesso menu): un pulsante solo. Chi ha il Flow parte dalle sue attività, chi ha solo la Produzione dalla dashboard.
+  const visible = TILES
+    .filter((t) => (t.key === "flow" ? can("flow", "read") || can("produzione", "read") : can(t.key, "read")) && !(t.key === "contabilita" && can("gestionale", "read")))
+    .map((t) => (t.key === "flow" && !can("flow", "read") ? { ...t, to: "/produzione" } : t));
   const showMagazzino = isAdmin || approved;
   
 

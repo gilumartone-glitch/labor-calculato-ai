@@ -624,6 +624,13 @@
       "when": 1798542894912,
       "tag": "0088_gestionale_copia_a_giri",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1798547872276,
+      "tag": "0089_gestionale_solo_con_permesso",
+      "breakpoints": true
     }
   ]
 }

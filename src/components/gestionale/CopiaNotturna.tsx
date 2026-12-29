@@ -92,7 +92,7 @@ export const CopiaNotturna = () => {
       <p className="text-sm text-muted-foreground">
         Ogni notte alle 2 il programma copia TUTTO il database (non solo il Gestionale: anche Flow, Produzione, Contabilità, Progettazione) in uno spazio esterno tuo, fuori da Lovable.
         I file sono compressi e cifrati con una parola che scegli tu. Si tengono le copie degli ultimi 30 giorni, più la prima di ogni mese per 12 mesi.
-        Restano fuori chiavi e password dei servizi, gli utenti con le loro password e i file caricati (PDF, foto): quelli si rimettono a mano.
+        Dentro ci sono anche gli utenti con le loro password (illeggibili, come le tiene il sistema). Restano fuori le chiavi e le password dei servizi e i file caricati (PDF, foto): quelli si rimettono a mano.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline" className={stato.attiva ? "border-emerald-700 text-emerald-800" : "border-amber-600 text-amber-800"}>{stato.attiva ? "Accesa: parte ogni notte alle 2" : "Spenta"}</Badge>

@@ -666,6 +666,13 @@
       "when": 1798560020377,
       "tag": "0094_gestionale_associa_competenze_nome",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1798561980832,
+      "tag": "0095_gestionale_associa_competenze_solo_nome",
+      "breakpoints": true
     }
   ]
 }

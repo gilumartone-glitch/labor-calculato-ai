@@ -25,6 +25,9 @@ export const ricordaReparti = (lista: RepartoScheda[]): void => {
 };
 export type UnitaMisura = "m" | "m2" | "pz";
 
+export type AltezzaPezzo = "orizzontale" | "verticale";
+export const ALTEZZA_PEZZO_LABEL: Record<AltezzaPezzo, string> = { orizzontale: "Orizzontale", verticale: "Verticale" };
+
 export const CATEGORIA_LABEL: Record<Categoria, string> = {
   tessuto: "Tessuto",
   pannello: "Pannello",
@@ -40,6 +43,8 @@ export type Articolo = {
   note: string | null;
   /** Peso al m² del prodotto: vale per tutte le varianti. Manca finché la colonna non esiste. */
   peso_gm2?: number | null;
+  /** Tessuti: come si mette l'altezza del rotolo nel pezzo (serve alla Progettazione). Predefinito orizzontale. */
+  altezza_pezzo?: AltezzaPezzo;
   /** In quali reparti di Vendite si può usare. Vuoto = a listino ma nessun reparto se lo prende. */
   reparti: Reparto[];
   /** Il fornitore abituale (scheda in Clienti e fornitori). Manca finché la colonna non esiste. */

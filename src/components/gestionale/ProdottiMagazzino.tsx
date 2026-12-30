@@ -6,10 +6,10 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
 import { eur } from "@/lib/format";
-import { aggiornaNoteArticolo, aggiornaPesoArticolo, aggiornaVariante, rinominaArticolo } from "@/lib/gestionale/api";
+import { aggiornaAltezzaPezzo, aggiornaNoteArticolo, aggiornaPesoArticolo, aggiornaVariante, rinominaArticolo } from "@/lib/gestionale/api";
 import { compagneAssolute, elencoCollegamenti, type Collegamento } from "@/lib/gestionale/collegamenti";
 import { intervalloPrezzi, riepilogoProdotto, type Giacenze } from "@/lib/gestionale/prodotti-elenco";
-import { CATEGORIA_LABEL, descriviVariante, REPARTO_LABEL, type Articolo, type Variante } from "@/lib/gestionale/types";
+import { ALTEZZA_PEZZO_LABEL, CATEGORIA_LABEL, descriviVariante, REPARTO_LABEL, type AltezzaPezzo, type Articolo, type Variante } from "@/lib/gestionale/types";
 
 const errore = (e: unknown) => toast({ title: "Errore", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
 const fmtQta = (n: number) => new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 }).format(n);
@@ -172,6 +172,7 @@ export const SchedaProdotto = ({ articolo, varianti, giacenze, fornitori, puoScr
   const [peso, setPeso] = useState(virgola(articolo.peso_gm2));
   const [bozza, setBozza] = useState({ prezzo: "", taglio: "", costo: "", codiceFornitore: "", note: "" });
   const tessuto = articolo.categoria === "tessuto";
+  const [verso, setVerso] = useState<AltezzaPezzo>(articolo.altezza_pezzo ?? "orizzontale");
   const [collegamenti, setCollegamenti] = useState<Collegamento[]>([]);
 
   const variante = varianteId ? varianti.find((v) => v.id === varianteId) ?? null : null;
@@ -179,7 +180,7 @@ export const SchedaProdotto = ({ articolo, varianti, giacenze, fornitori, puoScr
   const tuttiPerId = useMemo(() => new Map(varianti.map((v) => [v.id, v])), [varianti]);
 
   useEffect(() => { let vivo = true; elencoCollegamenti().then((c) => { if (vivo) setCollegamenti(c.collegamenti); }); return () => { vivo = false; }; }, [articolo.id]);
-  useEffect(() => { setNome(articolo.nome); setNote(articolo.note ?? ""); setPeso(virgola(articolo.peso_gm2)); }, [articolo.id, articolo.nome, articolo.note, articolo.peso_gm2]);
+  useEffect(() => { setNome(articolo.nome); setNote(articolo.note ?? ""); setPeso(virgola(articolo.peso_gm2)); setVerso(articolo.altezza_pezzo ?? "orizzontale"); }, [articolo.id, articolo.nome, articolo.note, articolo.peso_gm2, articolo.altezza_pezzo]);
   useEffect(() => {
     onVariante(variante?.id ?? "");
     setModifica(false);
@@ -194,6 +195,7 @@ export const SchedaProdotto = ({ articolo, varianti, giacenze, fornitori, puoScr
     setLavoro(true);
     try {
       if ((pg ?? null) !== (articolo.peso_gm2 ?? null)) await aggiornaPesoArticolo(articolo.id, pg);
+      if (tessuto && verso !== (articolo.altezza_pezzo ?? "orizzontale")) await aggiornaAltezzaPezzo(articolo.id, verso);
       if (nome.trim() !== articolo.nome) await rinominaArticolo(articolo.id, nome.trim());
       if ((note.trim() || null) !== (articolo.note ?? null)) await aggiornaNoteArticolo(articolo.id, note.trim() || null);
       toast({ title: "Prodotto aggiornato" }); setModifica(false); onSalvato();
@@ -246,6 +248,15 @@ export const SchedaProdotto = ({ articolo, varianti, giacenze, fornitori, puoScr
             <Dato nome="Nome">{modifica ? <Input value={nome} onChange={(e) => setNome(e.target.value)} autoFocus /> : articolo.nome}</Dato>
             <Dato nome="Categoria e unità">{CATEGORIA_LABEL[articolo.categoria]} · si vende a {articolo.um}</Dato>
             {(tessuto || articolo.peso_gm2 != null) && <Dato nome="Peso (g/m²)">{modifica ? <Input className="max-w-[160px] text-right" inputMode="decimal" value={peso} onChange={(e) => setPeso(e.target.value)} placeholder="es. 200" /> : articolo.peso_gm2 != null ? `${virgola(articolo.peso_gm2)} g/m²` : "non indicato"}</Dato>}
+            {tessuto && <Dato nome="Altezza pezzo">{modifica ? (
+              <span className="inline-flex gap-1" role="radiogroup" aria-label="Altezza pezzo"
+                onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const n: AltezzaPezzo = verso === "orizzontale" ? "verticale" : "orizzontale"; setVerso(n); (e.currentTarget.querySelector(`[data-verso="${n}"]`) as HTMLElement | null)?.focus(); } }}>
+                {(["orizzontale", "verticale"] as const).map((x) => (
+                  <button key={x} type="button" role="radio" aria-checked={verso === x} data-verso={x} tabIndex={verso === x ? 0 : -1} onClick={() => setVerso(x)}
+                    className={`rounded-sm border-2 px-3 py-1 text-sm font-semibold ${verso === x ? "border-dept bg-dept text-white" : "border-ink/20 bg-muted text-muted-foreground"}`}>{ALTEZZA_PEZZO_LABEL[x]}</button>
+                ))}
+              </span>
+            ) : ALTEZZA_PEZZO_LABEL[articolo.altezza_pezzo ?? "orizzontale"]}</Dato>}
             <Dato nome="Reparti">{articolo.reparti.length > 0 ? <span className="flex flex-wrap gap-1">{articolo.reparti.map((x) => <Badge key={x} variant="secondary">{REPARTO_LABEL[x] ?? x}</Badge>)}</span> : "nessun reparto"}</Dato>
             <Dato nome={fornitori.length > 1 ? `Fornitori (${fornitori.length})` : "Fornitore"}>{fornitori.length > 0 ? fornitori.join(", ") : "non indicato"}{articolo.usa_codice_fornitore && <span className="text-xs text-muted-foreground"> · sui documenti esce col codice del fornitore</span>}</Dato>
             <div className="md:col-span-2"><Dato nome="Note (consumo e classe per le vernici)">{modifica ? <Textarea rows={5} value={note} onChange={(e) => setNote(e.target.value)} /> : <span className="whitespace-pre-wrap">{articolo.note}</span>}</Dato></div>

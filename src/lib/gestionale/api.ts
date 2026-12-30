@@ -34,6 +34,7 @@ const normalizzaArticolo = (a: Articolo): Articolo => ({
   ...a,
   reparti: Array.isArray(a?.reparti) ? REPARTI.filter((r) => a.reparti.includes(r)) : [],
   peso_gm2: numNull(a?.peso_gm2),
+  altezza_pezzo: a?.altezza_pezzo === "verticale" ? "verticale" : "orizzontale",
 });
 
 export async function elencoArticoli(): Promise<Articolo[]> {
@@ -110,6 +111,11 @@ export async function aggiornaNoteArticolo(id: string, note: string | null): Pro
 /** Cambia il peso al m² del prodotto (vale per tutte le varianti). */
 export async function aggiornaPesoArticolo(id: string, peso_gm2: number | null): Promise<void> {
   esito(await db.from("gest_articoli").update({ peso_gm2 }).eq("id", id));
+}
+
+/** Tessuti: cambia come si mette l'altezza del rotolo nel pezzo. */
+export async function aggiornaAltezzaPezzo(id: string, altezza_pezzo: "orizzontale" | "verticale"): Promise<void> {
+  esito(await db.from("gest_articoli").update({ altezza_pezzo }).eq("id", id));
 }
 
 /** Corregge il nome di un articolo che esiste già. Non tocca nient'altro della scheda. */

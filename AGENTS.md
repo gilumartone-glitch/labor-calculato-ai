@@ -281,3 +281,4 @@
 - Scheda prodotto (`ProdottiMagazzino.tsx`): peso modificabile con «Modifica»; scheda variante con i due prezzi. In elenco il prezzo esce «pezza · taglio X».
 - Documenti di vendita (`DocumentiTab.tsx`): la riga prende il prezzo a pezza; sotto il prezzo, se la variante ha i due prezzi, i pulsanti `[data-pezza-taglio]` «Pezza» / «Taglio» lo cambiano. La descrizione della riga porta anche il peso del prodotto.
 - Regola di prezzo Tela Sceno (Ibena): pezza = acquisto / 0,7; taglio = pezza + 20%.
+- `gest_articoli.altezza_pezzo` (`orizzontale` predefinito | `verticale`): per i tessuti dice come si mette l'altezza del rotolo nel pezzo; si cambia dalla scheda prodotto con «Modifica» (frecce ← →). Servirà alla Progettazione, che oggi non lo legge ancora.

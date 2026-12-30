@@ -694,6 +694,13 @@
       "when": 1798639699382,
       "tag": "0098_gestionale_prezzo_taglio_e_peso_prodotto",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1798641277523,
+      "tag": "0099_gestionale_figlio_maggiore_e_caratteristiche",
+      "breakpoints": true
     }
   ]
 }

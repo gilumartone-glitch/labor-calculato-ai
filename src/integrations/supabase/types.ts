@@ -1233,9 +1233,11 @@ export type Database = {
         Row: {
           altezza_pezzo: string
           archiviato_il: string | null
+          caratteristiche: NonNullable<Json>
           categoria: string
           codice: string
           created_at: string
+          figlio_maggiore: string | null
           fornitore_id: string | null
           id: string
           nome: string
@@ -1250,9 +1252,11 @@ export type Database = {
         Insert: {
           altezza_pezzo?: string
           archiviato_il?: string | null
+          caratteristiche?: NonNullable<Json>
           categoria: string
           codice: string
           created_at?: string
+          figlio_maggiore?: string | null
           fornitore_id?: string | null
           id?: string
           nome: string
@@ -1266,9 +1270,11 @@ export type Database = {
         Update: {
           altezza_pezzo?: string
           archiviato_il?: string | null
+          caratteristiche?: NonNullable<Json>
           categoria?: string
           codice?: string
           created_at?: string
+          figlio_maggiore?: string | null
           fornitore_id?: string | null
           id?: string
           nome?: string

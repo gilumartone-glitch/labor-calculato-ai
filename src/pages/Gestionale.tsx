@@ -61,6 +61,7 @@ import { giorniDallUltimaCopia } from "@/lib/gestionale/copia-sicurezza";
 import { elencoCondizioni, type CondizionePagamento } from "@/lib/gestionale/scadenzario";
 import AnagraficheTab from "@/components/gestionale/AnagraficheTab";
 import { ascoltaSchedaAnagrafica, caricaRiferimentiVoci } from "@/lib/gestionale/scheda-anagrafica";
+const CollegamentiDialog = lazy(() => import("@/components/gestionale/CollegamentiDialog"));
 const SchedaAnagraficaDialog = lazy(() => import("@/components/gestionale/SchedaAnagraficaDialog"));
 import type { ModoInvio } from "@/components/gestionale/DocumentiTab";
 import { varantiDaCambiare, type CampiInBlocco } from "@/lib/gestionale/listino-reparti";
@@ -491,6 +492,7 @@ const Gestionale = () => {
 
   const [varianteDi, setVarianteDi] = useState<Articolo | null>(null);
   const [repartiDi, setRepartiDi] = useState<Articolo | null>(null);
+  const [collegatiDi, setCollegatiDi] = useState<Articolo | null>(null);
   const [inBloccoDi, setInBloccoDi] = useState<Articolo | null>(null);
 
   const [varianteSel, setVarianteSel] = useState<string>("");
@@ -981,6 +983,7 @@ const Gestionale = () => {
                           <Button size="sm" variant="outline" onClick={() => setFornitoreDi(a)} title="Da chi si compra, e se usare il suo codice sui documenti">Fornitore</Button>
                           <Button size="sm" variant="outline" onClick={() => setStoriaDi(a)} title="Da chi è stato comprato, a chi è stato venduto e quando">Storia</Button>
                           <Button size="sm" variant="outline" onClick={() => setRepartiDi(a)} title="Scegli in quali reparti di Vendite si può usare">Reparti</Button>
+                          <Button size="sm" variant="outline" onClick={() => setCollegatiDi(a)} title="Quali prodotti entrano insieme a questo nei documenti di vendita: componenti (assoluto) e finiture (relativo)">Collegati</Button>
                           <Button size="sm" variant="outline" onClick={() => setInBloccoDi(a)} title="Metti altezza, spessore o prezzo su tutte le varianti insieme">Tutte le varianti</Button>
                           <Button size="sm" variant="outline" onClick={() => setVarianteDi(a)}><Plus className="w-4 h-4 mr-1" /> Variante</Button>
                           <Button size="sm" variant="ghost" title="Archivia articolo" onClick={() => archivia("articolo", a.id, a.nome)}><Archive className="w-4 h-4" /></Button>
@@ -1111,6 +1114,9 @@ const Gestionale = () => {
       <Suspense fallback={null}>
         {schedaDi && <SchedaAnagraficaDialog anagrafica={anagrafiche.find((x) => x.id === schedaDi) ?? null} puoScrivere={puoScrivere} onClose={() => setSchedaDi(null)}
           onApriDocumento={(id) => { setSchedaDi(null); apriDocumento(id); }} onSalvata={() => { void caricaClientiFornitori(); void caricaRiferimentiVoci(true); }} />}
+      </Suspense>
+      <Suspense fallback={null}>
+        {collegatiDi && <CollegamentiDialog articolo={collegatiDi} articoli={articoli} varianti={varianti} puoScrivere={puoScrivere} onClose={() => setCollegatiDi(null)} />}
       </Suspense>
       <StoriaProdottoDialog articolo={storiaDi} varianti={varianti} onClose={() => setStoriaDi(null)} onApriDocumento={(id) => { setStoriaDi(null); apriDocumento(id); }} />
       <NuovoProdottoDialog open={nuovoProdotto || varianteDi !== null} articoloFisso={varianteDi} articoli={articoli} varianti={varianti} attributi={attributi ?? []}

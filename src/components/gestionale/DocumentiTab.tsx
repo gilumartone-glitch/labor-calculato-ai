@@ -23,6 +23,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { toast } from "@/hooks/use-toast";
 import { eur } from "@/lib/format";
 import { codiceInDocumento, descriviVariante, type Articolo, type Variante } from "@/lib/gestionale/types";
+import { assolutiMancanti, daAggiungereCon, elencoCollegamenti, quantitaAllineate, righeDaTogliereCon, type Collegamento } from "@/lib/gestionale/collegamenti";
 import {
   TIPI_DOCUMENTO, TIPO_LABEL, TIPO_LABEL_PLURALE, TIPO_RIGA_LABEL, TRASFORMAZIONI, isPassivo,
   annullaDocumento, calcolaTotali, confermaDocumento, creaDocumento, documentiCollegati, elencoDocumenti,
@@ -235,6 +236,8 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   const [documento, setDocumento] = useState<Documento | null>(null);
   const [testata, setTestata] = useState<Testata | null>(null);
   const [righe, setRighe] = useState<RigaBozza[]>([]);
+  const [collegamenti, setCollegamenti] = useState<Collegamento[]>([]);
+  useEffect(() => { let vivo = true; elencoCollegamenti().then((c) => { if (vivo) setCollegamenti(c.collegamenti); }); return () => { vivo = false; }; }, []);
   const [idEsistenti, setIdEsistenti] = useState<string[]>([]);
   const [iva, setIva] = useState<RiepilogoIva[]>([]);
   const [collegati, setCollegati] = useState<Documento[]>([]);
@@ -510,9 +513,25 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   const eFattura = documento.tipo === "fattura" || documento.tipo === "nota_credito";
 
   const setT = <K extends keyof Testata>(k: K, v: Testata[K]) => { setTestata((p) => (p ? { ...p, [k]: v } : p)); setModificato(true); };
-  const setRiga = (i: number, patch: Partial<RigaBozza>) => { setRighe((p) => p.map((r, j) => (j === i ? { ...r, ...patch } : r))); setModificato(true); };
+  // Prodotti collegati: valgono sui documenti di vendita (su quelli di acquisto entra ciò che il fornitore ha spedito davvero).
+  const setRiga = (i: number, patch: Partial<RigaBozza>) => {
+    setRighe((p) => {
+      // i componenti legati in modo assoluto seguono la quantità di quello che si cambia
+      const seguono = !passivo && patch.quantita != null && patch.variante_id === undefined ? quantitaAllineate(p, i, patch.quantita, collegamenti) : null;
+      return p.map((r, j) => (j === i ? { ...r, ...patch } : seguono?.has(j) && !rigaConPezze(r) ? { ...r, quantita: seguono.get(j)! } : r));
+    });
+    setModificato(true);
+  };
   const aggiungiRiga = (tipo: TipoRiga) => { setRighe((p) => [...p, { ...rigaVuota(tipo === "nota" ? null : aliquotaPredefinita), tipo_riga: tipo }]); setModificato(true); };
-  const togliRiga = (i: number) => { setRighe((p) => p.filter((_, j) => j !== i)); setModificato(true); };
+  const togliRiga = (i: number) => {
+    setRighe((p) => {
+      // un bicomponente se ne va tutto insieme: non si toglie un componente solo
+      const via = new Set(passivo ? [i] : righeDaTogliereCon(p, i, collegamenti));
+      if (via.size > 1) toast({ title: `Tolte ${via.size} righe`, description: "Sono componenti dello stesso prodotto: stanno sempre insieme." });
+      return p.filter((_, j) => !via.has(j));
+    });
+    setModificato(true);
+  };
   const spostaRiga = (i: number, delta: number) => {
     setRighe((p) => {
       const j = i + delta;
@@ -552,16 +571,33 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
   const scegliVariante = (i: number, varianteId: string) => {
     const v = varianti.find((x) => x.id === varianteId);
     if (!v) return;
-    const a = articoloById.get(v.articolo_id);
-    const prezzo = passivo ? v.costo_um : v.prezzo_um;
-    setRiga(i, {
-      variante_id: v.id,
-      ...(conMagazzino ? { pezze: [] } : {}),
-      // il nostro codice, oppure quello del fornitore se l'articolo o il suo fornitore hanno «usa codice fornitore»
-      codice: codiceInDocumento(v, a, a?.fornitore_id ? anagrafiche.find((x) => x.id === a.fornitore_id) : null),
-      descrizione: [a?.nome, descriviVariante(v)].filter(Boolean).join(" — "),
-      um: a?.um ?? null,
-      ...(prezzo != null ? { prezzo_unitario: prezzo } : {}),
+    const campi = (x: Variante): Partial<RigaBozza> => {
+      const ax = articoloById.get(x.articolo_id);
+      const prezzo = passivo ? x.costo_um : x.prezzo_um;
+      return {
+        variante_id: x.id,
+        ...(conMagazzino ? { pezze: [] } : {}),
+        // il nostro codice, oppure quello del fornitore se l'articolo o il suo fornitore hanno «usa codice fornitore»
+        codice: codiceInDocumento(x, ax, ax?.fornitore_id ? anagrafiche.find((y) => y.id === ax.fornitore_id) : null),
+        descrizione: [ax?.nome, descriviVariante(x)].filter(Boolean).join(" — "),
+        um: ax?.um ?? null,
+        ...(prezzo != null ? { prezzo_unitario: prezzo } : {}),
+      };
+    };
+    // insieme al prodotto entrano i suoi collegati: i componenti (assoluto) e, per una base, la finitura (relativo)
+    const quantita = righe[i]?.quantita || 1;
+    const altri = passivo ? [] : daAggiungereCon(v.id, quantita, collegamenti, righe.filter((_, j) => j !== i).map((r) => r.variante_id).filter(Boolean) as string[])
+      .map((c) => ({ c, x: varianteById.get(c.variante_id) })).filter((y): y is { c: (typeof y)["c"]; x: Variante } => Boolean(y.x));
+    if (altri.length === 0) { setRiga(i, campi(v)); return; }
+    setRighe((p) => {
+      const nuove = altri.map(({ c, x }) => ({ ...rigaVuota(p[i]?.aliquota_id ?? aliquotaPredefinita), tipo_riga: "articolo" as TipoRiga, sconto_pct: p[i]?.sconto_pct ?? 0, ...campi(x), quantita: c.quantita }));
+      return [...p.slice(0, i), { ...p[i], ...campi(v) }, ...nuove, ...p.slice(i + 1)];
+    });
+    setModificato(true);
+    const fissi = altri.filter((y) => y.c.tipo === "assoluto").length;
+    toast({
+      title: `Aggiunte ${altri.length} righe collegate`,
+      description: [fissi > 0 ? `${fissi} ${fissi === 1 ? "componente che sta" : "componenti che stanno"} sempre insieme al prodotto` : null, altri.length > fissi ? `${altri.length - fissi} ${altri.length - fissi === 1 ? "riga che puoi" : "righe che puoi"} togliere` : null].filter(Boolean).join(" · "),
     });
   };
 
@@ -570,6 +606,14 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
     if (senzaDescrizione >= 0) {
       toast({ title: "Riga incompleta", description: `La riga ${senzaDescrizione + 1} non ha descrizione.`, variant: "destructive" });
       return false;
+    }
+    if (!passivo) {
+      const manca = assolutiMancanti(righe, collegamenti)[0];
+      if (manca) {
+        const nome = (id: string) => { const x = varianteById.get(id); return x ? [articoloById.get(x.articolo_id)?.nome, descriviVariante(x)].filter(Boolean).join(" — ") : "un componente"; };
+        toast({ title: "Manca un componente", description: `La riga ${manca.riga + 1} (${nome(manca.variante_id)}) va sempre insieme a «${nome(manca.manca)}»: aggiungilo o togli la riga.`, variant: "destructive" });
+        return false;
+      }
     }
     setOccupato(true);
     try {

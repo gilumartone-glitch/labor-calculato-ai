@@ -159,7 +159,7 @@ export const SchedaAnagraficaDialog = ({ anagrafica, puoScrivere, onClose, onApr
                 <p className="mt-auto px-1 pt-3 text-[11px] leading-snug text-muted-foreground">↑ ↓ cambiano sezione · Tab entra nel contenuto · Esc chiude</p>
               </TabsList>
 
-              <TabsContent value="dati" className="mt-0 min-h-0 flex-1 overflow-y-auto pr-1">
+              <TabsContent value="dati" className="data-[state=inactive]:hidden mt-0 min-h-0 flex-1 overflow-y-auto pr-1">
                 <Riga nome="Ragione sociale">{anagrafica.ragione_sociale}</Riga>
                 <Riga nome="Partita IVA">{anagrafica.partita_iva}</Riga>
                 <Riga nome="Codice fiscale">{anagrafica.codice_fiscale}</Riga>
@@ -175,7 +175,7 @@ export const SchedaAnagraficaDialog = ({ anagrafica, puoScrivere, onClose, onApr
                 {puoScrivere && <Button className="mt-4" variant="outline" onClick={() => setModifica(true)}><Pencil className="mr-1 h-4 w-4" /> Modifica i dati</Button>}
               </TabsContent>
 
-              <TabsContent value="estratto" className="mt-0 flex min-h-0 flex-1 flex-col gap-2">
+              <TabsContent value="estratto" className="data-[state=inactive]:hidden mt-0 flex min-h-0 flex-1 flex-col gap-2">
                 {scadenze === null ? <Vuoto><Loader2 className="mr-1 inline h-4 w-4 animate-spin" /> Leggo lo scadenzario…</Vuoto> : (
                   <>
                     <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
@@ -207,7 +207,7 @@ export const SchedaAnagraficaDialog = ({ anagrafica, puoScrivere, onClose, onApr
                 )}
               </TabsContent>
 
-              <TabsContent value="documenti" className="mt-0 min-h-0 flex-1 overflow-auto border border-border">
+              <TabsContent value="documenti" className="data-[state=inactive]:hidden mt-0 min-h-0 flex-1 overflow-auto border border-border">
                 {documenti === null ? <Vuoto><Loader2 className="mr-1 inline h-4 w-4 animate-spin" /> Leggo i documenti…</Vuoto> : documenti.length === 0 ? <Vuoto>Nessun documento per questa scheda.</Vuoto> : (
                   <table className="w-full text-sm">
                     <thead className="sticky top-0 bg-muted text-left text-xs uppercase text-muted-foreground"><tr><th className="px-2 py-1.5">Data</th><th className="px-2">Documento</th><th className="px-2">Numero</th><th className="px-2 text-right">Totale</th><th className="px-2">Stato</th></tr></thead>
@@ -227,7 +227,7 @@ export const SchedaAnagraficaDialog = ({ anagrafica, puoScrivere, onClose, onApr
                 )}
               </TabsContent>
 
-              <TabsContent value="email" className="mt-0 grid min-h-0 flex-1 grid-cols-2 gap-3">
+              <TabsContent value="email" className="data-[state=inactive]:hidden mt-0 grid min-h-0 flex-1 grid-cols-2 gap-3">
                 <div className="flex min-h-0 flex-col gap-2">
                   <div className="flex items-center gap-2 text-sm">
                     <span className="font-semibold">Posta con {suoi.length > 0 ? suoi.join(", ") : "questa scheda"}</span>
@@ -304,7 +304,7 @@ export const SchedaAnagraficaDialog = ({ anagrafica, puoScrivere, onClose, onApr
                 </div>
               </TabsContent>
 
-              <TabsContent value="solleciti" className="mt-0 min-h-0 flex-1 overflow-auto border border-border">
+              <TabsContent value="solleciti" className="data-[state=inactive]:hidden mt-0 min-h-0 flex-1 overflow-auto border border-border">
                 {solleciti === null ? <Vuoto><Loader2 className="mr-1 inline h-4 w-4 animate-spin" /> Leggo i solleciti…</Vuoto> : solleciti.length === 0 ? <Vuoto>Nessun avviso di pagamento inviato a questa scheda.</Vuoto> : (
                   <table className="w-full text-sm">
                     <thead className="sticky top-0 bg-muted text-left text-xs uppercase text-muted-foreground"><tr><th className="px-2 py-1.5">Inviato il</th><th className="px-2">Avviso</th><th className="px-2 text-right">Scaduto</th><th className="px-2">A</th></tr></thead>

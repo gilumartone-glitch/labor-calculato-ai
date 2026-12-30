@@ -687,6 +687,13 @@
       "when": 1798633720871,
       "tag": "0097_gestionale_varianti_collegate",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1798639699382,
+      "tag": "0098_gestionale_prezzo_taglio_e_peso_prodotto",
+      "breakpoints": true
     }
   ]
 }

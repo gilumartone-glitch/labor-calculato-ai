@@ -1231,6 +1231,7 @@ export type Database = {
       }
       gest_articoli: {
         Row: {
+          altezza_pezzo: string
           archiviato_il: string | null
           categoria: string
           codice: string
@@ -1239,6 +1240,7 @@ export type Database = {
           id: string
           nome: string
           note: string | null
+          peso_gm2: number | null
           reparti: string[]
           um: string
           updated_at: string
@@ -1246,6 +1248,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          altezza_pezzo?: string
           archiviato_il?: string | null
           categoria: string
           codice: string
@@ -1254,12 +1257,14 @@ export type Database = {
           id?: string
           nome: string
           note?: string | null
+          peso_gm2?: number | null
           reparti?: string[]
           um: string
           updated_at?: string
           usa_codice_fornitore?: boolean
         }
         Update: {
+          altezza_pezzo?: string
           archiviato_il?: string | null
           categoria?: string
           codice?: string
@@ -1268,6 +1273,7 @@ export type Database = {
           id?: string
           nome?: string
           note?: string | null
+          peso_gm2?: number | null
           reparti?: string[]
           um?: string
           updated_at?: string
@@ -3220,6 +3226,7 @@ export type Database = {
           inventory_item_id: string | null
           note: string | null
           peso_gm2: number | null
+          prezzo_taglio_um: number | null
           prezzo_um: number | null
           spessore_mm: number | null
           updated_at: string
@@ -3245,6 +3252,7 @@ export type Database = {
           inventory_item_id?: string | null
           note?: string | null
           peso_gm2?: number | null
+          prezzo_taglio_um?: number | null
           prezzo_um?: number | null
           spessore_mm?: number | null
           updated_at?: string
@@ -3269,6 +3277,7 @@ export type Database = {
           inventory_item_id?: string | null
           note?: string | null
           peso_gm2?: number | null
+          prezzo_taglio_um?: number | null
           prezzo_um?: number | null
           spessore_mm?: number | null
           updated_at?: string

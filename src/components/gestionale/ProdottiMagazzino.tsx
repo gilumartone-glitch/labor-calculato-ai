@@ -76,8 +76,8 @@ export const ElencoProdotti = ({ articoli, varianti, giacenze, puoScrivere, scel
             return (
               <Fragment key={a.id}>
                 <tr data-riga tabIndex={0} className="border-t border-ink/10 cursor-pointer hover:bg-dept-soft/40 focus:bg-dept-soft/70 focus:outline-none"
-                  title="Invio apre la scheda · → mostra le varianti · ← le chiude"
-                  onClick={() => onApri(a.id)}
+                  title={conVarianti ? "Clic: mostra o chiude le varianti · clic sul nome o Invio: apre la scheda · → e ← da tastiera" : "Clic o Invio: apre la scheda"}
+                  onClick={() => (conVarianti ? cambia(a.id) : onApri(a.id))}
                   onKeyDown={(e) => {
                     if (e.target !== e.currentTarget) return;
                     if (e.key === "Enter") { e.preventDefault(); onApri(a.id); }
@@ -90,14 +90,16 @@ export const ElencoProdotti = ({ articoli, varianti, giacenze, puoScrivere, scel
                     {puoScrivere && <input type="checkbox" className="mr-1 align-middle" aria-label={`Spunta ${a.nome}`} checked={scelti.has(a.id)} onChange={(e) => { const n = new Set(scelti); if (e.target.checked) n.add(a.id); else n.delete(a.id); onScelti(n); }} />}
                     {conVarianti && (
                       <button type="button" tabIndex={-1} aria-expanded={aperto} aria-label={aperto ? "Chiudi le varianti" : "Mostra le varianti"} title={`${vs.length} varianti`}
-                        className="inline-grid h-6 w-6 place-items-center rounded-sm align-middle hover:bg-dept-soft" onClick={() => cambia(a.id)}>
+                        className="inline-grid h-6 w-6 place-items-center rounded-sm align-middle hover:bg-dept-soft" onClick={(e) => { e.stopPropagation(); cambia(a.id); }}>
                         <ChevronRight className={`h-4 w-4 transition-transform ${aperto ? "rotate-90" : ""}`} />
                       </button>
                     )}
                   </td>
                   <td className="px-2 font-mono text-xs whitespace-nowrap">{a.codice}</td>
                   <td className="px-2">
-                    <span className="font-semibold">{a.nome}</span>
+                    {conVarianti
+                      ? <button type="button" tabIndex={-1} className="font-semibold text-left underline-offset-2 hover:underline" title="Apri la scheda del prodotto" onClick={(e) => { e.stopPropagation(); onApri(a.id); }}>{a.nome}</button>
+                      : <span className="font-semibold">{a.nome}</span>}
                     <span className="ml-2 text-xs text-muted-foreground">{conVarianti ? `${vs.length} varianti` : vs.length === 1 ? descriviVariante(vs[0]) : "senza varianti"}</span>
                   </td>
                   <td className="px-2 text-right tabular-nums whitespace-nowrap">{fmtQta(r.giacenza)} {a.um}</td>

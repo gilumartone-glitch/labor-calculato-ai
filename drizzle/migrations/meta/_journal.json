@@ -680,6 +680,13 @@
       "when": 1798623961223,
       "tag": "0096_gestionale_sposta_scadenza_senza_ricreare",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1798633720871,
+      "tag": "0097_gestionale_varianti_collegate",
+      "breakpoints": true
     }
   ]
 }

@@ -3290,6 +3290,69 @@ export type Database = {
           },
         ]
       }
+      gest_varianti_collegate: {
+        Row: {
+          archiviato_il: string | null
+          collegata_id: string
+          creato_da: string | null
+          creato_il: string
+          id: string
+          quantita: number
+          tipo: string
+          variante_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          archiviato_il?: string | null
+          collegata_id: string
+          creato_da?: string | null
+          creato_il?: string
+          id?: string
+          quantita?: number
+          tipo: string
+          variante_id: string
+        }
+        Update: {
+          archiviato_il?: string | null
+          collegata_id?: string
+          creato_da?: string | null
+          creato_il?: string
+          id?: string
+          quantita?: number
+          tipo?: string
+          variante_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gest_varianti_collegate_collegata_id_fkey"
+            columns: ["collegata_id"]
+            isOneToOne: false
+            referencedRelation: "gest_giacenze_varianti"
+            referencedColumns: ["variante_id"]
+          },
+          {
+            foreignKeyName: "gest_varianti_collegate_collegata_id_fkey"
+            columns: ["collegata_id"]
+            isOneToOne: false
+            referencedRelation: "gest_varianti"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gest_varianti_collegate_variante_id_fkey"
+            columns: ["variante_id"]
+            isOneToOne: false
+            referencedRelation: "gest_giacenze_varianti"
+            referencedColumns: ["variante_id"]
+          },
+          {
+            foreignKeyName: "gest_varianti_collegate_variante_id_fkey"
+            columns: ["variante_id"]
+            isOneToOne: false
+            referencedRelation: "gest_varianti"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       gest_whatsapp_invii: {
         Row: {
           canale: string

@@ -136,7 +136,7 @@ export const ElencoProdotti = ({ articoli, varianti, giacenze, puoScrivere, scel
                       }}>
                       <td />
                       <td className={`px-2 py-1 font-mono text-xs whitespace-nowrap ${sotto ? "pl-9" : "pl-5"}`}>{v.codice}</td>
-                      <td className={sotto ? "px-2 pl-9" : "px-2 pl-5"}><span className="inline-flex items-center gap-1.5">{v.ignifugo && <Flame className="h-3.5 w-3.5 text-dept" aria-label="Ignifugo" />}{descriviVariante(v, { senzaIgnifugo: true, senza: sotto ? chiave : null }) || "—"}</span></td>
+                      <td className={sotto ? "px-2 pl-9" : "px-2 pl-5"}><span className="inline-flex items-center gap-1.5"><span className="inline-block w-3.5 shrink-0" data-posto-fiamma>{v.ignifugo && <Flame className="h-3.5 w-3.5 text-dept" aria-label="Ignifugo" />}</span>{descriviVariante(v, { senzaIgnifugo: true, senza: sotto ? chiave : null }) || "—"}</span></td>
                       <td className="px-2 text-right tabular-nums whitespace-nowrap">{fmtQta(giacenze[v.id]?.giacenza ?? 0)} {a.um}</td>
                       <td className="px-2 text-right tabular-nums whitespace-nowrap text-muted-foreground">{(giacenze[v.id]?.impegnato ?? 0) > 0 ? `${fmtQta(giacenze[v.id].impegnato)} ${a.um}` : "—"}</td>
                       <td className={`px-2 text-right tabular-nums whitespace-nowrap font-medium ${(giacenze[v.id]?.disponibile ?? 0) < 0 ? "text-destructive" : ""}`}>{fmtQta(giacenze[v.id]?.disponibile ?? 0)} {a.um}</td>
@@ -332,7 +332,7 @@ export const SchedaProdotto = ({ articolo, varianti, giacenze, fornitori, puoScr
             <div className="border-b border-ink/10 px-4 py-2 font-display font-semibold">Varianti ({varianti.length})</div>
             {varianti.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">Nessuna variante.</p> : (
               <table className="w-full text-sm">
-                <thead className="bg-muted text-left text-xs uppercase text-muted-foreground"><tr><th className="px-3 py-2">Codice</th><th className="px-2">Caratteristiche</th><th className="px-2">Cod. fornitore</th><th className="px-2 text-right">Acquisto</th><th className="px-2 text-right">Vendita</th><th className="px-2 text-right">Giacenza</th><th className="px-2 text-right">Impegnato</th><th className="px-3 text-right">Disponibile</th></tr></thead>
+                <thead className="bg-muted text-left text-xs uppercase text-muted-foreground"><tr><th className="px-3 py-2">Codice</th><th className="px-2">Caratteristiche</th><th className="px-2">Cod. fornitore</th><th className="px-2 text-right">Vendita</th><th className="px-2 text-right">Giacenza</th><th className="px-2 text-right">Impegnato</th><th className="px-3 text-right">Disponibile</th></tr></thead>
                 <tbody>
                   {(() => {
                     const rigaVariante = (v: Variante, sotto: boolean) => (
@@ -340,9 +340,8 @@ export const SchedaProdotto = ({ articolo, varianti, giacenze, fornitori, puoScr
                         onClick={() => setVarianteId(v.id)}
                         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setVarianteId(v.id); } else if (e.key === "ArrowDown") { e.preventDefault(); vai(e.currentTarget, 1); } else if (e.key === "ArrowUp") { e.preventDefault(); vai(e.currentTarget, -1); } else if (e.key === "ArrowLeft" && sotto) { e.preventDefault(); sali(e.currentTarget, "data-figlio"); } }}>
                         <td className={`px-3 py-1.5 font-mono text-xs whitespace-nowrap ${sotto ? "pl-8" : ""}`}>{v.codice}</td>
-                        <td className="px-2"><span className="inline-flex items-center gap-1.5">{v.ignifugo && <Flame className="h-3.5 w-3.5 text-dept" aria-label="Ignifugo" />}{descriviVariante(v, { senzaIgnifugo: true, senza: sotto ? chiaveFiglio : null }) || "—"}</span></td>
+                        <td className="px-2"><span className="inline-flex items-center gap-1.5"><span className="inline-block w-3.5 shrink-0" data-posto-fiamma>{v.ignifugo && <Flame className="h-3.5 w-3.5 text-dept" aria-label="Ignifugo" />}</span>{descriviVariante(v, { senzaIgnifugo: true, senza: sotto ? chiaveFiglio : null }) || "—"}</span></td>
                         <td className="px-2 font-mono text-xs">{v.codice_fornitore ?? "—"}</td>
-                        <td className="px-2 text-right tabular-nums whitespace-nowrap">{v.costo_um == null ? "—" : eur(v.costo_um)}</td>
                         <td className="px-2 text-right tabular-nums whitespace-nowrap">{vendita(v)}</td>
                         <td className="px-2 text-right tabular-nums whitespace-nowrap">{fmtQta(giac(v).giacenza)} {articolo.um}</td>
                         <td className="px-2 text-right tabular-nums whitespace-nowrap text-muted-foreground">{giac(v).impegnato > 0 ? `${fmtQta(giac(v).impegnato)} ${articolo.um}` : "—"}</td>
@@ -359,7 +358,6 @@ export const SchedaProdotto = ({ articolo, varianti, giacenze, fornitori, puoScr
                             onClick={() => cambia()}
                             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); cambia(); } else if (e.key === "ArrowRight") { e.preventDefault(); cambia(true); } else if (e.key === "ArrowLeft") { e.preventDefault(); cambia(false); } else if (e.key === "ArrowDown") { e.preventDefault(); vai(e.currentTarget, 1); } else if (e.key === "ArrowUp") { e.preventDefault(); vai(e.currentTarget, -1); } }}>
                             <td className="px-3 py-1.5" colSpan={3}><ChevronRight className={`mr-1 inline h-4 w-4 transition-transform ${su ? "rotate-90" : ""}`} /><span className="font-semibold">{g.nome}</span><span className="ml-2 text-xs text-muted-foreground">{g.varianti.length} {g.varianti.length === 1 ? "variante" : "varianti"}</span></td>
-                            <td className="px-2 text-right tabular-nums whitespace-nowrap">{intervalloPrezzi(rg.costoMin, rg.costoMax, eur)}</td>
                             <td className="px-2 text-right tabular-nums whitespace-nowrap">{intervalloPrezzi(rg.prezzoMin, rg.prezzoMax, eur)}</td>
                             <td className="px-2 text-right tabular-nums whitespace-nowrap">{fmtQta(rg.giacenza)} {articolo.um}</td>
                             <td className="px-2 text-right tabular-nums whitespace-nowrap text-muted-foreground">{rg.impegnato > 0 ? `${fmtQta(rg.impegnato)} ${articolo.um}` : "—"}</td>

@@ -26,12 +26,14 @@ const normalizzaVariante = (r: Variante): Variante => ({
   spessore_mm: numNull(r.spessore_mm),
   costo_um: numNull(r.costo_um),
   prezzo_um: numNull(r.prezzo_um),
+  prezzo_taglio_um: numNull(r.prezzo_taglio_um),
 });
 
 /** I reparti arrivano sempre come elenco, anche da un articolo scritto prima che il campo esistesse. */
 const normalizzaArticolo = (a: Articolo): Articolo => ({
   ...a,
   reparti: Array.isArray(a?.reparti) ? REPARTI.filter((r) => a.reparti.includes(r)) : [],
+  peso_gm2: numNull(a?.peso_gm2),
 });
 
 export async function elencoArticoli(): Promise<Articolo[]> {
@@ -95,7 +97,7 @@ export async function collegaVarianteAInventario(varianteId: string, inventoryIt
 }
 
 /** Cambia i dati di una variante dalla sua scheda: prezzi, codice del fornitore, note. Scrive solo i campi passati. */
-export async function aggiornaVariante(id: string, patch: Partial<Pick<Variante, "prezzo_um" | "costo_um" | "codice_fornitore" | "note">>): Promise<void> {
+export async function aggiornaVariante(id: string, patch: Partial<Pick<Variante, "prezzo_um" | "prezzo_taglio_um" | "costo_um" | "codice_fornitore" | "note">>): Promise<void> {
   if (Object.keys(patch).length === 0) return;
   esito(await db.from("gest_varianti").update(patch).eq("id", id));
 }
@@ -103,6 +105,11 @@ export async function aggiornaVariante(id: string, patch: Partial<Pick<Variante,
 /** Cambia le note di un articolo (per le vernici: consumo e classe raggiunta). */
 export async function aggiornaNoteArticolo(id: string, note: string | null): Promise<void> {
   esito(await db.from("gest_articoli").update({ note }).eq("id", id));
+}
+
+/** Cambia il peso al m² del prodotto (vale per tutte le varianti). */
+export async function aggiornaPesoArticolo(id: string, peso_gm2: number | null): Promise<void> {
+  esito(await db.from("gest_articoli").update({ peso_gm2 }).eq("id", id));
 }
 
 /** Corregge il nome di un articolo che esiste già. Non tocca nient'altro della scheda. */

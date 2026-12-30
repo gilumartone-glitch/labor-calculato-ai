@@ -38,6 +38,8 @@ export type Articolo = {
   categoria: Categoria;
   um: UnitaMisura;
   note: string | null;
+  /** Peso al m² del prodotto: vale per tutte le varianti. Manca finché la colonna non esiste. */
+  peso_gm2?: number | null;
   /** In quali reparti di Vendite si può usare. Vuoto = a listino ma nessun reparto se lo prende. */
   reparti: Reparto[];
   /** Il fornitore abituale (scheda in Clienti e fornitori). Manca finché la colonna non esiste. */
@@ -70,7 +72,10 @@ export type Variante = {
   formato_larghezza_mm: number | null;
   formato_altezza_mm: number | null;
   costo_um: number | null;
+  /** Prezzo di vendita; per i tessuti è il prezzo «a pezza» (rotolo intero). */
   prezzo_um: number | null;
+  /** Tessuti: prezzo «al taglio». Vuoto = un solo prezzo. Manca finché la colonna non esiste. */
+  prezzo_taglio_um?: number | null;
   /** I valori degli attributi creati dall'azienda (Magazzino › Attributi), per chiave. Manca finché la colonna non esiste. */
   attributi?: Record<string, string | number | boolean>;
   /** Il codice con cui lo vende il fornitore: serve a riconoscerlo quando si carica la merce. Manca finché la colonna non esiste. */

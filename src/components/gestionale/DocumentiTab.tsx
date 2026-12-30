@@ -579,7 +579,7 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
         ...(conMagazzino ? { pezze: [] } : {}),
         // il nostro codice, oppure quello del fornitore se l'articolo o il suo fornitore hanno «usa codice fornitore»
         codice: codiceInDocumento(x, ax, ax?.fornitore_id ? anagrafiche.find((y) => y.id === ax.fornitore_id) : null),
-        descrizione: [ax?.nome, descriviVariante(x)].filter(Boolean).join(" — "),
+        descrizione: [ax?.nome, ax?.peso_gm2 != null ? `${String(ax.peso_gm2).replace(".", ",")} g/m²` : null, descriviVariante(x)].filter(Boolean).join(" — "),
         um: ax?.um ?? null,
         ...(prezzo != null ? { prezzo_unitario: prezzo } : {}),
       };
@@ -1090,7 +1090,23 @@ const DocumentoEditor = ({ documentoId, anagrafiche, aliquote, condizioni, artic
                           <>
                             <Input value={r.um ?? ""} disabled={!modificabile} aria-label="Unità di misura" onChange={(e) => setRiga(i, { um: testoOppureNull(e.target.value) })} />
                             <Input type="number" step="any" value={r.quantita} disabled={!modificabile || rigaConPezze(r)} title={rigaConPezze(r) ? "Somma delle pezze indicate sotto" : undefined} aria-label="Quantità" className="text-right" onChange={(e) => setRiga(i, { quantita: numero(e.target.value) })} />
-                            <Input type="number" step="any" value={r.prezzo_unitario} disabled={!modificabile} aria-label="Prezzo unitario" className="text-right" onChange={(e) => setRiga(i, { prezzo_unitario: numero(e.target.value) })} />
+                            <div className="min-w-0">
+                              <Input type="number" step="any" value={r.prezzo_unitario} disabled={!modificabile} aria-label="Prezzo unitario" className="text-right" onChange={(e) => setRiga(i, { prezzo_unitario: numero(e.target.value) })} />
+                              {(() => {
+                                // tessuti con due prezzi: si sceglie se la riga è a pezza intera o al taglio
+                                const vx = !passivo && modificabile && r.variante_id ? varianteById.get(r.variante_id) : undefined;
+                                if (!vx || vx.prezzo_taglio_um == null || vx.prezzo_um == null) return null;
+                                return (
+                                  <div className="mt-0.5 flex gap-0.5" data-pezza-taglio>
+                                    {([["Pezza", vx.prezzo_um], ["Taglio", vx.prezzo_taglio_um]] as const).map(([nome, val]) => (
+                                      <button key={nome} type="button" title={`Prezzo ${nome === "Pezza" ? "a pezza intera" : "al taglio"}: ${val}`}
+                                        className={`flex-1 rounded-sm border px-1 text-[10px] font-semibold leading-4 ${Number(r.prezzo_unitario) === val ? "border-dept bg-dept text-white" : "border-ink/20 bg-muted text-muted-foreground"}`}
+                                        onClick={() => setRiga(i, { prezzo_unitario: val })}>{nome}</button>
+                                    ))}
+                                  </div>
+                                );
+                              })()}
+                            </div>
                             <Input type="number" step="any" min={0} max={100} value={r.sconto_pct} disabled={!modificabile} aria-label="Sconto percentuale" className="text-right" onChange={(e) => setRiga(i, { sconto_pct: Math.min(100, Math.max(0, numero(e.target.value))) })} />
                             <Select value={r.aliquota_id ?? ""} disabled={!modificabile} onValueChange={(v) => setRiga(i, { aliquota_id: v })}>
                               <SelectTrigger aria-label="Aliquota IVA"><SelectValue placeholder="—" /></SelectTrigger>

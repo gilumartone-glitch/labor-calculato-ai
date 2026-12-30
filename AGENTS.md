@@ -274,3 +274,10 @@
 - Magazzino › «Prodotti e inventario» (`ElencoProdotti` e `SchedaProdotto` in `src/components/gestionale/ProdottiMagazzino.tsx`): una riga per prodotto con Giacenza, Impegnato, Disponibile e Prezzo (somme e intervallo delle varianti, `prodotti-elenco.ts` con i test). Con più varianti il clic sulla riga apre o chiude la tendina e il clic sul NOME (o Invio) apre la scheda; senza varianti il clic ovunque apre la scheda. Da tastiera → e ← aprono e chiudono la tendina. NELL'ELENCO NON CI SONO PULSANTI CHE MODIFICANO.
 - La scheda è una pagina dentro la scheda di lavoro, non una finestra: dati del prodotto, prezzi di acquisto e vendita, elenco delle varianti; ogni variante ha la sua scheda (prezzi, codice fornitore, note, collegati, e per i tessuti bagni/pezze/tagli). Tutto si legge soltanto: si cambia solo dopo «Modifica», che mostra i campi e le altre azioni (Fornitore, Reparti, Collegati, Tutte le varianti, + Variante, Archivia).
 - «Inventario a una data» (`InventarioTab`) è una vista della stessa scheda: la scheda «Inventario» a sé non esiste più (`?scheda=inventario` porta lì).
+
+## Tessuti: prezzo a pezza e al taglio, peso sul prodotto (30/12/2026)
+- `gest_varianti.prezzo_um` è il prezzo di vendita; per i tessuti è il prezzo **a pezza**. `gest_varianti.prezzo_taglio_um` è il prezzo **al taglio** (vuoto = un solo prezzo). Migrazione `20261230150000`.
+- `gest_articoli.peso_gm2`: il peso al m² sta sul prodotto madre e vale per tutte le varianti; `gest_varianti.peso_gm2` resta per i prodotti vecchi ma per quelli nuovi si lascia vuoto.
+- Scheda prodotto (`ProdottiMagazzino.tsx`): peso modificabile con «Modifica»; scheda variante con i due prezzi. In elenco il prezzo esce «pezza · taglio X».
+- Documenti di vendita (`DocumentiTab.tsx`): la riga prende il prezzo a pezza; sotto il prezzo, se la variante ha i due prezzi, i pulsanti `[data-pezza-taglio]` «Pezza» / «Taglio» lo cambiano. La descrizione della riga porta anche il peso del prodotto.
+- Regola di prezzo Tela Sceno (Ibena): pezza = acquisto / 0,7; taglio = pezza + 20%.

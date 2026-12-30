@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
 import { eur } from "@/lib/format";
-import { aggiornaNoteArticolo, aggiornaVariante, rinominaArticolo } from "@/lib/gestionale/api";
+import { aggiornaNoteArticolo, aggiornaPesoArticolo, aggiornaVariante, rinominaArticolo } from "@/lib/gestionale/api";
 import { compagneAssolute, elencoCollegamenti, type Collegamento } from "@/lib/gestionale/collegamenti";
 import { intervalloPrezzi, riepilogoProdotto, type Giacenze } from "@/lib/gestionale/prodotti-elenco";
 import { CATEGORIA_LABEL, descriviVariante, REPARTO_LABEL, type Articolo, type Variante } from "@/lib/gestionale/types";
@@ -15,6 +15,9 @@ const errore = (e: unknown) => toast({ title: "Errore", description: e instanceo
 const fmtQta = (n: number) => new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 }).format(n);
 const numeroOppureNull = (s: string): number | null => { const t = s.trim().replace(",", "."); if (!t) return null; const n = Number(t); return Number.isFinite(n) && n >= 0 ? n : null; };
 const prezzo = (n: number | null | undefined, um: string) => (n == null ? "—" : `${eur(n)} / ${um}`);
+/** Il prezzo di vendita in elenco: uno solo, oppure «pezza · taglio» quando la variante li ha tutti e due. */
+const vendita = (v: Variante) => (v.prezzo_um == null && v.prezzo_taglio_um == null ? "—" : v.prezzo_taglio_um == null ? eur(v.prezzo_um as number) : `${v.prezzo_um == null ? "—" : eur(v.prezzo_um)} · taglio ${eur(v.prezzo_taglio_um)}`);
+const virgola = (n: number | null | undefined) => (n == null ? "" : String(n).replace(".", ","));
 
 /** Sposta il fuoco sulla riga vicina dell'elenco, saltando quelle nascoste. */
 const vai = (da: HTMLElement, passo: 1 | -1) => {
@@ -122,7 +125,7 @@ export const ElencoProdotti = ({ articoli, varianti, giacenze, puoScrivere, scel
                     <td className="px-2 text-right tabular-nums whitespace-nowrap">{fmtQta(giacenze[v.id]?.giacenza ?? 0)} {a.um}</td>
                     <td className="px-2 text-right tabular-nums whitespace-nowrap text-muted-foreground">{(giacenze[v.id]?.impegnato ?? 0) > 0 ? `${fmtQta(giacenze[v.id].impegnato)} ${a.um}` : "—"}</td>
                     <td className={`px-2 text-right tabular-nums whitespace-nowrap font-medium ${(giacenze[v.id]?.disponibile ?? 0) < 0 ? "text-destructive" : ""}`}>{fmtQta(giacenze[v.id]?.disponibile ?? 0)} {a.um}</td>
-                    <td className="px-3 text-right tabular-nums whitespace-nowrap">{v.prezzo_um == null ? "—" : eur(v.prezzo_um)}</td>
+                    <td className="px-3 text-right tabular-nums whitespace-nowrap">{vendita(v)}</td>
                   </tr>
                 ))}
               </Fragment>
@@ -166,7 +169,9 @@ export const SchedaProdotto = ({ articolo, varianti, giacenze, fornitori, puoScr
   const [lavoro, setLavoro] = useState(false);
   const [nome, setNome] = useState(articolo.nome);
   const [note, setNote] = useState(articolo.note ?? "");
-  const [bozza, setBozza] = useState({ prezzo: "", costo: "", codiceFornitore: "", note: "" });
+  const [peso, setPeso] = useState(virgola(articolo.peso_gm2));
+  const [bozza, setBozza] = useState({ prezzo: "", taglio: "", costo: "", codiceFornitore: "", note: "" });
+  const tessuto = articolo.categoria === "tessuto";
   const [collegamenti, setCollegamenti] = useState<Collegamento[]>([]);
 
   const variante = varianteId ? varianti.find((v) => v.id === varianteId) ?? null : null;
@@ -174,18 +179,21 @@ export const SchedaProdotto = ({ articolo, varianti, giacenze, fornitori, puoScr
   const tuttiPerId = useMemo(() => new Map(varianti.map((v) => [v.id, v])), [varianti]);
 
   useEffect(() => { let vivo = true; elencoCollegamenti().then((c) => { if (vivo) setCollegamenti(c.collegamenti); }); return () => { vivo = false; }; }, [articolo.id]);
-  useEffect(() => { setNome(articolo.nome); setNote(articolo.note ?? ""); }, [articolo.id, articolo.nome, articolo.note]);
+  useEffect(() => { setNome(articolo.nome); setNote(articolo.note ?? ""); setPeso(virgola(articolo.peso_gm2)); }, [articolo.id, articolo.nome, articolo.note, articolo.peso_gm2]);
   useEffect(() => {
     onVariante(variante?.id ?? "");
     setModifica(false);
-    if (variante) setBozza({ prezzo: variante.prezzo_um == null ? "" : String(variante.prezzo_um).replace(".", ","), costo: variante.costo_um == null ? "" : String(variante.costo_um).replace(".", ","), codiceFornitore: variante.codice_fornitore ?? "", note: variante.note ?? "" });
+    if (variante) setBozza({ prezzo: virgola(variante.prezzo_um), taglio: virgola(variante.prezzo_taglio_um), costo: variante.costo_um == null ? "" : String(variante.costo_um).replace(".", ","), codiceFornitore: variante.codice_fornitore ?? "", note: variante.note ?? "" });
   }, [variante?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onVariante(""), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const salvaProdotto = async () => {
     if (!nome.trim()) { toast({ title: "Il nome non può restare vuoto", variant: "destructive" }); return; }
+    const pg = numeroOppureNull(peso);
+    if (peso.trim() && (pg == null || pg <= 0)) { toast({ title: "Controlla il peso", description: "Grammi al metro quadro, un numero maggiore di zero.", variant: "destructive" }); return; }
     setLavoro(true);
     try {
+      if ((pg ?? null) !== (articolo.peso_gm2 ?? null)) await aggiornaPesoArticolo(articolo.id, pg);
       if (nome.trim() !== articolo.nome) await rinominaArticolo(articolo.id, nome.trim());
       if ((note.trim() || null) !== (articolo.note ?? null)) await aggiornaNoteArticolo(articolo.id, note.trim() || null);
       toast({ title: "Prodotto aggiornato" }); setModifica(false); onSalvato();
@@ -193,11 +201,11 @@ export const SchedaProdotto = ({ articolo, varianti, giacenze, fornitori, puoScr
   };
   const salvaVariante = async () => {
     if (!variante) return;
-    const p = numeroOppureNull(bozza.prezzo); const c = numeroOppureNull(bozza.costo);
-    if ((bozza.prezzo.trim() && p == null) || (bozza.costo.trim() && c == null)) { toast({ title: "Controlla i prezzi", description: "Devono essere numeri, zero o più.", variant: "destructive" }); return; }
+    const p = numeroOppureNull(bozza.prezzo); const c = numeroOppureNull(bozza.costo); const t = numeroOppureNull(bozza.taglio);
+    if ((bozza.prezzo.trim() && p == null) || (bozza.taglio.trim() && t == null) || (bozza.costo.trim() && c == null)) { toast({ title: "Controlla i prezzi", description: "Devono essere numeri, zero o più.", variant: "destructive" }); return; }
     setLavoro(true);
     try {
-      await aggiornaVariante(variante.id, { prezzo_um: p, costo_um: c, codice_fornitore: bozza.codiceFornitore.trim() || null, note: bozza.note.trim() || null });
+      await aggiornaVariante(variante.id, { prezzo_um: p, ...(tessuto || variante.prezzo_taglio_um != null ? { prezzo_taglio_um: t } : {}), costo_um: c, codice_fornitore: bozza.codiceFornitore.trim() || null, note: bozza.note.trim() || null });
       toast({ title: "Variante aggiornata", description: variante.codice }); setModifica(false); onSalvato();
     } catch (e) { errore(e); } finally { setLavoro(false); }
   };
@@ -237,6 +245,7 @@ export const SchedaProdotto = ({ articolo, varianti, giacenze, fornitori, puoScr
           <div className="grid gap-x-6 border-2 border-ink/15 bg-paper px-4 py-2 rounded-sm md:grid-cols-2">
             <Dato nome="Nome">{modifica ? <Input value={nome} onChange={(e) => setNome(e.target.value)} autoFocus /> : articolo.nome}</Dato>
             <Dato nome="Categoria e unità">{CATEGORIA_LABEL[articolo.categoria]} · si vende a {articolo.um}</Dato>
+            {(tessuto || articolo.peso_gm2 != null) && <Dato nome="Peso (g/m²)">{modifica ? <Input className="max-w-[160px] text-right" inputMode="decimal" value={peso} onChange={(e) => setPeso(e.target.value)} placeholder="es. 200" /> : articolo.peso_gm2 != null ? `${virgola(articolo.peso_gm2)} g/m²` : "non indicato"}</Dato>}
             <Dato nome="Reparti">{articolo.reparti.length > 0 ? <span className="flex flex-wrap gap-1">{articolo.reparti.map((x) => <Badge key={x} variant="secondary">{REPARTO_LABEL[x] ?? x}</Badge>)}</span> : "nessun reparto"}</Dato>
             <Dato nome={fornitori.length > 1 ? `Fornitori (${fornitori.length})` : "Fornitore"}>{fornitori.length > 0 ? fornitori.join(", ") : "non indicato"}{articolo.usa_codice_fornitore && <span className="text-xs text-muted-foreground"> · sui documenti esce col codice del fornitore</span>}</Dato>
             <div className="md:col-span-2"><Dato nome="Note (consumo e classe per le vernici)">{modifica ? <Textarea rows={5} value={note} onChange={(e) => setNote(e.target.value)} /> : <span className="whitespace-pre-wrap">{articolo.note}</span>}</Dato></div>
@@ -266,7 +275,7 @@ export const SchedaProdotto = ({ articolo, varianti, giacenze, fornitori, puoScr
                       <td className="px-2"><span className="inline-flex items-center gap-1.5">{v.ignifugo && <Flame className="h-3.5 w-3.5 text-dept" aria-label="Ignifugo" />}{descriviVariante(v) || "—"}</span></td>
                       <td className="px-2 font-mono text-xs">{v.codice_fornitore ?? "—"}</td>
                       <td className="px-2 text-right tabular-nums whitespace-nowrap">{v.costo_um == null ? "—" : eur(v.costo_um)}</td>
-                      <td className="px-2 text-right tabular-nums whitespace-nowrap">{v.prezzo_um == null ? "—" : eur(v.prezzo_um)}</td>
+                      <td className="px-2 text-right tabular-nums whitespace-nowrap">{vendita(v)}</td>
                       <td className="px-2 text-right tabular-nums whitespace-nowrap">{fmtQta(giac(v).giacenza)} {articolo.um}</td>
                       <td className="px-2 text-right tabular-nums whitespace-nowrap text-muted-foreground">{giac(v).impegnato > 0 ? `${fmtQta(giac(v).impegnato)} ${articolo.um}` : "—"}</td>
                       <td className={`px-3 text-right tabular-nums whitespace-nowrap font-medium ${giac(v).disponibile < 0 ? "text-destructive" : ""}`}>{fmtQta(giac(v).disponibile)} {articolo.um}</td>
@@ -284,13 +293,14 @@ export const SchedaProdotto = ({ articolo, varianti, giacenze, fornitori, puoScr
             <Numero nome="Impegnato" valore={`${fmtQta(giac(variante).impegnato)} ${articolo.um}`} />
             <Numero nome="Disponibile" valore={`${fmtQta(giac(variante).disponibile)} ${articolo.um}`} forte />
             <Numero nome="Prezzo di acquisto" valore={prezzo(variante.costo_um, articolo.um)} />
-            <Numero nome="Prezzo di vendita" valore={prezzo(variante.prezzo_um, articolo.um)} forte />
+            <Numero nome={tessuto ? "Vendita a pezza · al taglio" : "Prezzo di vendita"} valore={variante.prezzo_taglio_um != null ? `${variante.prezzo_um == null ? "—" : eur(variante.prezzo_um)} · ${eur(variante.prezzo_taglio_um)}` : prezzo(variante.prezzo_um, articolo.um)} forte />
           </div>
           <div className="grid gap-x-6 border-2 border-ink/15 bg-paper px-4 py-2 rounded-sm md:grid-cols-2">
             <Dato nome="Codice">{<span className="font-mono">{variante.codice}</span>}</Dato>
             <Dato nome="Caratteristiche">{descriviVariante(variante)}</Dato>
             <Dato nome="Prezzo di acquisto">{modifica ? <Input className="max-w-[160px] text-right" inputMode="decimal" value={bozza.costo} onChange={(e) => setBozza({ ...bozza, costo: e.target.value })} autoFocus /> : prezzo(variante.costo_um, articolo.um)}</Dato>
-            <Dato nome="Prezzo di vendita">{modifica ? <Input className="max-w-[160px] text-right" inputMode="decimal" value={bozza.prezzo} onChange={(e) => setBozza({ ...bozza, prezzo: e.target.value })} /> : prezzo(variante.prezzo_um, articolo.um)}</Dato>
+            <Dato nome={tessuto ? "Prezzo a pezza" : "Prezzo di vendita"}>{modifica ? <Input className="max-w-[160px] text-right" inputMode="decimal" value={bozza.prezzo} onChange={(e) => setBozza({ ...bozza, prezzo: e.target.value })} /> : prezzo(variante.prezzo_um, articolo.um)}</Dato>
+            {(tessuto || variante.prezzo_taglio_um != null) && <Dato nome="Prezzo al taglio">{modifica ? <Input className="max-w-[160px] text-right" inputMode="decimal" value={bozza.taglio} onChange={(e) => setBozza({ ...bozza, taglio: e.target.value })} /> : prezzo(variante.prezzo_taglio_um, articolo.um)}</Dato>}
             <Dato nome="Codice del fornitore">{modifica ? <Input className="max-w-xs font-mono" value={bozza.codiceFornitore} onChange={(e) => setBozza({ ...bozza, codiceFornitore: e.target.value })} placeholder="quello scritto sui suoi DDT e fatture" /> : variante.codice_fornitore ? <span className="font-mono">{variante.codice_fornitore}</span> : "non indicato"}</Dato>
             <Dato nome="Fornitore">{fornitori.length > 0 ? fornitori.join(", ") : "non indicato"}</Dato>
             {variante.ignifugo && <Dato nome="Ignifugo">{variante.classe_reazione ? `Sì, ${variante.classe_reazione}` : "Sì"}{variante.certificato_rif ? ` · certificato ${variante.certificato_rif}` : ""}</Dato>}

@@ -35,6 +35,8 @@ const normalizzaArticolo = (a: Articolo): Articolo => ({
   reparti: Array.isArray(a?.reparti) ? REPARTI.filter((r) => a.reparti.includes(r)) : [],
   peso_gm2: numNull(a?.peso_gm2),
   altezza_pezzo: a?.altezza_pezzo === "verticale" ? "verticale" : "orizzontale",
+  figlio_maggiore: a?.figlio_maggiore || null,
+  caratteristiche: a?.caratteristiche && typeof a.caratteristiche === "object" ? a.caratteristiche : {},
 });
 
 export async function elencoArticoli(): Promise<Articolo[]> {
@@ -76,10 +78,12 @@ export async function cercaNelListino(testo: string): Promise<{ articoli: Artico
 export async function creaArticolo(dati: NuovoArticolo): Promise<Articolo> {
   const reparti = REPARTI.filter((r) => (dati.reparti ?? []).includes(r));
   // fornitore e «usa codice fornitore» si nominano solo se indicati: così funziona anche dove le colonne non ci sono ancora
-  const { fornitore_id, usa_codice_fornitore, ...resto } = dati;
+  const { fornitore_id, usa_codice_fornitore, peso_gm2, caratteristiche, ...resto } = dati;
   const riga: Record<string, unknown> = { ...resto, reparti };
   if (fornitore_id) riga.fornitore_id = fornitore_id;
   if (usa_codice_fornitore) riga.usa_codice_fornitore = true;
+  if (peso_gm2 != null) riga.peso_gm2 = peso_gm2;
+  if (caratteristiche && Object.keys(caratteristiche).length > 0) riga.caratteristiche = caratteristiche;
   return normalizzaArticolo(esito<Articolo>(await db.from("gest_articoli").insert(riga).select("*").single()));
 }
 
@@ -116,6 +120,11 @@ export async function aggiornaPesoArticolo(id: string, peso_gm2: number | null):
 /** Tessuti: cambia come si mette l'altezza del rotolo nel pezzo. */
 export async function aggiornaAltezzaPezzo(id: string, altezza_pezzo: "orizzontale" | "verticale"): Promise<void> {
   esito(await db.from("gest_articoli").update({ altezza_pezzo }).eq("id", id));
+}
+
+/** Cambia la caratteristica che raggruppa le varianti sotto il prodotto (null = colore). */
+export async function aggiornaFiglioMaggiore(id: string, figlio_maggiore: string | null): Promise<void> {
+  esito(await db.from("gest_articoli").update({ figlio_maggiore }).eq("id", id));
 }
 
 /** Corregge il nome di un articolo che esiste già. Non tocca nient'altro della scheda. */

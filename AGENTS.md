@@ -282,3 +282,10 @@
 - Documenti di vendita (`DocumentiTab.tsx`): la riga prende il prezzo a pezza; sotto il prezzo, se la variante ha i due prezzi, i pulsanti `[data-pezza-taglio]` «Pezza» / «Taglio» lo cambiano. La descrizione della riga porta anche il peso del prodotto.
 - Regola di prezzo Tela Sceno (Ibena): pezza = acquisto / 0,7; taglio = pezza + 20%.
 - `gest_articoli.altezza_pezzo` (`orizzontale` predefinito | `verticale`): per i tessuti dice come si mette l'altezza del rotolo nel pezzo; si cambia dalla scheda prodotto con «Modifica» (frecce ← →). Servirà alla Progettazione, che oggi non lo legge ancora.
+
+## Figli dei figli e caratteristiche del prodotto (30/12/2026)
+- Migrazione `20261230160000`: `gest_articoli.figlio_maggiore` (testo: `colore` se vuoto, `altezza`, `ignifugo` o il codice di un attributo) e `gest_articoli.caratteristiche` (jsonb, codice attributo → id del valore).
+- Le varianti restano righe piatte in `gest_varianti` (giacenza, pezze, tagli, prezzi stanno lì); l'albero è solo di lettura: `gruppiVarianti(varianti, chiave, etichetta)` in `prodotti-elenco.ts` (vuoto se un solo gruppo o un gruppo per variante), `variantiInOrdine` (altezza crescente).
+- Elenco Magazzino e scheda prodotto (`ProdottiMagazzino.tsx`): prodotto → figlio maggiore (`tr[data-figlio]`, somma di giacenza/impegnato/disponibile e intervallo prezzi) → varianti. Tastiera: → apre, ← chiude o risale alla riga madre (`sali`), ↑↓, Invio. Il figlio maggiore si sceglie nella scheda prodotto con «Modifica».
+- Negli elenchi del magazzino l'ignifugo è solo la fiamma: `descriviVariante(v, { senzaIgnifugo: true, senza: chiave })`. Nei documenti resta scritto per esteso.
+- «Inserisci un prodotto» (`NuovoProdottoDialog.tsx`): ogni attributo ha la spunta «Solo caratteristica (non crea varianti)» → il valore va in `gest_articoli.caratteristiche` (e, se è il peso in g/m², anche in `peso_gm2`), non nella variante. Su un prodotto che c'è già le sue caratteristiche sono bloccate. Per i tessuti c'è anche «Prezzo al taglio».

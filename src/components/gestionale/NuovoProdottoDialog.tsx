@@ -13,7 +13,7 @@ import { CATEGORIA_LABEL, REPARTI, REPARTO_LABEL, REPARTO_SIGLA, descriviVariant
 
 const UM_DEFAULT: Record<Categoria, UnitaMisura> = { tessuto: "m", pannello: "pz", altro: "pz" };
 const UM_NOME: Record<string, string> = { m: "metro", m2: "m²", pz: "pezzo" };
-const BASE_VUOTA = { costo: "", prezzo: "" };
+const BASE_VUOTA = { costo: "", prezzo: "", taglio: "" };
 const selectCls = "h-10 w-full rounded-sm border border-input bg-background px-3 text-sm";
 
 /**
@@ -38,6 +38,8 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
   const [extra, setExtra] = useState<Record<string, string>>({});
   /** l'attributo di cui si sta registrando un valore al volo */
   const [registra, setRegistra] = useState<string | null>(null);
+  /** prodotto nuovo: gli attributi (codice) che restano una caratteristica del prodotto e non creano varianti */
+  const [fisse, setFisse] = useState<string[]>([]);
   /** il codice scritto a mano; vuoto = quello che compone il programma */
   const [codiceMano, setCodiceMano] = useState("");
   const [codiceFornitore, setCodiceFornitore] = useState("");
@@ -54,7 +56,7 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
 
   useEffect(() => {
     if (!open) return;
-    setNome(articoloFisso?.nome ?? ""); setCategoria("tessuto"); setUm("m"); setReparti([]); setF(BASE_VUOTA); setExtra({}); setAppena([]); setArticoloAppena(null); setProposteAperte(false); setRegistra(null); setCodiceMano(""); setCodiceFornitore(""); setFornitoreId(""); setUsaCodFor(false);
+    setNome(articoloFisso?.nome ?? ""); setCategoria("tessuto"); setUm("m"); setReparti([]); setF(BASE_VUOTA); setExtra({}); setFisse([]); setAppena([]); setArticoloAppena(null); setProposteAperte(false); setRegistra(null); setCodiceMano(""); setCodiceFornitore(""); setFornitoreId(""); setUsaCodFor(false);
   }, [open, articoloFisso]);
 
   const tutteLeVarianti = useMemo(() => [...varianti, ...appena.filter((x) => !varianti.some((v) => v.id === x.id))], [varianti, appena]);
@@ -64,7 +66,12 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
   const unita = articolo?.um ?? um;
   const miei = useMemo(() => attributiVisibili(attributi, cat, extra), [attributi, cat, extra]);
   const sue = articolo ? tutteLeVarianti.filter((v) => v.articolo_id === articolo.id && !v.archiviato_il) : [];
-  const valoriExtra = pulisciValori(extra, miei);
+  // le caratteristiche valgono per tutto il prodotto: quelle di un prodotto che c'è già sono fisse, non si riscelgono
+  const carArticolo: Record<string, string> = articolo?.caratteristiche ?? {};
+  const codiciFissi = articolo ? Object.keys(carArticolo) : fisse;
+  const valoriTutti = pulisciValori(extra, miei);
+  const valoriExtra = Object.fromEntries(Object.entries(valoriTutti).filter(([k]) => !codiciFissi.includes(k)));
+  const valoriCar = articolo ? carArticolo : Object.fromEntries(Object.entries(valoriTutti).filter(([k]) => fisse.includes(k)));
   // le colonne di sempre (colore, altezza…) si riempiono dagli attributi che per il programma le rappresentano
   const base = baseDaAttributi(valoriExtra, miei);
   // il codice proposto: sigla del reparto, tre lettere del nome, altezza, colore, essenza — solo i pezzi che ci sono
@@ -81,7 +88,7 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
   const codiceScelto = comeFornitore ? codiceAMano(codiceFornitore) : codiceMano.trim() ? codiceAMano(codiceMano) : codiceAuto;
   const codicePreso = Boolean((comeFornitore || codiceMano.trim()) && codiceScelto && codiciPresi.some((c) => c.toUpperCase() === codiceScelto));
   // «Ignifugo» è un attributo dell'operatore: da lì si ricavano il sì/no e la classe che il resto del programma legge
-  const ign = ignifugoDaAttributi(valoriExtra, miei);
+  const ign = ignifugoDaAttributi({ ...valoriCar, ...valoriExtra }, miei);
   const giaPresente = articolo ? trovaVariante(tutteLeVarianti, articolo.id, base, ign.ignifugo, valoriExtra) : null;
 
   const proposte = useMemo(() => {
@@ -102,13 +109,13 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
       let a = articolo; let nuovoArticolo = false;
       if (!a) {
         const baseArticolo = [siglaReparto, sigleProdotto(nome)].filter(Boolean).join("-");
-        a = await creaArticolo({ codice: baseArticolo ? codiceLibero(baseArticolo, tuttiGliArticoli.map((x) => x.codice)) : codiceArticolo(nome, tuttiGliArticoli.map((x) => x.codice)), nome: nome.replace(/\s+/g, " ").trim(), categoria, um, reparti, fornitore_id: fornitoreId || null, usa_codice_fornitore: usaCodFor && !obbligoFornitore });
+        a = await creaArticolo({ codice: baseArticolo ? codiceLibero(baseArticolo, tuttiGliArticoli.map((x) => x.codice)) : codiceArticolo(nome, tuttiGliArticoli.map((x) => x.codice)), nome: nome.replace(/\s+/g, " ").trim(), categoria, um, reparti, fornitore_id: fornitoreId || null, usa_codice_fornitore: usaCodFor && !obbligoFornitore, peso_gm2: baseDaAttributi(valoriCar, miei).peso_gm2, caratteristiche: valoriCar });
         setArticoloAppena(a); nuovoArticolo = true;
       }
       const v = await creaVariante({
         articolo_id: a.id, codice: codiceScelto, codice_fornitore: codiceFornitore.replace(/\s+/g, " ").trim() || null, ...base, ignifugo: ign.ignifugo,
         classe_reazione: ign.classe, certificato_rif: null,
-        costo_um: numeroOppureNull(f.costo), prezzo_um: numeroOppureNull(f.prezzo), attributi: valoriExtra,
+        costo_um: numeroOppureNull(f.costo), prezzo_um: numeroOppureNull(f.prezzo), ...(cat === "tessuto" && numeroOppureNull(f.taglio) != null ? { prezzo_taglio_um: numeroOppureNull(f.taglio) } : {}), attributi: valoriExtra,
       });
       setAppena((p) => [...p, v]);
       const quante = sue.length + 1;
@@ -185,19 +192,25 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
           )}
 
           <fieldset className="border-t-2 border-dept pt-3 grid gap-3">
-            <legend className="font-semibold text-dept pr-2">Attributi</legend>
+            <legend className="font-semibold text-dept pr-2">Attributi e caratteristiche</legend>
             {miei.length === 0 && <p className="text-sm text-muted-foreground">Non ci sono ancora attributi per questi prodotti: si creano in Magazzino › Attributi. Il prodotto si può salvare lo stesso.</p>}
             <div className="grid grid-cols-2 gap-3">
               {miei.map((a, i) => (
                 <div key={a.id} className={registra === a.codice ? "col-span-2" : ""}>
                   <Label htmlFor={`np-x-${a.codice}`}>{a.nome}{a.dipende_da ? <span className="text-xs text-muted-foreground font-normal"> · collegato</span> : null}</Label>
                   <div className="flex gap-1">
-                    <select id={`np-x-${a.codice}`} ref={i === 0 ? primoCampo : undefined} className={selectCls} value={extra[a.codice] ?? ""} onChange={(e) => setExtra((p) => ({ ...p, [a.codice]: e.target.value }))}>
+                    <select id={`np-x-${a.codice}`} ref={i === 0 ? primoCampo : undefined} className={selectCls} disabled={Boolean(articolo && a.codice in carArticolo)} value={articolo && a.codice in carArticolo ? carArticolo[a.codice] : extra[a.codice] ?? ""} onChange={(e) => setExtra((p) => ({ ...p, [a.codice]: e.target.value }))}>
                       <option value="">—</option>
                       {valoriInOrdine(a).map((v) => <option key={v.id} value={v.id}>{v.etichetta}</option>)}
                     </select>
                     <Button type="button" variant="outline" size="icon" className="shrink-0" title={`Registra un valore nuovo di ${a.nome}`} aria-label={`Registra un valore nuovo di ${a.nome}`} onClick={() => setRegistra(registra === a.codice ? null : a.codice)}><Plus className="w-4 h-4" /></Button>
                   </div>
+                  {articolo
+                    ? a.codice in carArticolo && <p className="mt-1 text-xs text-muted-foreground">Caratteristica del prodotto: vale per tutte le varianti.</p>
+                    : <label className="mt-1 flex items-center gap-1.5 text-xs" title="Resta scritta sul prodotto e vale per tutte le varianti: non ne crea di nuove">
+                        <input type="checkbox" data-solo-caratteristica checked={fisse.includes(a.codice)} onChange={(e) => setFisse((p) => (e.target.checked ? [...p, a.codice] : p.filter((x) => x !== a.codice)))} />
+                        Solo caratteristica (non crea varianti)
+                      </label>}
                   {registra === a.codice && (
                     <div className="mt-1">
                       <NuovoValoreAttributo attributo={a} onAnnulla={() => setRegistra(null)}
@@ -208,9 +221,10 @@ export const NuovoProdottoDialog = ({ open, articoloFisso, articoli, varianti, a
               ))}
             </div>
           </fieldset>
-          <div className="grid grid-cols-2 gap-3">
+          <div className={`grid gap-3 ${cat === "tessuto" ? "grid-cols-3" : "grid-cols-2"}`}>
             <div><Label htmlFor="np-costo">Costo al {UM_NOME[unita] ?? unita} (€)</Label><Input id="np-costo" inputMode="decimal" value={f.costo} onChange={(e) => set("costo", e.target.value)} /></div>
-            <div><Label htmlFor="np-prezzo">Prezzo al {UM_NOME[unita] ?? unita} (€)</Label><Input id="np-prezzo" inputMode="decimal" value={f.prezzo} onChange={(e) => set("prezzo", e.target.value)} /></div>
+            <div><Label htmlFor="np-prezzo">{cat === "tessuto" ? "Prezzo a pezza" : "Prezzo"} al {UM_NOME[unita] ?? unita} (€)</Label><Input id="np-prezzo" inputMode="decimal" value={f.prezzo} onChange={(e) => set("prezzo", e.target.value)} /></div>
+            {cat === "tessuto" && <div><Label htmlFor="np-taglio">Prezzo al taglio al {UM_NOME[unita] ?? unita} (€)</Label><Input id="np-taglio" inputMode="decimal" value={f.taglio} onChange={(e) => set("taglio", e.target.value)} /></div>}
           </div>
           <div className="grid grid-cols-2 gap-3 border-t-2 border-dept pt-3">
             <div>

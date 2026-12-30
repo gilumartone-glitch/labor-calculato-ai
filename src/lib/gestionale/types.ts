@@ -45,6 +45,10 @@ export type Articolo = {
   peso_gm2?: number | null;
   /** Tessuti: come si mette l'altezza del rotolo nel pezzo (serve alla Progettazione). Predefinito orizzontale. */
   altezza_pezzo?: AltezzaPezzo;
+  /** La caratteristica che raggruppa le varianti sotto il prodotto: colore (se vuoto), altezza, ignifugo o il codice di un attributo. */
+  figlio_maggiore?: string | null;
+  /** Attributi che valgono per tutto il prodotto e non creano varianti: codice attributo → id del valore. */
+  caratteristiche?: Record<string, string>;
   /** In quali reparti di Vendite si può usare. Vuoto = a listino ma nessun reparto se lo prende. */
   reparti: Reparto[];
   /** Il fornitore abituale (scheda in Clienti e fornitori). Manca finché la colonna non esiste. */
@@ -90,7 +94,7 @@ export type Variante = {
   archiviato_il: string | null;
 };
 
-export type NuovoArticolo = Pick<Articolo, "codice" | "nome" | "categoria" | "um"> & { note?: string | null; reparti?: Reparto[]; fornitore_id?: string | null; usa_codice_fornitore?: boolean };
+export type NuovoArticolo = Pick<Articolo, "codice" | "nome" | "categoria" | "um"> & { note?: string | null; reparti?: Reparto[]; fornitore_id?: string | null; usa_codice_fornitore?: boolean; peso_gm2?: number | null; caratteristiche?: Record<string, string> };
 
 export type NuovaVariante = Pick<Variante, "articolo_id" | "codice"> &
   Partial<Omit<Variante, "id" | "articolo_id" | "codice" | "archiviato_il">>;
@@ -146,20 +150,37 @@ export const ricordaAttributi = (lista: { codice: string; nome: string; ordine: 
   ATTRIBUTI_NOTI = new Map(lista.map((a) => [a.codice, a]));
 };
 
-export const descriviVariante = (v: Variante): string => {
+/** Come si legge il valore di un attributo (l'id registrato diventa la sua etichetta). */
+export const etichettaAttributo = (codice: string, valore: string): string => ATTRIBUTI_NOTI.get(codice)?.etichette[valore] ?? valore;
+
+/** Gli attributi registrati (Magazzino › Attributi), in ordine: servono a scegliere il figlio maggiore e a scrivere le caratteristiche. */
+export const attributiNoti = (): { codice: string; nome: string; conRuolo: boolean }[] =>
+  [...ATTRIBUTI_NOTI.entries()].sort((x, y) => x[1].ordine - y[1].ordine).map(([codice, a]) => ({ codice, nome: a.nome, conRuolo: a.conRuolo }));
+
+/** Le caratteristiche del prodotto scritte per esteso: «Composizione: 100% cotone». */
+export const descriviCaratteristiche = (c: Record<string, string> | null | undefined): string[] =>
+  Object.keys(c ?? {}).sort((x, y) => (ATTRIBUTI_NOTI.get(x)?.ordine ?? 999) - (ATTRIBUTI_NOTI.get(y)?.ordine ?? 999) || x.localeCompare(y))
+    .map((k) => { const a = ATTRIBUTI_NOTI.get(k); const val = (c as Record<string, string>)[k]; return val ? `${a?.nome ?? k}: ${a?.etichette[val] ?? val}` : ""; }).filter(Boolean);
+
+/**
+ * La variante scritta per esteso. `senzaIgnifugo`: negli elenchi del magazzino basta la fiamma accanto.
+ * `senza`: la caratteristica già detta dalla riga sopra (il figlio maggiore), da non ripetere.
+ */
+export const descriviVariante = (v: Variante, opz?: { senzaIgnifugo?: boolean; senza?: string | null }): string => {
   const parti: string[] = [];
-  if (v.colore) parti.push(v.colore);
-  if (v.altezza_cm != null) parti.push(`h ${v.altezza_cm} cm`);
+  const salta = opz?.senza ?? null;
+  if (v.colore && salta !== "colore") parti.push(v.colore);
+  if (v.altezza_cm != null && salta !== "altezza") parti.push(`h ${v.altezza_cm} cm`);
   if (v.peso_gm2 != null) parti.push(`${v.peso_gm2} g/m²`);
   if (v.spessore_mm != null) parti.push(`${v.spessore_mm} mm`);
   if (v.finitura) parti.push(v.finitura);
   if (v.formato_larghezza_mm && v.formato_altezza_mm) parti.push(`${v.formato_larghezza_mm}×${v.formato_altezza_mm} mm`);
-  if (v.ignifugo) parti.push(v.classe_reazione ? `ignifugo ${v.classe_reazione}` : "ignifugo");
+  if (v.ignifugo && !opz?.senzaIgnifugo && salta !== "ignifugo") parti.push(v.classe_reazione ? `ignifugo ${v.classe_reazione}` : "ignifugo");
   const extra = v.attributi ?? {};
   for (const k of Object.keys(extra).sort((x, y) => (ATTRIBUTI_NOTI.get(x)?.ordine ?? 999) - (ATTRIBUTI_NOTI.get(y)?.ordine ?? 999) || x.localeCompare(y))) {
     const a = ATTRIBUTI_NOTI.get(k); const val = extra[k];
     // quelli che il programma legge come colore, altezza… sono già scritti sopra, dalle colonne di sempre
-    if (val == null || val === "" || val === false || a?.conRuolo) continue;
+    if (val == null || val === "" || val === false || a?.conRuolo || k === salta) continue;
     const scritta = typeof val === "string" ? a?.etichette[val] ?? val : val === true ? "sì" : String(val).replace(".", ",");
     parti.push(`${a?.nome ?? k}: ${scritta}`);
   }

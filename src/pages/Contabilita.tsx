@@ -1,4 +1,5 @@
 import { BankBalances } from "@/components/contabilita/BankBalances";
+import { anagraficaDellaVoce, apriSchedaAnagrafica, useRiferimentiVoci } from "@/lib/gestionale/scheda-anagrafica";
 import { DEFAULT_PAYMENT_METHODS, PAYMENT_CODES, paymentCode } from "@/lib/payment-methods";
 import { useAuth } from "@/hooks/useAuth";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1629,6 +1630,15 @@ const AdditionsControl = ({ movement, onChange, compact = false }: { movement: C
   );
 };
 
+/** La causale che è il nome di un cliente o fornitore del Gestionale non si scrive a mano: un clic apre la sua scheda. */
+const CausaleBloccabile = ({ m, children }: { m: CashMovement; children: React.ReactNode }) => {
+  const riferimenti = useRiferimentiVoci();
+  const schedaId = m.id.startsWith("__") ? null : anagraficaDellaVoce(riferimenti, m);
+  return schedaId
+    ? <button type="button" onClick={() => apriSchedaAnagrafica(schedaId)} title="Il nome è quello della scheda: clic per aprirla" className="flex h-10 w-full items-center rounded-md border border-input bg-muted px-3 text-left text-sm font-medium"><span className="truncate">🔒 {m.description}</span></button>
+    : <>{children}</>;
+};
+
 const MovementsTable = ({ movements, setMovements, addMovement, openingCash, setOpeningCash }: { movements: CashMovement[]; setMovements: (m: CashMovement[] | ((prev: CashMovement[]) => CashMovement[])) => void; addMovement: () => void; openingCash: number; setOpeningCash: (n: number) => void }) => (
   <Card className="border-2 border-dept shadow-soft">
     <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between"><CardTitle>Entrate e uscite</CardTitle><Button size="sm" onClick={addMovement}><Plus className="h-4 w-4" />Movimento</Button></CardHeader>
@@ -1637,7 +1647,7 @@ const MovementsTable = ({ movements, setMovements, addMovement, openingCash, set
       {movements.map((m) => <div key={m.id} className="space-y-2 rounded-sm border border-border bg-background p-3">
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[120px_minmax(220px,1fr)_150px_130px_110px_120px_130px_40px] xl:items-end">
           <Field label="Data"><DateInput value={m.date} onCommit={(v) => setMovements((prev) => prev.map((x) => x.id === m.id ? { ...x, date: v } : x))} /></Field>
-          <Field label="Causale"><TextInput value={m.description} onCommit={(description) => setMovements((prev) => prev.map((x) => x.id === m.id ? { ...x, description } : x))} /></Field>
+          <Field label="Causale"><CausaleBloccabile m={m}><TextInput value={m.description} onCommit={(description) => setMovements((prev) => prev.map((x) => x.id === m.id ? { ...x, description } : x))} /></CausaleBloccabile></Field>
           <Field label="Categoria"><TextInput value={m.category} onCommit={(category) => setMovements((prev) => prev.map((x) => x.id === m.id ? { ...x, category } : x))} /></Field>
           <Field label="Metodo"><PaymentMethodSelect className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={m.paymentMethod ?? ""} onChange={(v) => setMovements((prev) => prev.map((x) => x.id === m.id ? normalizeMovement({ ...x, paymentMethod: v }) : x))} /></Field>
           <Field label="Tipo"><select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={m.type} onChange={(e) => setMovements((prev) => prev.map((x) => x.id === m.id ? { ...x, type: e.target.value as MovementType } : x))}><option value="entrata">Entrata</option><option value="uscita">Uscita</option></select></Field>
@@ -2191,6 +2201,8 @@ const detectImportBlocks = (rows: string[][]): ImportColumnBlock[] => {
 
 const MonthSection = ({ row: r, movements, salaries, setMovements, salaryPayDates, setSalaryPayDates, contacts, onAddContact, currentCash }: { row: { month: string; movements: CashMovement[]; cashIn: number; cashOut: number; expectedIn: number; expectedOut: number; fixed: number; cashSaldo: number; expectedSaldo: number; runningCash: number; runningForecast: number }; movements: CashMovement[]; salaries: Salary[]; setMovements: (m: CashMovement[] | ((prev: CashMovement[]) => CashMovement[])) => void; salaryPayDates: string[]; setSalaryPayDates: (d: string[]) => void; contacts: Contact[]; onAddContact: (c: Contact) => void; currentCash: number }) => {
   const monthIndex = MONTHS.indexOf(r.month);
+  // Le voci che portano il nome di un cliente o fornitore del Gestionale: il nome non si cambia qui, un clic apre la sua scheda.
+  const riferimenti = useRiferimentiVoci();
   const updateMovement = (id: string, patch: Partial<CashMovement>) => {
     if (id.startsWith("__sal-") && patch.date && isCompleteDate(patch.date)) {
       const next = Array.from({ length: 12 }, (_, i) => sanitizeSalaryPayDate(salaryPayDates[i], i));
@@ -2358,6 +2370,7 @@ const MonthSection = ({ row: r, movements, salaries, setMovements, salaryPayDate
     if (!openGroup) return;
     const newName = groupRenameDraft.trim();
     if (!newName || newName === openGroup.label) return;
+    if (openGroupItems.some((m) => anagraficaDellaVoce(riferimenti, m))) { toast.error("È il nome di un cliente o fornitore: si cambia dalla sua scheda"); return; }
     const ids = new Set(openGroup.ids);
     // Si cambia il nome, il numero della fattura in coda resta.
     setMovements((prev) => prev.map((m) => ids.has(m.id) ? { ...m, description: newName + m.description.slice(groupName(m.description).length) } : m));
@@ -2513,6 +2526,7 @@ const MonthSection = ({ row: r, movements, salaries, setMovements, salaryPayDate
     const isVirtual = m.id.startsWith("__");
     const showSelect = selectionMode || !!opts?.forceSelect;
     const showInlinePaid = !!opts?.inlinePaid && !selectionMode;
+    const schedaId = isVirtual ? null : anagraficaDellaVoce(riferimenti, m);
     const cols = showSelect
       ? (showInlinePaid ? "lg:grid-cols-[24px_110px_92px_minmax(180px,1fr)_88px]" : "lg:grid-cols-[24px_92px_minmax(180px,1fr)_88px]")
       : (showInlinePaid ? "lg:grid-cols-[110px_92px_minmax(180px,1fr)_88px]" : "lg:grid-cols-[92px_minmax(180px,1fr)_88px]");
@@ -2537,8 +2551,14 @@ const MonthSection = ({ row: r, movements, salaries, setMovements, salaryPayDate
           )}
           <QuickDateInput ariaLabel="Data" className="h-8 w-full px-1 text-sm text-center tracking-tight" monthIndex={monthIndex} year={ACTIVE_YEAR} value={m.date} onCommit={(v) => updateMovement(m.id, { date: v })} />
           <div className="relative flex h-8 w-full items-stretch min-w-0">
-            <button type="button" disabled={isVirtual} className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-input bg-background px-1.5 text-left text-sm font-medium hover:bg-dept-soft/30 disabled:cursor-default disabled:opacity-90" onClick={() => setEditingId(isEditing ? null : m.id)} title={isVirtual ? "Voce automatica da Stipendi" : undefined}><span className="truncate">{isVirtual ? "🔒 " : ""}{m.description}</span>{opts?.inlinePaid && (<span className={`ml-auto shrink-0 font-mono text-sm ${m.invoiceNumber ? "text-foreground" : "text-muted-foreground"}`}>{m.invoiceNumber ? `Fatt. ${m.invoiceNumber}` : "Fatt. —"}</span>)}</button>
-            {!isVirtual && m.description.trim().length >= 3 && !contacts.some((c) => movementMatchesContact(m.description, c.name)) && (
+            <button type="button" disabled={isVirtual} className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-input bg-background px-1.5 text-left text-sm font-medium hover:bg-dept-soft/30 disabled:cursor-default disabled:opacity-90" onClick={() => { if (schedaId) apriSchedaAnagrafica(schedaId); else setEditingId(isEditing ? null : m.id); }} title={isVirtual ? "Voce automatica da Stipendi" : schedaId ? "Apri la scheda del cliente o fornitore" : undefined}><span className="truncate">{isVirtual ? "🔒 " : ""}{m.description}</span>{opts?.inlinePaid && (<span className={`ml-auto shrink-0 font-mono text-sm ${m.invoiceNumber ? "text-foreground" : "text-muted-foreground"}`}>{m.invoiceNumber ? `Fatt. ${m.invoiceNumber}` : "Fatt. —"}</span>)}</button>
+            {schedaId && (
+              <button type="button" aria-label={`Modifica la voce ${m.description}`} title="Modifica data, importo e pagamento (il nome si cambia dalla scheda)" onClick={() => setEditingId(isEditing ? null : m.id)}
+                className="ml-1 grid h-8 w-8 shrink-0 place-items-center rounded-md border border-input bg-background text-muted-foreground hover:bg-dept-soft/30">
+                <Pencil className="h-4 w-4" />
+              </button>
+            )}
+            {!schedaId && !isVirtual && m.description.trim().length >= 3 && !contacts.some((c) => movementMatchesContact(m.description, c.name)) && (
               <button
                 type="button"
                 aria-label={`Aggiungi "${m.description}" all'anagrafica`}
@@ -2560,7 +2580,9 @@ const MonthSection = ({ row: r, movements, salaries, setMovements, salaryPayDate
         {((isEditing) || (selectionMode && selectedIds.has(m.id))) && !isVirtual && (
           <form className="mt-2 grid gap-2 rounded-sm border border-dept bg-dept-soft/20 p-2 grid-cols-2" onFocusCapture={() => { if (!editingId) setEditingId(m.id); }} onSubmit={(e) => { e.preventDefault(); setEditingId(null); }}>
             <Field label="Causale">
-              <ContactAutocompleteInput value={m.description} onChange={(v) => updateMovement(m.id, { description: v })} contacts={contacts} movementType={m.type} onAddContact={onAddContact} autoFocus={!m.description} />
+              {schedaId
+                ? <button type="button" onClick={() => apriSchedaAnagrafica(schedaId)} title="Il nome è quello della scheda: clic per aprirla" className="flex h-9 w-full items-center rounded-md border border-input bg-muted px-2 text-left text-xs font-medium"><span className="truncate">🔒 {m.description}</span></button>
+                : <ContactAutocompleteInput value={m.description} onChange={(v) => updateMovement(m.id, { description: v })} contacts={contacts} movementType={m.type} onAddContact={onAddContact} autoFocus={!m.description} />}
             </Field>
             <Field label={m.gestitoAcconti && (m.acconto ?? 0) > 0 ? "Importo (residuo)" : "Importo"}>
               <div className="flex items-center gap-1">

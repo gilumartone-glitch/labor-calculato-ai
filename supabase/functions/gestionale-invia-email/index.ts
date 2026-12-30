@@ -17,6 +17,8 @@ import { htmlSollecito } from "../_shared/email-sollecito.ts";
 const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
 const CONTESTI = ["preventivo", "ordine", "ddt", "fattura", "nota_credito", "estratto_conto"];
+// Messaggio libero scritto dalla scheda del cliente o del fornitore: lo può spedire ogni casella attiva, senza allegato obbligatorio.
+const MESSAGGIO = "messaggio";
 const AMMINISTRAZIONE = "amministrazione@tecnofra.it";
 const EMAIL = /^[^@\s<>"',;]+@[^@\s<>"',;]+\.[^@\s<>"',;]+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -103,6 +105,62 @@ const erroreLeggibile = (da: string, messaggio: string) =>
 const trasporto = (smtp: Smtp, c: Pick<Casella, "indirizzo" | "password">) =>
   nodemailer.createTransport({ host: smtp.host, port: smtp.porta, secure: smtp.porta === 465, auth: { user: c.indirizzo, pass: c.password }, connectionTimeout: 15000, greetingTimeout: 15000 });
 
+/* ---------- posta in arrivo e inviata (IMAP), per la scheda del cliente o del fornitore ---------- */
+type Imap = { host: string; porta: number };
+/** Il server della posta in arrivo: quello indicato in «email_imap», altrimenti lo stesso della posta in uscita sulla 993. */
+async function leggiImap(admin: Db, smtp: Smtp): Promise<Imap> {
+  let host = ""; let porta = 0;
+  const { data } = await admin.from("gest_impostazioni").select("valore").eq("chiave", "email_imap").maybeSingle();
+  try { const v = JSON.parse(data?.valore ?? "{}"); host = String(v.host ?? "").trim(); porta = Number(v.porta) || 0; } catch { /* si usa il server della posta in uscita */ }
+  return { host: host || smtp.host, porta: porta || 993 };
+}
+const indirizziDi = (testo: string): string[] => [...new Set(testo.toLowerCase().match(/[^\s<>"',;]+@[^\s<>"',;]+\.[^\s<>"',;]+/g) ?? [])];
+type Busta = { from?: { address?: string }[]; to?: { address?: string }[]; cc?: { address?: string }[]; subject?: string; date?: Date; messageId?: string };
+const indirizziBusta = (b: Busta | undefined, campi: ("from" | "to" | "cc")[]) =>
+  campi.flatMap((c) => (b?.[c] ?? []).map((x) => String(x.address ?? "").toLowerCase())).filter(Boolean);
+type Messaggio = { casella: string; cartella: string; uid: number; data: string; da: string; a: string[]; oggetto: string; ricevuto: boolean; chiave: string };
+
+// deno-lint-ignore no-explicit-any
+async function apriCasella(imap: Imap, c: Pick<Casella, "indirizzo" | "password">): Promise<any> {
+  const { ImapFlow } = await import("npm:imapflow@1.0.171");
+  const client = new ImapFlow({ host: imap.host, port: imap.porta, secure: true, auth: { user: c.indirizzo, pass: c.password }, logger: false, socketTimeout: 20000, greetingTimeout: 15000, connectionTimeout: 15000 });
+  await client.connect();
+  return client;
+}
+// deno-lint-ignore no-explicit-any
+async function cartellaInviata(client: any): Promise<string | null> {
+  const cartelle = await client.list() as { path: string; specialUse?: string }[];
+  return cartelle.find((x) => x.specialUse === "\\Sent")?.path ?? cartelle.find((x) => /(^|[./])(sent|inviat)/i.test(x.path))?.path ?? null;
+}
+/** I messaggi di una casella scambiati con quegli indirizzi: gli ultimi 40 in arrivo e gli ultimi 40 inviati. Sola lettura. */
+async function postaCasella(imap: Imap, c: Pick<Casella, "indirizzo" | "password">, indirizzi: string[]): Promise<Messaggio[]> {
+  const client = await apriCasella(imap, c);
+  const trovati: Messaggio[] = [];
+  try {
+    const inviata = await cartellaInviata(client);
+    for (const cartella of ["INBOX", ...(inviata ? [inviata] : [])]) {
+      const lock = await client.getMailboxLock(cartella, { readOnly: true });
+      try {
+        const criteri = indirizzi.flatMap((i) => [{ from: i }, { to: i }]);
+        const uid = ((await client.search(criteri.length === 1 ? criteri[0] : { or: criteri }, { uid: true })) || []) as number[];
+        const ultimi = uid.slice(-40);
+        if (ultimi.length === 0) continue;
+        for await (const m of client.fetch(ultimi, { envelope: true, internalDate: true }, { uid: true })) {
+          const b = m.envelope as Busta | undefined;
+          const da = indirizziBusta(b, ["from"])[0] ?? "";
+          const data = (b?.date ?? m.internalDate ?? new Date()) as Date;
+          trovati.push({
+            casella: c.indirizzo, cartella, uid: Number(m.uid), data: new Date(data).toISOString(), da, a: indirizziBusta(b, ["to", "cc"]).slice(0, 10),
+            oggetto: String(b?.subject ?? "(senza oggetto)").slice(0, 300), ricevuto: indirizzi.includes(da),
+            chiave: String(b?.messageId ?? `${c.indirizzo}|${cartella}|${m.uid}`),
+          });
+        }
+      } finally { lock.release(); }
+    }
+  } finally { try { await client.logout(); } catch { /* connessione già chiusa */ } }
+  return trovati;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
@@ -161,6 +219,64 @@ Deno.serve(async (req) => {
       if (!legge) return json({ error: "Permesso negato." }, 403);
       return json({ configurato, caselle: caselle.map((c) => ({ indirizzo: c.indirizzo, nome: c.nome, documenti: c.documenti })) });
     }
+    // Posta della scheda: sola lettura delle caselle aziendali, limitata ai messaggi scambiati con gli indirizzi di quella scheda.
+    if (azione === "posta_elenco" || azione === "posta_leggi") {
+      if (!legge) return json({ error: "Permesso negato." }, 403);
+      const schedaId = typeof corpo.anagrafica_id === "string" && UUID.test(corpo.anagrafica_id) ? corpo.anagrafica_id : null;
+      if (!schedaId) return json({ error: "Scheda non indicata." }, 400);
+      const { data: scheda } = await admin.from("gest_anagrafiche").select("email, pec").eq("id", schedaId).maybeSingle();
+      if (!scheda) return json({ error: "Scheda non trovata." }, 404);
+      const indirizzi = indirizziDi(`${scheda.email ?? ""} ${scheda.pec ?? ""}`).filter((i) => EMAIL.test(i) && !caselle.some((c) => c.indirizzo === i)).slice(0, 6);
+      if (azione === "posta_elenco" && (indirizzi.length === 0 || caselle.length === 0)) return json({ messaggi: [], indirizzi, avvisi: caselle.length === 0 ? ["Nessuna casella configurata in Impostazioni > Mail."] : [] });
+      const imap = await leggiImap(admin, smtp);
+      if (!imap.host) return json({ error: "Manca il server di posta (Impostazioni > Mail)." }, 503);
+
+      if (azione === "posta_elenco") {
+        const esiti = await Promise.allSettled(caselle.map((c) => postaCasella(imap, c, indirizzi)));
+        const avvisi: string[] = [];
+        const visti = new Set<string>();
+        const messaggi: Omit<Messaggio, "chiave">[] = [];
+        esiti.forEach((e, i) => {
+          if (e.status === "rejected") { console.error("posta non letta", caselle[i].indirizzo, e.reason); avvisi.push(erroreLeggibile(caselle[i].indirizzo, e.reason instanceof Error ? e.reason.message : String(e.reason))); return; }
+          for (const { chiave, ...m } of e.value) { if (visti.has(chiave)) continue; visti.add(chiave); messaggi.push(m); }
+        });
+        messaggi.sort((x, y) => y.data.localeCompare(x.data));
+        return json({ messaggi: messaggi.slice(0, 120), indirizzi, avvisi });
+      }
+
+      const casella = caselle.find((c) => c.indirizzo === String(corpo.casella ?? "").trim().toLowerCase());
+      const uid = Number(corpo.uid);
+      if (!casella || !Number.isInteger(uid) || uid <= 0) return json({ error: "Messaggio non indicato." }, 400);
+      let client;
+      try { client = await apriCasella(imap, casella); } catch (e) { return json({ error: erroreLeggibile(casella.indirizzo, e instanceof Error ? e.message : String(e)) }, 502); }
+      try {
+        const inviata = await cartellaInviata(client);
+        const cartella = String(corpo.cartella ?? "");
+        if (cartella !== "INBOX" && cartella !== inviata) return json({ error: "Cartella non prevista." }, 400);
+        const lock = await client.getMailboxLock(cartella, { readOnly: true });
+        try {
+          const m = await client.fetchOne(String(uid), { envelope: true, source: { maxLength: 12 * 1024 * 1024 } }, { uid: true });
+          if (!m) return json({ error: "Il messaggio non c'è più nella casella." }, 404);
+          const b = m.envelope as Busta | undefined;
+          // si apre solo un messaggio scambiato con gli indirizzi di questa scheda
+          if (!indirizziBusta(b, ["from", "to", "cc"]).some((i) => indirizzi.includes(i))) return json({ error: "Questo messaggio non riguarda la scheda." }, 403);
+          const { default: PostalMime } = await import("npm:postal-mime@2.4.3");
+          const letto = await PostalMime.parse(m.source as Uint8Array);
+          const daHtml = String(letto.html ?? "").replace(/<(style|script)[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, "\n").replace(/<[^>]+>/g, " ")
+            .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*\n+/g, "\n\n").trim();
+          const da = indirizziBusta(b, ["from"])[0] ?? "";
+          return json({
+            casella: casella.indirizzo, cartella, uid, data: new Date((b?.date ?? new Date()) as Date).toISOString(), da, a: indirizziBusta(b, ["to", "cc"]).slice(0, 10),
+            oggetto: String(b?.subject ?? "(senza oggetto)").slice(0, 300), ricevuto: indirizzi.includes(da),
+            testo: (String(letto.text ?? "").trim() || daHtml).slice(0, 100000),
+            allegati: (letto.attachments ?? []).map((x: { filename?: string | null }) => String(x.filename ?? "allegato")).slice(0, 30),
+          });
+        } finally { lock.release(); }
+      } catch (e) {
+        console.error("messaggio non letto", casella.indirizzo, e);
+        return json({ error: erroreLeggibile(casella.indirizzo, e instanceof Error ? e.message : String(e)) }, 502);
+      } finally { try { await client.logout(); } catch { /* connessione già chiusa */ } }
+    }
     if (azione !== "invia") return json({ error: "Azione non prevista." }, 400);
 
     const { data: scrive } = await utente.rpc("has_permission", { _user_id: chi.user.id, _page: "gestionale", _required: "write" });
@@ -177,10 +293,12 @@ Deno.serve(async (req) => {
     const documentoId = typeof corpo.documento_id === "string" && UUID.test(corpo.documento_id) ? corpo.documento_id : null;
     const anagraficaId = typeof corpo.anagrafica_id === "string" && UUID.test(corpo.anagrafica_id) ? corpo.anagrafica_id : null;
 
-    if (!CONTESTI.includes(contesto)) return json({ error: "Tipo di documento non previsto." }, 400);
+    const libero = contesto === MESSAGGIO;
+    if (!libero && !CONTESTI.includes(contesto)) return json({ error: "Tipo di documento non previsto." }, 400);
+    if (libero && !anagraficaId) return json({ error: "Il messaggio va scritto dalla scheda di un cliente o di un fornitore." }, 400);
     const casella = caselle.find((c) => c.indirizzo === da);
     if (!casella) return json({ error: `La casella ${da || "(vuota)"} non è tra quelle configurate.` }, 400);
-    if (!casella.documenti.includes(contesto)) return json({ error: `La casella ${da} non è abilitata a spedire questo tipo di documento (Impostazioni > Mail).` }, 400);
+    if (!libero && !casella.documenti.includes(contesto)) return json({ error: `La casella ${da} non è abilitata a spedire questo tipo di documento (Impostazioni > Mail).` }, 400);
     if (!a || a.length === 0) return json({ error: "Indica almeno un destinatario valido (massimo 10)." }, 400);
     if (!cc) return json({ error: "Un indirizzo in copia non è valido." }, 400);
     if (!oggetto || oggetto.length > 200) return json({ error: "L'oggetto è obbligatorio (massimo 200 caratteri)." }, 400);

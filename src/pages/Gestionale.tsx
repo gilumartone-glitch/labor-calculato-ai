@@ -60,6 +60,8 @@ import { CondizioniDialog } from "@/components/gestionale/ScadenzarioTab";
 import { giorniDallUltimaCopia } from "@/lib/gestionale/copia-sicurezza";
 import { elencoCondizioni, type CondizionePagamento } from "@/lib/gestionale/scadenzario";
 import AnagraficheTab from "@/components/gestionale/AnagraficheTab";
+import { ascoltaSchedaAnagrafica, caricaRiferimentiVoci } from "@/lib/gestionale/scheda-anagrafica";
+const SchedaAnagraficaDialog = lazy(() => import("@/components/gestionale/SchedaAnagraficaDialog"));
 import type { ModoInvio } from "@/components/gestionale/DocumentiTab";
 import { varantiDaCambiare, type CampiInBlocco } from "@/lib/gestionale/listino-reparti";
 import {
@@ -429,6 +431,9 @@ const Gestionale = () => {
   const [richiestaApertura, setRichiestaApertura] = useState(0);
   const apriDocumento = useCallback((id: string) => { setDocumentoIniziale(id); setRichiestaApertura((n) => n + 1); setTab("documenti"); }, [setTab]);
   const [anagrafiche, setAnagrafiche] = useState<Anagrafica[]>([]);
+  // Scheda del cliente o fornitore: si apre da qualunque punto (anche dalla causale di una voce della Contabilità).
+  const [schedaDi, setSchedaDi] = useState<string | null>(null);
+  useEffect(() => ascoltaSchedaAnagrafica(setSchedaDi), []);
   // le fatture dei fornitori che il server ha scaricato da solo dallo SDI: all'apertura si mettono in archivio, una volta
   const arrivoFatto = useRef(false);
   useEffect(() => {
@@ -1103,6 +1108,10 @@ const Gestionale = () => {
 
       <ModificaMassivaDialog articoli={articoliSpuntati} varianti={varianti} open={massiva} onClose={() => setMassiva(false)} onSaved={caricaAnagrafiche} />
       <FornitoreArticoloDialog articolo={fornitoreDi} fornitori={fornitori} daAcquisti={fornitoreDi ? fornitoriDi(fornitoreDi) : []} onClose={() => setFornitoreDi(null)} onSaved={caricaAnagrafiche} />
+      <Suspense fallback={null}>
+        {schedaDi && <SchedaAnagraficaDialog anagrafica={anagrafiche.find((x) => x.id === schedaDi) ?? null} puoScrivere={puoScrivere} onClose={() => setSchedaDi(null)}
+          onApriDocumento={(id) => { setSchedaDi(null); apriDocumento(id); }} onSalvata={() => { void caricaClientiFornitori(); void caricaRiferimentiVoci(true); }} />}
+      </Suspense>
       <StoriaProdottoDialog articolo={storiaDi} varianti={varianti} onClose={() => setStoriaDi(null)} onApriDocumento={(id) => { setStoriaDi(null); apriDocumento(id); }} />
       <NuovoProdottoDialog open={nuovoProdotto || varianteDi !== null} articoloFisso={varianteDi} articoli={articoli} varianti={varianti} attributi={attributi ?? []}
         onClose={() => { setNuovoProdotto(false); setVarianteDi(null); }} onSaved={caricaAnagrafiche} onAttributi={caricaAttributi} fornitori={fornitori} />

@@ -1,4 +1,5 @@
 import { impostaEsonero } from "@/lib/gestionale/recupero-crediti-dati";
+import { apriSchedaAnagrafica } from "@/lib/gestionale/scheda-anagrafica";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { impostaUsaCodiceFornitore } from "@/lib/gestionale/api";
 import { Plus, Loader2, Pencil, Archive, Search, Upload, Wand2 } from "lucide-react";
@@ -478,7 +479,7 @@ const AnagraficheTab = ({ anagrafiche, puoScrivere, onChanged }: {
               {filtrate.slice(0, mostrate).map((a) => (
                 <TableRow key={a.id}>
                   <TableCell className="font-mono text-xs">{a.codice}</TableCell>
-                  <TableCell className="font-medium">{a.ragione_sociale}</TableCell>
+                  <TableCell className="font-medium"><button type="button" className="text-left hover:underline focus:underline focus:outline-none" title="Apri la scheda: estratto conto, documenti, email" onClick={() => apriSchedaAnagrafica(a.id)}>{a.ragione_sociale}</button></TableCell>
                   <TableCell className="font-mono text-xs">{a.partita_iva ?? a.codice_fiscale ?? "—"}</TableCell>
                   <TableCell>{[a.citta, a.provincia].filter(Boolean).join(" ") || "—"}</TableCell>
                   <TableCell className="space-x-1">

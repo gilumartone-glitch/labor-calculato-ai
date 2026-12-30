@@ -673,6 +673,13 @@
       "when": 1798561980832,
       "tag": "0095_gestionale_associa_competenze_solo_nome",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1798623961223,
+      "tag": "0096_gestionale_sposta_scadenza_senza_ricreare",
+      "breakpoints": true
     }
   ]
 }

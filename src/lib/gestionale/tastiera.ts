@@ -140,6 +140,8 @@ export function gestisciTasto(e: KeyboardEvent, radice: HTMLElement): boolean {
   if (e.key === "Enter" && !e.ctrlKey && target?.matches("input") && target.closest("[data-tasti-propri]")) return false;
   // una casella con l'elenco delle proposte aperto sotto: frecce, Invio ed Esc sono dell'elenco
   if (target?.matches('input[role="combobox"][aria-expanded="true"]') && ["ArrowDown", "ArrowUp", "Enter", "Escape"].includes(e.key)) return false;
+  // le righe dell'elenco dei prodotti usano ← → per aprire e chiudere i figli e Invio per entrare: sono loro
+  if (target?.matches("[data-elenco-prodotti] [data-riga]") && ["ArrowRight", "ArrowLeft", "Enter"].includes(e.key) && !e.ctrlKey) return false;
   const ambito = ambitoDi(target, radice);
   if (target && !ambito.contains(target) && target !== document.body) return false;
   const inFinestra = ambito !== radice;

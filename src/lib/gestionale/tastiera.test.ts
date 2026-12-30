@@ -231,3 +231,16 @@ describe("tabelle", () => {
     expect(premi(r, "a1", "PageDown")).toBe("b1");
   });
 });
+
+describe("elenco dei prodotti del magazzino", () => {
+  it("sulle righe ← → e Invio restano alla riga (aprono, chiudono, entrano); ↑ ↓ li muove il programma", () => {
+    monta(`<input id="cerca"><div data-elenco-prodotti><table><tbody><tr id="r1" data-riga tabindex="0"><td>a</td></tr><tr id="r2" data-riga tabindex="0"><td>b</td></tr></tbody></table></div>`);
+    $("r1").focus();
+    expect(premi($("r1"), "ArrowRight")).toEqual({ usato: false, fermato: false });
+    expect(premi($("r1"), "ArrowLeft")).toEqual({ usato: false, fermato: false });
+    expect(premi($("r1"), "Enter")).toEqual({ usato: false, fermato: false });
+    expect(attivo()).toBe("r1");
+    expect(premi($("r1"), "ArrowDown").usato).toBe(true);
+    expect(attivo()).toBe("r2");
+  });
+});

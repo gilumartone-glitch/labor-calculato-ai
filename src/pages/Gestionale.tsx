@@ -61,6 +61,7 @@ import { giorniDallUltimaCopia } from "@/lib/gestionale/copia-sicurezza";
 import { elencoCondizioni, type CondizionePagamento } from "@/lib/gestionale/scadenzario";
 import AnagraficheTab from "@/components/gestionale/AnagraficheTab";
 import { ascoltaSchedaAnagrafica, caricaRiferimentiVoci } from "@/lib/gestionale/scheda-anagrafica";
+import { ElencoProdotti, SchedaProdotto } from "@/components/gestionale/ProdottiMagazzino";
 const CollegamentiDialog = lazy(() => import("@/components/gestionale/CollegamentiDialog"));
 const SchedaAnagraficaDialog = lazy(() => import("@/components/gestionale/SchedaAnagraficaDialog"));
 import type { ModoInvio } from "@/components/gestionale/DocumentiTab";
@@ -93,7 +94,7 @@ const variabiliArea = (codice: string): Record<string, string> => {
 const stileArea = (codice: string) => variabiliArea(codice) as React.CSSProperties;
 const MACRO: { codice: string; nome: string; icona: typeof Boxes; schede: { valore: string; nome: string }[] }[] = [
   { codice: "contabilita", nome: "Contabilità", icona: Landmark, schede: [{ valore: "cont-generale", nome: "Cassa e competenze" }, { valore: "banche", nome: "Banche" }, { valore: "scadenzario", nome: "Scadenzario" }, { valore: "recupero", nome: "Recupero crediti" }, { valore: "associa-competenze", nome: "Associa competenze" }, { valore: "cont-stipendi", nome: "Stipendi" }, { valore: "estratto-conto", nome: "Estratto conto" }, { valore: "prima-nota", nome: "Prima nota" }, { valore: "registri-iva", nome: "Registri IVA" }] },
-  { codice: "magazzino", nome: "Magazzino", icona: Warehouse, schede: [{ valore: "articoli", nome: "Articoli e varianti" }, { valore: "movimenti", nome: "Movimenti" }, { valore: "inventario", nome: "Inventario" }, { valore: "attributi", nome: "Attributi" }, { valore: "reparti", nome: "Reparti" }, { valore: "mag-scorte", nome: "Scorte e sfridi" }] },
+  { codice: "magazzino", nome: "Magazzino", icona: Warehouse, schede: [{ valore: "articoli", nome: "Prodotti e inventario" }, { valore: "movimenti", nome: "Movimenti" }, { valore: "attributi", nome: "Attributi" }, { valore: "reparti", nome: "Reparti" }, { valore: "mag-scorte", nome: "Scorte e sfridi" }] },
   { codice: "documenti", nome: "Documenti", icona: FileText, schede: [{ valore: "documenti", nome: "Documenti" }] },
   { codice: "anagrafica", nome: "Anagrafica", icona: Users, schede: [{ valore: "anagrafiche", nome: "Clienti e fornitori" }] },
   { codice: "impostazioni", nome: "Impostazioni", icona: Settings, schede: [{ valore: "imp-mail", nome: "Mail" }, { valore: "imp-azienda", nome: "Dati azienda" }, { valore: "imp-iva", nome: "Aliquote IVA" }, { valore: "imp-pagamenti", nome: "Condizioni di pagamento" }, { valore: "imp-avvio", nome: "Avvio e numerazione" }, { valore: "imp-servizi", nome: "Servizi" }, { valore: "imp-magazzino", nome: "Magazzino unico" }, { valore: "imp-copia", nome: "Copia di sicurezza" }, { valore: "archivio", nome: "Importa da Mexal" }] },
@@ -356,7 +357,8 @@ const Gestionale = () => {
     setInviaSubito(null);
     setParametri((p) => { const n = new URLSearchParams(p); n.delete("invia"); return n; }, { replace: true });
   }, [setParametri]);
-  const schedaChiesta = parametri.get("scheda");
+  // la vecchia scheda «Inventario» ora sta dentro «Prodotti e inventario»
+  const schedaChiesta = parametri.get("scheda") === "inventario" ? "articoli" : parametri.get("scheda");
   const [tab, setTabGrezzo] = useState(() => (schedaChiesta && MACRO.some((m) => m.schede.some((x) => x.valore === schedaChiesta)) ? schedaChiesta : "documenti"));
   // Entrando nel Gestionale si vede la pagina con i quattro pulsanti grandi; chi arriva per un documento o una pezza salta dentro.
   const [casa, setCasa] = useState(() => !parametri.get("doc") && !parametri.get("pezza") && !parametri.get("invia") && !parametri.get("scheda"));
@@ -493,6 +495,9 @@ const Gestionale = () => {
   const [varianteDi, setVarianteDi] = useState<Articolo | null>(null);
   const [repartiDi, setRepartiDi] = useState<Articolo | null>(null);
   const [collegatiDi, setCollegatiDi] = useState<Articolo | null>(null);
+  // Magazzino: ogni prodotto ha la sua scheda (una pagina dentro la scheda «Prodotti e inventario»); l'elenco è di sola lettura
+  const [prodottoAperto, setProdottoAperto] = useState<{ id: string; variante?: string } | null>(null);
+  const [vistaMagazzino, setVistaMagazzino] = useState<"prodotti" | "valore">(() => (new URLSearchParams(window.location.search).get("scheda") === "inventario" ? "valore" : "prodotti"));
   const [inBloccoDi, setInBloccoDi] = useState<Articolo | null>(null);
 
   const [varianteSel, setVarianteSel] = useState<string>("");
@@ -582,6 +587,12 @@ const Gestionale = () => {
     if (v) setCercaArticoli(v.codice);
   }, [pezzaEvidenziata, varianteSel, varianti]);
 
+  useEffect(() => {
+    if (!pezzaEvidenziata || !varianteSel) return;
+    const v = varianti.find((x) => x.id === varianteSel);
+    if (v) setProdottoAperto((p) => (p?.variante === v.id ? p : { id: v.articolo_id, variante: v.id }));
+  }, [pezzaEvidenziata, varianteSel, varianti]);
+  const prodottoInScheda = prodottoAperto ? articoli.find((a) => a.id === prodottoAperto.id) ?? null : null;
   const dopoMovimento = () => { caricaPezzeVariante(varianteSel); caricaAnagrafiche(); };
 
   const archivia = async (tipo: "articolo" | "variante", id: string, nome: string) => {
@@ -914,9 +925,6 @@ const Gestionale = () => {
             </TabsContent>
             <TabsContent value="reparti"><RepartiTab reparti={repartiElenco} articoli={articoli} puoScrivere={puoScrivere} onChanged={caricaReparti} /></TabsContent>
             <TabsContent value="attributi"><AttributiTab attributi={attributi} puoScrivere={puoScrivere} onChanged={caricaAttributi} /></TabsContent>
-            <TabsContent value="inventario">
-              <InventarioTab articoli={articoli} varianti={varianti} />
-            </TabsContent>
 
             <TabsContent value="estratto-conto">
               <EstrattoContoTab anagrafiche={anagrafiche} onApriDocumento={apriDocumento} />
@@ -932,115 +940,63 @@ const Gestionale = () => {
 
             {/* ---------------- Articoli e varianti ---------------- */}
             <TabsContent value="articoli" className="space-y-4">
-              {puoScrivere && (
+              {prodottoInScheda ? (
+                <SchedaProdotto
+                  key={prodottoInScheda.id}
+                  articolo={prodottoInScheda}
+                  varianti={varianti.filter((v) => v.articolo_id === prodottoInScheda.id)}
+                  giacenze={giacenze}
+                  fornitori={fornitoriDi(prodottoInScheda)}
+                  puoScrivere={puoScrivere}
+                  varianteIniziale={prodottoAperto?.variante ?? null}
+                  pannelloVariante={prodottoInScheda.categoria === "tessuto" ? pannelloPezze : null}
+                  onVariante={(id) => setVarianteSel(prodottoInScheda.categoria === "tessuto" ? id : "")}
+                  onChiudi={() => { setProdottoAperto(null); setPezzaEvidenziata(null); }}
+                  onSalvato={() => void caricaAnagrafiche()}
+                  azioni={{
+                    onFornitore: setFornitoreDi, onStoria: setStoriaDi, onReparti: setRepartiDi, onCollegati: setCollegatiDi, onTutteLeVarianti: setInBloccoDi, onNuovaVariante: setVarianteDi,
+                    onArchivia: (tipo, id, nome) => { void archivia(tipo, id, nome); if (tipo === "articolo") setProdottoAperto(null); },
+                  }}
+                />
+              ) : (
+                <>
+                  <div className="flex items-center gap-1">
+                    <Button size="sm" variant="outline" aria-pressed={vistaMagazzino === "prodotti"} className="aria-pressed:bg-dept aria-pressed:text-dept-foreground" onClick={() => setVistaMagazzino("prodotti")}>Prodotti e giacenze</Button>
+                    <Button size="sm" variant="outline" aria-pressed={vistaMagazzino === "valore"} className="aria-pressed:bg-dept aria-pressed:text-dept-foreground" onClick={() => setVistaMagazzino("valore")} title="Quanto c'era e quanto valeva il magazzino in un giorno qualsiasi">Inventario a una data</Button>
+                  </div>
+                  {vistaMagazzino === "valore" ? <InventarioTab articoli={articoli} varianti={varianti} /> : (
+                    <>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <Input data-cerca className="max-w-xs mr-auto" placeholder="Cerca per codice (anche del fornitore), nome, attributo" value={cercaArticoli} onChange={(e) => setCercaArticoli(e.target.value)} />
                   <span className="text-sm text-muted-foreground">{articoliMostrati.length} di {articoli.length} articoli</span>
-                  {articoliMostrati.length > 0 && <Button size="sm" variant="ghost" onClick={() => setArticoliScelti(articoliMostrati.every((a) => articoliScelti.has(a.id)) ? new Set() : new Set(articoliMostrati.map((a) => a.id)))}>{articoliMostrati.every((a) => articoliScelti.has(a.id)) ? "Togli le spunte" : "Spunta tutti quelli mostrati"}</Button>}
+                  {puoScrivere && articoliMostrati.length > 0 && <Button size="sm" variant="ghost" onClick={() => setArticoliScelti(articoliMostrati.every((a) => articoliScelti.has(a.id)) ? new Set() : new Set(articoliMostrati.map((a) => a.id)))}>{articoliMostrati.every((a) => articoliScelti.has(a.id)) ? "Togli le spunte" : "Spunta tutti quelli mostrati"}</Button>}
                   {puoScrivere && articoliMostrati.length > 0 && (
                     <Button size="sm" onClick={() => setMassiva(true)} title="Reparti, altezza, spessore, prezzo e costo su tanti prodotti insieme: quelli spuntati, oppure tutti quelli trovati dalla ricerca">
                       <Pencil className="w-4 h-4 mr-1" /> Modifica in massa ({articoliScelti.size > 0 ? `${articoliScelti.size} spuntati` : `tutti i ${articoliMostrati.length} mostrati`})
                     </Button>
                   )}
-                  {articoliScelti.size > 0 && (archiviaScelti === "no"
+                  {puoScrivere && articoliScelti.size > 0 && (archiviaScelti === "no"
                     ? <Button size="sm" variant="outline" onClick={() => setArchiviaScelti("chiedi")}><Archive className="w-4 h-4 mr-1" /> Archivia {articoliScelti.size} spuntati</Button>
                     : archiviaScelti === "chiedi"
                       ? <span className="flex items-center gap-1 text-sm">Archiviare {articoliScelti.size} articoli con le loro varianti? <Button size="sm" variant="destructive" onClick={archiviaArticoliScelti}>Sì, archivia</Button><Button size="sm" variant="ghost" onClick={() => setArchiviaScelti("no")}>No</Button></span>
                       : <span className="text-sm text-muted-foreground">Archivio… {archiviaScelti}</span>)}
-                  <ImportaArticoliMexal articoli={articoli} varianti={varianti} onFatto={() => void caricaAnagrafiche()} />
-                  <Button size="sm" data-nuovo onClick={() => setNuovoProdotto(true)}><Plus className="w-4 h-4 mr-1" /> Inserisci un prodotto</Button>
+                  {puoScrivere && <ImportaArticoliMexal articoli={articoli} varianti={varianti} onFatto={() => void caricaAnagrafiche()} />}
+                  {puoScrivere && <Button size="sm" data-nuovo onClick={() => setNuovoProdotto(true)}><Plus className="w-4 h-4 mr-1" /> Inserisci un prodotto</Button>}
                 </div>
-              )}
-              {articoli.length === 0 && (
-                <div className="text-center border-2 border-ink/20 bg-paper p-10 rounded-sm text-sm text-muted-foreground">
-                  Nessun articolo. Crea il primo, poi aggiungi le varianti (colore, altezza, peso, ignifugo).
-                </div>
-              )}
-              {articoliMostrati.length > 300 && <p className="text-sm text-muted-foreground">Mostro i primi 300 articoli: usa la ricerca per trovare gli altri. «Spunta tutti quelli mostrati» vale per tutti i {articoliMostrati.length} trovati.</p>}
-              {articoliMostrati.slice(0, 300).map((a) => {
-                const vs = varianti.filter((v) => v.articolo_id === a.id);
-                return (
-                  <section key={a.id} className="border-2 border-ink/20 bg-paper rounded-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-ink/10">
-                      <div className="flex items-center gap-2 min-w-0">
-                        {puoScrivere && <input type="checkbox" aria-label={`Spunta ${a.nome}`} checked={articoliScelti.has(a.id)} onChange={(e) => setArticoliScelti((p) => { const n = new Set(p); if (e.target.checked) n.add(a.id); else n.delete(a.id); return n; })} />}
-                        <span className="font-mono text-xs text-muted-foreground">{a.codice}</span>
-                        <h2 className="font-display text-lg font-semibold truncate">{a.nome}</h2>
-                        <Badge variant="outline">{CATEGORIA_LABEL[a.categoria]}</Badge>
-                        {a.reparti.map((r) => <Badge key={r} variant="secondary">{REPARTO_LABEL[r]}</Badge>)}
-                        {(() => {
-                          // il fornitore si vede sempre; se l'articolo è stato preso da più fornitori, è messo in evidenza
-                          const nomi = fornitoriDi(a);
-                          if (nomi.length === 0) return <span className="text-xs text-muted-foreground">fornitore non indicato</span>;
-                          return nomi.length === 1
-                            ? <span className="text-xs">Fornitore: <b>{nomi[0]}</b></span>
-                            : <span className="text-xs rounded-sm border-2 border-amber-600 bg-amber-50 text-amber-900 px-1.5 py-0.5" title="Guarda la Storia per vedere quando e quanto da ognuno">Preso da {nomi.length} fornitori: <b>{nomi.join(", ")}</b></span>;
-                        })()}
-                        {a.usa_codice_fornitore && <Badge variant="outline" title="Sui documenti esce col codice del fornitore">usa codice fornitore</Badge>}
-                      </div>
-                      {puoScrivere && (
-                        <div className="flex items-center gap-1">
-                          <Button size="sm" variant="outline" onClick={() => setFornitoreDi(a)} title="Da chi si compra, e se usare il suo codice sui documenti">Fornitore</Button>
-                          <Button size="sm" variant="outline" onClick={() => setStoriaDi(a)} title="Da chi è stato comprato, a chi è stato venduto e quando">Storia</Button>
-                          <Button size="sm" variant="outline" onClick={() => setRepartiDi(a)} title="Scegli in quali reparti di Vendite si può usare">Reparti</Button>
-                          <Button size="sm" variant="outline" onClick={() => setCollegatiDi(a)} title="Quali prodotti entrano insieme a questo nei documenti di vendita: componenti (assoluto) e finiture (relativo)">Collegati</Button>
-                          <Button size="sm" variant="outline" onClick={() => setInBloccoDi(a)} title="Metti altezza, spessore o prezzo su tutte le varianti insieme">Tutte le varianti</Button>
-                          <Button size="sm" variant="outline" onClick={() => setVarianteDi(a)}><Plus className="w-4 h-4 mr-1" /> Variante</Button>
-                          <Button size="sm" variant="ghost" title="Archivia articolo" onClick={() => archivia("articolo", a.id, a.nome)}><Archive className="w-4 h-4" /></Button>
+                      {articoli.length === 0 && (
+                        <div className="text-center border-2 border-ink/20 bg-paper p-10 rounded-sm text-sm text-muted-foreground">
+                          Nessun prodotto. Inserisci il primo, poi aggiungi le varianti.
                         </div>
                       )}
-                    </div>
-                    {vs.length === 0 ? (
-                      <p className="px-4 py-3 text-sm text-muted-foreground">Nessuna variante.</p>
-                    ) : (
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Codice</TableHead>
-                            <TableHead>Caratteristiche</TableHead>
-                            <TableHead className="text-right">Giacenza</TableHead>
-                            <TableHead className="text-right">Impegnato</TableHead>
-                            <TableHead className="text-right">Disponibile</TableHead>
-                            <TableHead className="w-10" />
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {vs.map((v) => (
-                            <Fragment key={v.id}>
-                            <TableRow className={varianteSel === v.id ? "bg-dept-soft" : ""}>
-                              <TableCell className="font-mono text-xs">
-                                {a.categoria === "tessuto" ? (
-                                  <button type="button" aria-expanded={varianteSel === v.id} title="Bagni, pezze e tagli di questa variante"
-                                    className="inline-flex items-center gap-1 underline-offset-2 hover:underline" onClick={() => { setPezzaEvidenziata(null); setVarianteSel(varianteSel === v.id ? "" : v.id); }}>
-                                    <ChevronRight className={`w-3.5 h-3.5 transition-transform ${varianteSel === v.id ? "rotate-90" : ""}`} /> {v.codice}
-                                  </button>
-                                ) : v.codice}
-                              </TableCell>
-                              <TableCell>
-                                <span className="inline-flex items-center gap-1.5">
-                                  {v.ignifugo && <Flame className="w-3.5 h-3.5 text-orange-600" aria-label="Ignifugo" />}
-                                  {descriviVariante(v) || "—"}
-                                </span>
-                                {v.codice_fornitore && <span className="block text-xs text-muted-foreground">cod. fornitore <span className="font-mono">{v.codice_fornitore}</span></span>}
-                              </TableCell>
-                              <TableCell className="text-right tabular-nums">{fmtQta(giacenze[v.id]?.giacenza ?? 0)} {a.um}</TableCell>
-                              <TableCell className="text-right tabular-nums text-muted-foreground">{(giacenze[v.id]?.impegnato ?? 0) > 0 ? `${fmtQta(giacenze[v.id].impegnato)} ${a.um}` : "—"}</TableCell>
-                              <TableCell className={`text-right tabular-nums font-medium ${(giacenze[v.id]?.disponibile ?? 0) < 0 ? "text-destructive" : ""}`}>{fmtQta(giacenze[v.id]?.disponibile ?? 0)} {a.um}</TableCell>
-                              <TableCell>
-                                {puoScrivere && (
-                                  <Button size="sm" variant="ghost" title="Archivia variante" onClick={() => archivia("variante", v.id, v.codice)}><Archive className="w-4 h-4" /></Button>
-                                )}
-                              </TableCell>
-                            </TableRow>
-                            {varianteSel === v.id && <TableRow><TableCell colSpan={6} className="p-0">{pannelloPezze}</TableCell></TableRow>}
-                            </Fragment>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    )}
-                  </section>
-                );
-              })}
+                      {articoliMostrati.length > 300 && <p className="text-sm text-muted-foreground">Mostro i primi 300 prodotti: usa la ricerca per trovare gli altri.{puoScrivere ? ` «Spunta tutti quelli mostrati» vale per tutti i ${articoliMostrati.length} trovati.` : ""}</p>}
+                      {articoliMostrati.length > 0 && (
+                        <ElencoProdotti articoli={articoliMostrati.slice(0, 300)} varianti={varianti} giacenze={giacenze} puoScrivere={puoScrivere}
+                          scelti={articoliScelti} onScelti={setArticoliScelti} onApri={(id, variante) => setProdottoAperto({ id, variante })} />
+                      )}
+                    </>
+                  )}
+                </>
+              )}
             </TabsContent>
 
             {/* ---------------- Bagni e pezze ---------------- */}

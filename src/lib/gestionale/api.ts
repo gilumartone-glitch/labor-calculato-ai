@@ -94,6 +94,17 @@ export async function collegaVarianteAInventario(varianteId: string, inventoryIt
   esito(await db.from("gest_varianti").update({ inventory_item_id: inventoryItemId }).eq("id", varianteId));
 }
 
+/** Cambia i dati di una variante dalla sua scheda: prezzi, codice del fornitore, note. Scrive solo i campi passati. */
+export async function aggiornaVariante(id: string, patch: Partial<Pick<Variante, "prezzo_um" | "costo_um" | "codice_fornitore" | "note">>): Promise<void> {
+  if (Object.keys(patch).length === 0) return;
+  esito(await db.from("gest_varianti").update(patch).eq("id", id));
+}
+
+/** Cambia le note di un articolo (per le vernici: consumo e classe raggiunta). */
+export async function aggiornaNoteArticolo(id: string, note: string | null): Promise<void> {
+  esito(await db.from("gest_articoli").update({ note }).eq("id", id));
+}
+
 /** Corregge il nome di un articolo che esiste già. Non tocca nient'altro della scheda. */
 export async function rinominaArticolo(id: string, nome: string): Promise<void> {
   esito(await db.from("gest_articoli").update({ nome }).eq("id", id));

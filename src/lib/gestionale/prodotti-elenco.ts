@@ -2,18 +2,22 @@
 import type { Variante } from "./types";
 
 export type Giacenze = Record<string, { giacenza: number; impegnato: number; disponibile: number }>;
-export type RiepilogoProdotto = { giacenza: number; impegnato: number; disponibile: number; prezzoMin: number | null; prezzoMax: number | null; costoMin: number | null; costoMax: number | null };
+export type RiepilogoProdotto = { giacenza: number; impegnato: number; disponibile: number; prezzoMin: number | null; prezzoMax: number | null; elencoMin: number | null; elencoMax: number | null; costoMin: number | null; costoMax: number | null };
 
 const estremi = (numeri: (number | null | undefined)[]): [number | null, number | null] => {
   const validi = numeri.filter((n): n is number => typeof n === "number" && Number.isFinite(n));
   return validi.length === 0 ? [null, null] : [Math.min(...validi), Math.max(...validi)];
 };
 
+/** Il prezzo che si legge negli elenchi: quello al taglio se la variante ce l'ha (tessuti), altrimenti l'unico prezzo di vendita. Quello a pezza si vede dentro la scheda. */
+export const prezzoInElenco = (v: Pick<Variante, "prezzo_um" | "prezzo_taglio_um">): number | null => v.prezzo_taglio_um ?? v.prezzo_um ?? null;
+
 export function riepilogoProdotto(varianti: Variante[], giacenze: Giacenze): RiepilogoProdotto {
   const somma = (f: (g: Giacenze[string]) => number) => Math.round(varianti.reduce((t, v) => t + (giacenze[v.id] ? f(giacenze[v.id]) : 0), 0) * 1000) / 1000;
   const [prezzoMin, prezzoMax] = estremi(varianti.map((v) => v.prezzo_um));
   const [costoMin, costoMax] = estremi(varianti.map((v) => v.costo_um));
-  return { giacenza: somma((g) => g.giacenza), impegnato: somma((g) => g.impegnato), disponibile: somma((g) => g.disponibile), prezzoMin, prezzoMax, costoMin, costoMax };
+  const [elencoMin, elencoMax] = estremi(varianti.map(prezzoInElenco));
+  return { giacenza: somma((g) => g.giacenza), impegnato: somma((g) => g.impegnato), disponibile: somma((g) => g.disponibile), prezzoMin, prezzoMax, elencoMin, elencoMax, costoMin, costoMax };
 }
 
 /** Come si scrive un prezzo che può cambiare da variante a variante: uno solo, oppure «da … a …». */

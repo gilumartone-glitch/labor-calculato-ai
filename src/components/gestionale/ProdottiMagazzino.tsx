@@ -8,15 +8,15 @@ import { toast } from "@/hooks/use-toast";
 import { eur } from "@/lib/format";
 import { aggiornaAltezzaPezzo, aggiornaFiglioMaggiore, aggiornaNoteArticolo, aggiornaPesoArticolo, aggiornaVariante, rinominaArticolo } from "@/lib/gestionale/api";
 import { compagneAssolute, elencoCollegamenti, type Collegamento } from "@/lib/gestionale/collegamenti";
-import { FIGLI_FISSI, FIGLIO_PREDEFINITO, gruppiVarianti, intervalloPrezzi, riepilogoProdotto, variantiInOrdine, type Giacenze } from "@/lib/gestionale/prodotti-elenco";
+import { FIGLI_FISSI, FIGLIO_PREDEFINITO, gruppiVarianti, intervalloPrezzi, prezzoInElenco, riepilogoProdotto, variantiInOrdine, type Giacenze } from "@/lib/gestionale/prodotti-elenco";
 import { ALTEZZA_PEZZO_LABEL, attributiNoti, CATEGORIA_LABEL, descriviCaratteristiche, descriviVariante, etichettaAttributo, REPARTO_LABEL, type AltezzaPezzo, type Articolo, type Variante } from "@/lib/gestionale/types";
 
 const errore = (e: unknown) => toast({ title: "Errore", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
 const fmtQta = (n: number) => new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 }).format(n);
 const numeroOppureNull = (s: string): number | null => { const t = s.trim().replace(",", "."); if (!t) return null; const n = Number(t); return Number.isFinite(n) && n >= 0 ? n : null; };
 const prezzo = (n: number | null | undefined, um: string) => (n == null ? "—" : `${eur(n)} / ${um}`);
-/** Il prezzo di vendita in elenco: uno solo, oppure «pezza · taglio» quando la variante li ha tutti e due. */
-const vendita = (v: Variante) => (v.prezzo_um == null && v.prezzo_taglio_um == null ? "—" : v.prezzo_taglio_um == null ? eur(v.prezzo_um as number) : `${v.prezzo_um == null ? "—" : eur(v.prezzo_um)} · taglio ${eur(v.prezzo_taglio_um)}`);
+/** Il prezzo di vendita in elenco: per i tessuti quello al taglio (quello a pezza si vede dentro la scheda). */
+const vendita = (v: Variante) => { const p = prezzoInElenco(v); return p == null ? "—" : eur(p); };
 const virgola = (n: number | null | undefined) => (n == null ? "" : String(n).replace(".", ","));
 
 /** Sposta il fuoco sulla riga vicina dell'elenco, saltando quelle nascoste. */
@@ -79,7 +79,7 @@ export const ElencoProdotti = ({ articoli, varianti, giacenze, puoScrivere, scel
             <th className="px-2 text-right">Giacenza</th>
             <th className="px-2 text-right">Impegnato</th>
             <th className="px-2 text-right">Disponibile</th>
-            <th className="px-3 text-right">Prezzo</th>
+            <th className="px-3 text-right" title="Per i tessuti è il prezzo al taglio">Prezzo</th>
           </tr>
         </thead>
         <tbody>
@@ -120,7 +120,7 @@ export const ElencoProdotti = ({ articoli, varianti, giacenze, puoScrivere, scel
                   <td className="px-2 text-right tabular-nums whitespace-nowrap">{fmtQta(r.giacenza)} {a.um}</td>
                   <td className="px-2 text-right tabular-nums whitespace-nowrap text-muted-foreground">{r.impegnato > 0 ? `${fmtQta(r.impegnato)} ${a.um}` : "—"}</td>
                   <td className={`px-2 text-right tabular-nums whitespace-nowrap font-medium ${r.disponibile < 0 ? "text-destructive" : ""}`}>{fmtQta(r.disponibile)} {a.um}</td>
-                  <td className="px-3 text-right tabular-nums whitespace-nowrap">{intervalloPrezzi(r.prezzoMin, r.prezzoMax, eur)}</td>
+                  <td className="px-3 text-right tabular-nums whitespace-nowrap">{intervalloPrezzi(r.elencoMin, r.elencoMax, eur)}</td>
                 </tr>
                 {aperto && (() => {
                   const chiave = a.figlio_maggiore || FIGLIO_PREDEFINITO;
@@ -164,7 +164,7 @@ export const ElencoProdotti = ({ articoli, varianti, giacenze, puoScrivere, scel
                           <td className="px-2 text-right tabular-nums whitespace-nowrap">{fmtQta(rg.giacenza)} {a.um}</td>
                           <td className="px-2 text-right tabular-nums whitespace-nowrap text-muted-foreground">{rg.impegnato > 0 ? `${fmtQta(rg.impegnato)} ${a.um}` : "—"}</td>
                           <td className={`px-2 text-right tabular-nums whitespace-nowrap font-medium ${rg.disponibile < 0 ? "text-destructive" : ""}`}>{fmtQta(rg.disponibile)} {a.um}</td>
-                          <td className="px-3 text-right tabular-nums whitespace-nowrap">{intervalloPrezzi(rg.prezzoMin, rg.prezzoMax, eur)}</td>
+                          <td className="px-3 text-right tabular-nums whitespace-nowrap">{intervalloPrezzi(rg.elencoMin, rg.elencoMax, eur)}</td>
                         </tr>
                         {su && g.varianti.map((v) => rigaVariante(v, true))}
                       </Fragment>
@@ -291,7 +291,7 @@ export const SchedaProdotto = ({ articolo, varianti, giacenze, fornitori, puoScr
             <Numero nome="Impegnato" valore={`${fmtQta(r.impegnato)} ${articolo.um}`} />
             <Numero nome="Disponibile" valore={`${fmtQta(r.disponibile)} ${articolo.um}`} forte />
             <Numero nome="Prezzo di acquisto" valore={intervalloPrezzi(r.costoMin, r.costoMax, eur)} />
-            <Numero nome="Prezzo di vendita" valore={intervalloPrezzi(r.prezzoMin, r.prezzoMax, eur)} forte />
+            <Numero nome={tessuto ? "Prezzo a pezza" : "Prezzo di vendita"} valore={intervalloPrezzi(r.prezzoMin, r.prezzoMax, eur)} forte />
           </div>
           <div className="grid gap-x-6 border-2 border-ink/15 bg-paper px-4 py-2 rounded-sm md:grid-cols-2">
             <Dato nome="Nome">{modifica ? <Input value={nome} onChange={(e) => setNome(e.target.value)} autoFocus /> : articolo.nome}</Dato>
@@ -332,7 +332,7 @@ export const SchedaProdotto = ({ articolo, varianti, giacenze, fornitori, puoScr
             <div className="border-b border-ink/10 px-4 py-2 font-display font-semibold">Varianti ({varianti.length})</div>
             {varianti.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">Nessuna variante.</p> : (
               <table className="w-full text-sm">
-                <thead className="bg-muted text-left text-xs uppercase text-muted-foreground"><tr><th className="px-3 py-2">Codice</th><th className="px-2">Caratteristiche</th><th className="px-2">Cod. fornitore</th><th className="px-2 text-right">Vendita</th><th className="px-2 text-right">Giacenza</th><th className="px-2 text-right">Impegnato</th><th className="px-3 text-right">Disponibile</th></tr></thead>
+                <thead className="bg-muted text-left text-xs uppercase text-muted-foreground"><tr><th className="px-3 py-2">Codice</th><th className="px-2">Caratteristiche</th><th className="px-2">Cod. fornitore</th><th className="px-2 text-right">{tessuto ? "Prezzo al taglio" : "Vendita"}</th><th className="px-2 text-right">Giacenza</th><th className="px-2 text-right">Impegnato</th><th className="px-3 text-right">Disponibile</th></tr></thead>
                 <tbody>
                   {(() => {
                     const rigaVariante = (v: Variante, sotto: boolean) => (
@@ -358,7 +358,7 @@ export const SchedaProdotto = ({ articolo, varianti, giacenze, fornitori, puoScr
                             onClick={() => cambia()}
                             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); cambia(); } else if (e.key === "ArrowRight") { e.preventDefault(); cambia(true); } else if (e.key === "ArrowLeft") { e.preventDefault(); cambia(false); } else if (e.key === "ArrowDown") { e.preventDefault(); vai(e.currentTarget, 1); } else if (e.key === "ArrowUp") { e.preventDefault(); vai(e.currentTarget, -1); } }}>
                             <td className="px-3 py-1.5" colSpan={3}><ChevronRight className={`mr-1 inline h-4 w-4 transition-transform ${su ? "rotate-90" : ""}`} /><span className="font-semibold">{g.nome}</span><span className="ml-2 text-xs text-muted-foreground">{g.varianti.length} {g.varianti.length === 1 ? "variante" : "varianti"}</span></td>
-                            <td className="px-2 text-right tabular-nums whitespace-nowrap">{intervalloPrezzi(rg.prezzoMin, rg.prezzoMax, eur)}</td>
+                            <td className="px-2 text-right tabular-nums whitespace-nowrap">{intervalloPrezzi(rg.elencoMin, rg.elencoMax, eur)}</td>
                             <td className="px-2 text-right tabular-nums whitespace-nowrap">{fmtQta(rg.giacenza)} {articolo.um}</td>
                             <td className="px-2 text-right tabular-nums whitespace-nowrap text-muted-foreground">{rg.impegnato > 0 ? `${fmtQta(rg.impegnato)} ${articolo.um}` : "—"}</td>
                             <td className={`px-3 text-right tabular-nums whitespace-nowrap font-medium ${rg.disponibile < 0 ? "text-destructive" : ""}`}>{fmtQta(rg.disponibile)} {articolo.um}</td>

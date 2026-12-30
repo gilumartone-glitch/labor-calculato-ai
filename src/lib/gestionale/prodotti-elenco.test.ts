@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gruppiVarianti, intervalloPrezzi, riepilogoProdotto, valoreFiglio, variantiInOrdine } from "./prodotti-elenco";
+import { gruppiVarianti, intervalloPrezzi, prezzoInElenco, riepilogoProdotto, valoreFiglio, variantiInOrdine } from "./prodotti-elenco";
 import { descriviVariante } from "./types";
 import type { Variante } from "./types";
 
@@ -9,10 +9,10 @@ const eur = (n: number) => `${n} €`;
 describe("riga del prodotto nell'elenco", () => {
   it("somma le giacenze delle varianti e prende il prezzo più basso e più alto", () => {
     const r = riepilogoProdotto([v("a", 10, 4), v("b", 25, 9), v("c", null)], { a: { giacenza: 3, impegnato: 1, disponibile: 2 }, b: { giacenza: 0.5, impegnato: 0, disponibile: 0.5 } });
-    expect(r).toEqual({ giacenza: 3.5, impegnato: 1, disponibile: 2.5, prezzoMin: 10, prezzoMax: 25, costoMin: 4, costoMax: 9 });
+    expect(r).toEqual({ giacenza: 3.5, impegnato: 1, disponibile: 2.5, prezzoMin: 10, prezzoMax: 25, elencoMin: 10, elencoMax: 25, costoMin: 4, costoMax: 9 });
   });
   it("un prodotto senza varianti o senza prezzi non inventa numeri", () => {
-    expect(riepilogoProdotto([], {})).toEqual({ giacenza: 0, impegnato: 0, disponibile: 0, prezzoMin: null, prezzoMax: null, costoMin: null, costoMax: null });
+    expect(riepilogoProdotto([], {})).toEqual({ giacenza: 0, impegnato: 0, disponibile: 0, prezzoMin: null, prezzoMax: null, elencoMin: null, elencoMax: null, costoMin: null, costoMax: null });
     expect(intervalloPrezzi(null, null, eur)).toBe("—");
   });
   it("scrive un prezzo solo quando è uguale per tutte le varianti", () => {
@@ -52,5 +52,16 @@ describe("figli dei figli: le varianti raggruppate per il figlio maggiore", () =
     expect(descriviVariante(tela[2])).toBe("Naturale · h 320 cm · ignifugo B1");
     expect(descriviVariante(tela[2], { senzaIgnifugo: true })).toBe("Naturale · h 320 cm");
     expect(descriviVariante(tela[2], { senzaIgnifugo: true, senza: "colore" })).toBe("h 320 cm");
+  });
+});
+
+describe("prezzo negli elenchi", () => {
+  it("per i tessuti con due prezzi esce quello al taglio; quello a pezza si vede solo nella scheda", () => {
+    const tessuto = { id: "t", prezzo_um: 4.5, prezzo_taglio_um: 5.4, costo_um: 3.15 } as Variante;
+    const vernice = { id: "x", prezzo_um: 78.75, costo_um: 40 } as Variante;
+    expect(prezzoInElenco(tessuto)).toBe(5.4);
+    expect(prezzoInElenco(vernice)).toBe(78.75);
+    const r = riepilogoProdotto([tessuto, { id: "u", prezzo_um: 15, prezzo_taglio_um: 18 } as Variante], {});
+    expect([r.elencoMin, r.elencoMax, r.prezzoMin, r.prezzoMax]).toEqual([5.4, 18, 4.5, 15]);
   });
 });

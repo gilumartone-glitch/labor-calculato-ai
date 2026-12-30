@@ -278,7 +278,7 @@
 ## Tessuti: prezzo a pezza e al taglio, peso sul prodotto (30/12/2026)
 - `gest_varianti.prezzo_um` è il prezzo di vendita; per i tessuti è il prezzo **a pezza**. `gest_varianti.prezzo_taglio_um` è il prezzo **al taglio** (vuoto = un solo prezzo). Migrazione `20261230150000`.
 - `gest_articoli.peso_gm2`: il peso al m² sta sul prodotto madre e vale per tutte le varianti; `gest_varianti.peso_gm2` resta per i prodotti vecchi ma per quelli nuovi si lascia vuoto.
-- Scheda prodotto (`ProdottiMagazzino.tsx`): peso modificabile con «Modifica»; scheda variante con i due prezzi. In elenco il prezzo esce «pezza · taglio X».
+- Scheda prodotto (`ProdottiMagazzino.tsx`): peso modificabile con «Modifica»; scheda variante con i due prezzi. Negli elenchi (Magazzino e varianti nella scheda prodotto) esce solo il prezzo al taglio (`prezzoInElenco`); quello a pezza e quello di acquisto si vedono dentro la scheda.
 - Documenti di vendita (`DocumentiTab.tsx`): la riga prende il prezzo a pezza; sotto il prezzo, se la variante ha i due prezzi, i pulsanti `[data-pezza-taglio]` «Pezza» / «Taglio» lo cambiano. La descrizione della riga porta anche il peso del prodotto.
 - Regola di prezzo Tela Sceno (Ibena): pezza = acquisto / 0,7; taglio = pezza + 20%.
 - `gest_articoli.altezza_pezzo` (`orizzontale` predefinito | `verticale`): per i tessuti dice come si mette l'altezza del rotolo nel pezzo; si cambia dalla scheda prodotto con «Modifica» (frecce ← →). Servirà alla Progettazione, che oggi non lo legge ancora.
